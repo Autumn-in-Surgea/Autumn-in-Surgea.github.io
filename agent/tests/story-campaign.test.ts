@@ -6,7 +6,7 @@ import {
 import type { GameState } from "../../src/game/types";
 import type { NationId } from "../../src/nations/types";
 import { deserializeGame, serializeGame } from "../../src/store/save";
-import { newGame } from "./helpers";
+import { addUnit, newGame } from "./helpers";
 
 const start = (civilization: NationId = "imperia") => newGame({ scenario: "story", civilization, aiCount: 4 });
 const view = (s: GameState) => getCampaignView(s, s.currentPlayer)!;
@@ -29,6 +29,20 @@ function advance(s: GameState, round: number) {
 }
 
 describe("故事议程", () => {
+  it("开篇分列议案效果与下章目标，接案后显示协查、进度和表决时间", () => {
+    const s = start();
+    const first = view(s);
+    expect(first.poll).toMatchObject({ round: 4, status: "0 国公开记录" });
+    expect(first.choices[0]).toMatchObject({
+      effect: "国库 −4 星 · 每回合 +1 星 · 公开记录",
+      next: "设施净增 3（不含道路）",
+    });
+    const next = view(choose(s));
+    expect(next.objective).toBe(first.choices[0].next);
+    expect(next.poll?.status).toBe("1 国公开记录");
+    expect(next.task).toMatchObject({ gain: 0, votingRound: 4, assistance: expect.stringContaining("夏雨前") });
+  });
+
   it("只在带议程的新故事局开启，不能跨国、重复或透支表决", () => {
     const s = start();
     const action = decision(s, 0);
@@ -98,13 +112,16 @@ describe("故事议程", () => {
       s = result.state;
     }
     expect(s.cities.find(c => c.name === "嘉原")?.connected).toBe(true);
-    expect(getIncome(s, 0)).toBeGreaterThan(before);
-    expect(view(s).history.some(entry => entry.text.includes("嘉原恢复稳固"))).toBe(true);
+    expect(getIncome(s, 0)).toBeGreaterThanOrEqual(before);
+    expect(view(s).progress).toBe(1);
+    for (let i = 0; i < s.players.length; i++) s = applyAction(s, { type: "END_TURN" }).state;
+    expect(s.cities.find(c => c.name === "嘉原")?.control?.value).toBe(30);
+    expect(view(s).history.some(entry => entry.text.includes("嘉原控制动摇"))).toBe(true);
     expect(view(s)).toMatchObject({ progress: 2, choices: [] });
     advance(s, 4);
     s = choose(s, 1);
     advance(s, 10);
-    expect(view(s).objective).toContain("应急");
+    expect(view(s).task?.relief).toMatchObject({ target: 2, objective: "连通首都的城市净增 2" });
     s.cities.find(c => c.capitalOf === 0)!.level += 4;
     const charge = getCampaignIncome(s, 0);
     expect(view(s).choices[1].effect).toContain("减免");
@@ -252,29 +269,33 @@ describe("故事议程", () => {
   });
 
   it("港口易手、被围、失联或遭截税都会使联合预警失去该港潮报", () => {
-    const s = start();
+    let s = start();
+    // 打通扬浦、丹阳到大台的驿道，随后占住大台西侧的必经道路。
+    s.players[0].resources = 30;
+    for (let x = 22; x < 28; x++) {
+      const road = applyAction(s, { type: "ROAD", tileId: 28 * s.options.size + x });
+      expect(road.ok, road.error).toBe(true);
+      s = road.state;
+    }
     advance(s, 4);
     const town = (name: string) => s.cities.find(c => c.name === name)!;
     for (const name of ["大台", "春州", "丰化", "千华"]) town(name).control = { value: 80, recipient: null };
-    expect(view(s).world).toContain("4 港通报");
+    expect(view(s).poll?.status).toContain("4 港通报");
+    const settled = view(s).world;
     const port = town("春州");
     const enemy = s.units.find(u => u.owner === 1 && !u.hidden)!;
     enemy.x = port.x;
     enemy.y = port.y;
-    town("大台").control = { value: 29, recipient: null };
-    const bay = town("丰化");
-    bay.control = { value: 45, recipient: 0 };
-    // A claim without continuing occupation of the district expires immediately.
-    s.units = s.units.filter(u => !bay.territory.includes(u.y * s.options.size + u.x));
-    const patrol = s.units.find(u => u.owner === 0)!;
-    const bank = bay.territory.map(i => s.tiles[i]).find(t => !t.cityId && t.terrain === "plain")!;
-    patrol.x = bank.x;
-    patrol.y = bank.y;
+    town("丰化").control = { value: 29, recipient: null };
+    expect(town("大台").connected).toBe(true);
+    addUnit(s, 1, "warrior", 29, 27);
     town("千华").owner = 0;
-    for (const impact of ["春州被围", "大台失联", "丰化被截税", "千华易手"]) expect(view(s).world).toContain(impact);
+    expect(view(s).world).toBe(settled);
+    expect(view(s).poll?.status).toContain("0 港通报");
+    for (const impact of ["春州被围", "丰化失联", "大台被截税", "千华易手"]) expect(view(s).poll?.detail).toContain(impact);
     advance(s, 10);
     expect(s.story!.reports[1].ports).toBe(0);
-    town("大台").control!.value = 88;
+    town("丰化").control!.value = 88;
     expect(s.story!.reports[1].ports).toBe(0);
   });
 

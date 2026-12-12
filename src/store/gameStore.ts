@@ -72,11 +72,12 @@ function persist(game: GameState, notices: readonly EventNotice[]) {
 let generation = 0;
 
 function savedNotices(raw: string): EventNotice[] {
-  const { pendingNotices } = JSON.parse(raw);
+  const { game, pendingNotices } = JSON.parse(raw);
   if (!Array.isArray(pendingNotices)) return [];
   return pendingNotices.slice(0, 250).filter((notice): notice is EventNotice =>
     notice && typeof notice.title === "string" && typeof notice.message === "string" &&
-    notice.title.length > 0 && notice.message.length > 0,
+    notice.title.length > 0 && notice.message.length > 0 &&
+    (notice.title !== "地方税款改道" || game.story?.roadTax === true),
   ).map(({ title, message, nationId }: EventNotice) => ({
     title, message,
     ...(nationId && getNation(nationId) ? { nationId } : {}),
@@ -158,20 +159,20 @@ export const useGameStore = create<Store>((set, get) => {
       const report = getCampaignView(next, 0);
       if (report) notices.push({
         title: `世界潮汐 · 第 ${next.round} 回合`,
-        message: `${report.world}\n\n${report.headline}\n${report.description}`,
+        message: report.world,
       });
     }
-    if (next.story && next.round > before.round) {
+    if (next.story) {
       const changes = next.cities.flatMap(city => {
         const id = city.control?.recipient;
         if (id == null || city.owner === null || (id !== 0 && city.owner !== 0) ||
           before.cities.find(c => c.id === city.id)?.control?.recipient === id) return [];
-        const amount = getCityControl(next, city)?.tax;
-        return amount ? [`${city.name}仍属${next.players[city.owner].name}，每回合有 ${amount} 星转入${next.players[id].name}国库。`] : [];
+        const report = getCityControl(next, city);
+        return report ? [`${city.name} · 断路\n${next.players[city.owner].name} ${report.retained} · ${next.players[id].name}截税 ${report.tax} · 流失 ${report.lost}`] : [];
       });
       if (changes.length) notices.push({
         title: "地方税款改道",
-        message: changes.join("\n") + "\n\n点击城名查看控制度。驻军抵消优势、撤军或议和后，截税立即中止。",
+        message: changes.join("\n\n"),
       });
     }
     // Unrelated orders still run individually. Only publish the resulting
@@ -263,7 +264,7 @@ export const useGameStore = create<Store>((set, get) => {
       if (nation) notices.push(campaign ? {
         title: campaign.title,
         nationId: nation.id,
-        message: `${campaign.intro}\n\n${campaign.description}\n\n点击「故事」选择议案、查看五国局势或定位人物。第一章在第 ${campaign.deadline} 回合结束后截止。`,
+        message: `${campaign.description}\n\n议案截止 · 第 ${campaign.deadline} 回合`,
       } : { ...nation.notices.opening, nationId: nation.id });
       collectNotices(game, 0);
       const saved = persist(game, notices);

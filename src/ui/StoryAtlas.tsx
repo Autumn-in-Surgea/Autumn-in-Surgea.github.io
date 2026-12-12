@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { neighbors } from "../game/map/generate";
 import { getCityControl } from "../game/story/control";
+import { roadCuts } from "../game/story/roadCuts";
 import type { GameState, Terrain } from "../game/types";
 
 const terrain: Record<Terrain, string> = {
@@ -34,9 +35,9 @@ export function StoryAtlas({ game }: { game: GameState }) {
     }
     ctx.beginPath();
     for (const tile of game.tiles) {
-      if (!tile.road) continue;
+      if (!tile.road && tile.building !== "bridge") continue;
       for (const to of neighbors(game.tiles, game.options.size, tile)) {
-        if (!to.road && !to.cityId) continue;
+        if (!to.road && !to.cityId && to.building !== "bridge") continue;
         ctx.moveTo((tile.x + .5) * step, (tile.y + .5) * step);
         ctx.lineTo((to.x + .5) * step, (to.y + .5) * step);
       }
@@ -44,6 +45,7 @@ export function StoryAtlas({ game }: { game: GameState }) {
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#f9dfae";
     ctx.stroke();
+    const cuts = roadCuts(game);
     for (const city of game.cities) {
       const x = (city.x + .5) * step, y = (city.y + .5) * step;
       ctx.beginPath();
@@ -59,11 +61,11 @@ export function StoryAtlas({ game }: { game: GameState }) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#19364c";
       ctx.stroke();
-      const control = getCityControl(game, city);
+      const control = getCityControl(game, city, cuts);
       if (!control) continue;
-      if (control.value < 60) {
+      if (control.band !== "稳固") {
         ctx.beginPath();
-        if (control.value < 30) {
+        if (control.weak) {
           ctx.moveTo(x - 8, y - 8);
           ctx.lineTo(x + 8, y + 8);
           ctx.moveTo(x + 8, y - 8);
@@ -75,11 +77,11 @@ export function StoryAtlas({ game }: { game: GameState }) {
         ctx.strokeStyle = "#fff6e1";
         ctx.lineWidth = 10;
         ctx.stroke();
-        ctx.strokeStyle = control.value < 30 ? "#a1311f" : "#af6508";
+        ctx.strokeStyle = control.weak ? "#a1311f" : "#af6508";
         ctx.lineWidth = 6;
         ctx.stroke();
       }
-      if (control.recipient !== null && control.tax > 0) {
+      if (control.blockaded && control.recipient !== null) {
         ctx.beginPath();
         ctx.moveTo(x + 10, y + 7);
         ctx.lineTo(x + 10, y - 14);
@@ -115,7 +117,7 @@ export function StoryAtlas({ game }: { game: GameState }) {
             <i style={{ background: player.color }} />{player.name}
           </span>
         ))}
-        <span className="story-legend"><b>◇</b>首都 <b>−</b>动摇 <b>×</b>失联 <b>⚑</b>截税方</span>
+        <span className="story-legend"><b>◇</b>首都 <b>−</b>动摇 <b>×</b>失联 <b>⚑</b>封路国</span>
       </figcaption>
     </figure>
   );

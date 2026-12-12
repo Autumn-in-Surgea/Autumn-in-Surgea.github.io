@@ -11,6 +11,7 @@ import GameScene, { type GameSceneProps } from "../scene/GameScene";
 import { MAX_SAVE_BYTES } from "../store/save";
 import { buildingTool, MapEditorPanel, terrainNames, type EditorBrush, type Tool } from "./MapEditorPanel";
 import "../styles/map-editor.css";
+import "./map-editor-compact.css";
 
 type EditorInput = NonNullable<GameSceneProps["editor"]>;
 type Stroke =
@@ -53,10 +54,10 @@ const brushDefaults: EditorBrush = {
 function brushHint(mode: Tool, brush: EditorBrush) {
   switch (mode) {
     case "pan": return "点选城市或辖区 · 拖动平移 · 滚轮或双指缩放";
-    case "city": return "拖动城心迁址，辖区随行，脱离辖区的建筑会清除";
-    case "district": return brush.district === "radius" ? "设置半径，检查虚线范围后应用" : "拖动涂刷 · 右键或双指平移地图";
-    case "building": return "点按或拖动编辑 · 右键或双指平移地图";
-    case "paint": return "拖动涂刷地形，不适宜的建筑、资源和道路会清除";
+    case "city": return "拖动城心迁址。辖区随迁，移出辖区的建筑将清除。";
+    case "district": return brush.district === "radius" ? "调整半径，确认虚线范围后点「应用」" : "拖动涂刷 · 右键或双指平移";
+    case "building": return "点按或拖动编辑 · 右键或双指平移";
+    case "paint": return "拖动更改地形。不适用的建筑、资源和道路将清除。";
   }
 }
 
@@ -159,7 +160,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
         return;
       }
       if (mode !== "paint" && state.cities.find(c => c.id === cityId)?.owner == null) {
-        setFeedback("请先为这座城市指定归属。");
+        setFeedback("请先指定城市归属。");
         return;
       }
       gesture.current = { kind: "paint", before: state, lastTile: tileId };
@@ -181,9 +182,9 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
           setHover(null);
         } else if (mode === "building") {
           setFeedback(getEditorBuildingError(state, cityId, active.lastTile, buildingTool(brush)) ??
-            "所选地块未发生变化。");
+            "地块未变化。");
         } else if (mode === "district") setFeedback(brush.district === "claim"
-          ? "无法划入城心、灯塔或本城已有地块。" : "只能擦除本城辖地，城心保留。");
+          ? "城心、灯塔和本城辖地不可划入。" : "只能擦除本城辖地，城心保留。");
       }
       return;
     }
@@ -276,7 +277,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
 
   async function importFile(file: File) {
     try {
-      if (file.size > MAX_SAVE_BYTES) throw new Error("地图文件过大。");
+      if (file.size > MAX_SAVE_BYTES) throw new Error(`地图文件不能超过 ${MAX_SAVE_BYTES / 1_000_000} MB。`);
       replaceDraft(deserializeDraft(await file.text()), "地图草稿");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "地图无法载入。");
@@ -286,7 +287,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
   function apply(next: GameState, message: string) {
     cancel();
     if (current.current !== next) commit(current.current, next, message);
-    else setFeedback("当前设置未发生变化。");
+    else setFeedback("设置未变化。");
   }
 
   const tile = hover === null ? undefined : draft.tiles[hover];
@@ -349,11 +350,11 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
         onLevel={level => apply(setEditorCityLevel(draft, cityId, level), "城市等级已更新。")}
         onRename={name => {
           const next = renameEditorCity(draft, cityId, name);
-          if (next === draft) setFeedback("请输入有效且未使用的城名。");
+          if (next === draft) setFeedback("城名不能为空或重复。");
           else apply(next, "城名已更新。");
         }}
         onRadius={() => projected && apply(projected, "辖区已更新，可撤销。")} />
-      <footer className="map-editor-footer">草稿自动保存在本机，不影响游戏或存档。</footer>
+      <footer className="map-editor-footer">草稿自动保存到本机 · 不影响对局与存档</footer>
     </main>
   );
 }

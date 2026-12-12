@@ -1,6 +1,8 @@
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
+import { getControlEffects } from "../story/control";
+import { roadCuts } from "../story/roadCuts";
 import type { City, GameState, Tile, Unit } from "../types";
 import { frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
@@ -47,11 +49,13 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
     const count = (threats.cityPressure.get(city.id) ?? 0) >= 10 ? 2 : 1;
     for (const u of candidates.slice(0, count)) orders.set(u.id, city);
   }
-  // Let a nearby ordinary unit hold a struggling district until collection
-  // resumes. Besieged towns and urgent defensive orders take precedence.
+  // A connected city can still be cut off. Use the observer's road network
+  // once per order pass so unseen roadblocks cannot influence assignments.
   if (s.story) {
+    const cuts = roadCuts(k.view, k.player);
     for (const city of k.ownCities) {
-      if (!city.control || city.control.value >= 60 || city.connected || reserveForDelivery(s, k, city) ||
+      const control = getControlEffects(k.view, city, cuts);
+      if (!control || control.besieged || control.band === "稳固" || reserveForDelivery(s, k, city) ||
         threats.cityPressure.has(city.id)) continue;
       const guard = k.own.filter(u => !u.upkeep && !u.heroId && !orders.has(u.id) &&
         !UNITS[u.type].skills.includes("water") && distance(u, city) <= 1 &&

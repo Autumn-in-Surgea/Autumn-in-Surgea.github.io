@@ -126,19 +126,23 @@ export function StoryHeroes({ game, id, onChange, onLocate, busy }: {
       </div>
       <div className="story-profile" key={id}>
         <div className="story-profile-bio">
-          <span className="story-kicker">{nation?.name} · {hero.role}</span>
-          <h3>{hero.name}</h3>
-          <p>{visible ? `${UNITS[unit.type].name} · 生命 ${unit.hp} / ${unit.maxHp}` : unit ? "暂不可见" : "已离场"}</p>
+          <header>
+            <div><span className="story-kicker">{nation?.name}</span><h3>{hero.name}</h3></div>
+            {visible && (
+              <button className="primary" type="button" disabled={busy}
+                onClick={() => onLocate(unit.y * game.options.size + unit.x, unit.id)}>
+                <LocateFixed size={18} aria-hidden="true" />定位兵人
+              </button>
+            )}
+          </header>
+          <p>{hero.role}</p>
+          <dl className="story-facts">
+            <div><dt>状态</dt><dd>{visible ? `${UNITS[unit.type].name} · 生命 ${unit.hp} / ${unit.maxHp}` : unit ? "暂不可见" : "已离场"}</dd></div>
+            <div><dt>编制</dt><dd>独立 · 免维护 · 不受劝降</dd></div>
+          </dl>
           <h4>{hero.skill}</h4>
           <p>{hero.description}</p>
-          {visible && <strong className="story-status">{getHeroStatus(game, unit)}</strong>}
-          <p className="story-perks">特殊人物免维护、不占城市编制，也不会被劝降。</p>
-          {visible && (
-            <button className="primary" type="button" disabled={busy}
-              onClick={() => onLocate(unit.y * game.options.size + unit.x, unit.id)}>
-              <LocateFixed size={18} aria-hidden="true" />定位兵人
-            </button>
-          )}
+          {visible && <strong className="story-status">当前 · {getHeroStatus(game, unit)}</strong>}
         </div>
         <HeroArtwork id={id} />
       </div>

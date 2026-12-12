@@ -79,7 +79,7 @@ export function GameHUD({
   const locked = busy || !!playbackStep || !!eventNotice;
   const canEndTurn = !locked && game.status === "playing" && game.currentPlayer === 0;
   const hint = showHints && !active && !notice && !aiError;
-  const feedback = aiError || notice || (hint ? "点击单位，再点击高亮地块移动。" : "");
+  const feedback = aiError || notice || (hint ? "选中单位，点高亮地块移动。" : "");
   const turnHint = busy ? "等待对手" : playbackStep ? "正在播放行动" : upgradePending ? "选择升级奖励" : undefined;
   const netLabel = netIncome < 0 ? `−${-netIncome}` : `+${netIncome}`;
   const starsLabel = `可支配 ${spendable} 星，净收入 ${netLabel}`;
@@ -144,6 +144,7 @@ export function GameHUD({
                   target={selection.target}
                   hasDestinations={hasDestinations}
                   onSelectCity={() => select(selection.tileId)}
+                  onLocate={select}
                   onHero={onStory}
                   busy={locked || !active}
                   onCommand={onCommand}

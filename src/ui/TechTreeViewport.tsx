@@ -59,7 +59,7 @@ function zoomAt(view: HTMLElement, treeSize: number, factor: number, from: Point
 
 export function TechTreeViewport({
   balance, children, treeSize = 720, minInitialScale = .88, focusPoint,
-  description = "选择节点查看详情，使用下方的研究按钮确认。",
+  description = "选中节点查看详情，点底栏「研究」确认。",
 }: TechTreeViewportProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());

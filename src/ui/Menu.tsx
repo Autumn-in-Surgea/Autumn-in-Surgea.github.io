@@ -47,10 +47,13 @@ export const scenarioLabels = {
   free: "自由模式",
 };
 export const difficultyOptions = {
-  easy: { name: "简单", description: "AI 优先考虑眼前收益，没有额外加成。" },
-  normal: { name: "普通", description: "AI 兼顾长期发展和协同作战，没有额外加成。" },
-  hard: { name: "困难", description: "AI 策略与普通相同。第 2 回合起，各 AI 的本国首都每回合多产 1 星，被围、遭渗透或失守时暂停。" },
-} satisfies Record<GameOptions["difficulty"], { name: string; description: string }>;
+  easy: { name: "简单", description: "AI 优先争取眼前收益", bonus: "无额外加成" },
+  normal: { name: "普通", description: "AI 兼顾长期发展与协同作战", bonus: "无额外加成" },
+  hard: {
+    name: "困难", description: "AI 沿用普通难度的策略",
+    bonus: "第 2 回合起，AI 本国首都每回合 +1 星", note: "被围、遭渗透或失守时暂停加成",
+  },
+} satisfies Record<GameOptions["difficulty"], { name: string; description: string; bonus: string; note?: string }>;
 const randomSeed = () => Math.random().toString(36).slice(2, 10);
 
 export function MainMenu({
@@ -162,6 +165,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
   const story = options.scenario === "story",
     free = options.scenario === "free";
   const quickMode = options.quickMode !== false;
+  const difficulty = difficultyOptions[options.difficulty];
   const roster = story ? STORY_NATIONS : NATIONS;
   const civilization = free ? freeCivilization : options.civilization;
   const nation = free && civilization === "neutral" ? undefined :
@@ -208,12 +212,12 @@ function NewGame({ onClose }: { onClose: () => void }) {
   const previewIsCurrent = displayedOptions === previewOptions;
   const setSpawn = (x: number, y: number) => {
     if (x <= 0 || y <= 0 || x >= size - 1 || y >= size - 1) {
-      setError("请选择地图内部一格。");
+      setError("出生点不能在地图边缘。");
       return;
     }
     const tile = preview?.tiles[y * size + x];
     if (!tile || !isSettlementTerrain(tile)) {
-      setError("请选择平原或森林作为出生点。");
+      setError("出生点须在平原或森林。");
       return;
     }
     const spawns = options.mapSettings.customSpawns.slice();
@@ -255,7 +259,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
           )}
           <div className="setup-footer">
             <span>
-              {options.mode === "conquest" ? "消灭所有对手" : "30 回合后结算分数"}
+              {options.mode === "conquest" ? "消灭所有对手" : "30 回合后比总分"}
             </span>
             <button
               className="primary"
@@ -488,7 +492,11 @@ function NewGame({ onClose }: { onClose: () => void }) {
           </label>
           <p ref={difficultyNote} className="difficulty-note" id="difficulty-description" role="status">
             <Info size={16} aria-hidden="true" />
-            <span>{difficultyOptions[options.difficulty].description}</span>
+            <span className="difficulty-rules">
+              <span>{difficulty.description}</span>
+              <span>{difficulty.bonus}</span>
+              {"note" in difficulty && <span>{difficulty.note}</span>}
+            </span>
           </p>
         </div>
         <fieldset className="setup-rules">
@@ -504,7 +512,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
           >
             <Zap size={20} aria-hidden="true" />
             <span><strong id="quick-mode-label">快速模式</strong></span>
-            <small id="quick-mode-duration">{quickMode ? "即时训练" : "分级训练 · 扣维护费"}</small>
+            <small id="quick-mode-duration">{quickMode ? "即时训练 · 免维护费" : "分级训练 · 扣维护费"}</small>
             <i className={`toggle ${quickMode ? "on" : ""}`} aria-hidden="true" />
           </button>
         </fieldset>
@@ -512,7 +520,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
           <details className="faction-settings" open>
             <summary>
               <Flag size={16} />
-              自定义阵营设置
+              自定义阵营
             </summary>
             <div className="faction-inputs">
               {Array.from({ length: options.aiCount + 1 }, (_, i) => i).slice(nation ? 1 : 0).map((i) => (
@@ -634,7 +642,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
                           ))}
                         </select>
                       </label>
-                      <p>点击地图上的平原或森林。</p>
+                      <p>点选平原或森林，间距至少 3 格。</p>
                     </div>
                   )}
                   <MapPreview
@@ -727,20 +735,22 @@ export function About({ onClose }: { onClose: () => void }) {
         <h3>
           {GAME_NAME_ZH} · <span lang="en">{GAME_NAME_EN}</span>
         </h3>
+        <p className="about-genre">单机回合制策略游戏原型 · 支持离线游玩</p>
+        <dl className="about-modes" aria-label="游戏模式">
+          <div><dt>公平模式</dt><dd>五国任选其一，在标准地图上开局。</dd></div>
+          <div><dt>故事模式</dt><dd>接手西陆五国之一，调遣人物、完成任务，应对潮汐事件。</dd></div>
+          <div><dt>自由模式</dt><dd>自定阵营、地图参数和出生点。</dd></div>
+        </dl>
         <p>
-          离线回合制策略游戏原型。标准科技、单位、城市和战斗规则参考 The Battle
-          of Polytopia 的公开资料。
+          科技、单位、城建与战斗规则参考 <span lang="en">The Battle of Polytopia</span> 的公开资料。
+          本作的代码、界面和模型均为独立制作，非官方作品。
         </p>
-        <p>
-          故事模式从西陆五国既有的疆域开局。调度人物、完成任务，参与影响各国的潮汐事件。自由模式支持地图参数和手动出生点。公平模式使用标准地图，可选择与故事模式相同的五个国家。
-        </p>
-        <p>代码、界面和几何模型独立制作。此项目不是官方产品。</p>
         <a
           href="https://wiki.polytopia.com/wiki/technology"
           target="_blank"
           rel="noreferrer"
         >
-          规则参考：Polytopia Wiki
+          规则参考 · Polytopia Wiki
         </a>
       </div>
     </Modal>

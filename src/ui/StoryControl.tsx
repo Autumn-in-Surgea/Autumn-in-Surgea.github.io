@@ -1,123 +1,207 @@
 import { useState } from "react";
-import { ChevronRight, LocateFixed, MapPinned } from "lucide-react";
-import { getCityBaseIncome, getCityIncome, type City, type GameState } from "../game";
-import { getCityControl, getDivertedIncome, retainedTax } from "../game/story/control";
-import { Modal } from "./Common";
+import {
+  BookOpen, Building2, ChevronRight, Flag, LocateFixed, Route, UsersRound,
+} from "lucide-react";
+import { isUnitVisible, unitAt, type City, type GameState } from "../game";
+import { WEAK_CONTROL } from "../game/rules/cityRates";
+import { getCityControl, getDivertedIncome } from "../game/story/control";
+import { roadCuts, type RoadCuts } from "../game/story/roadCuts";
+import { getNation } from "../nations/registry";
+import { Modal, ResourceIcon } from "./Common";
+import { NationEmblem } from "./NationEmblem";
 import type { Locate } from "./StoryHeroes";
 
 type Control = NonNullable<ReturnType<typeof getCityControl>>;
-const signed = (n: number) => n < 0 ? `−${-n}` : `+${n}`;
 
-function pressureNote(game: GameState, control: Control) {
-  if (control.recipient !== null && control.tax > 0)
-    return `${game.players[control.recipient].name}截税 ${control.tax} 星`;
-  return control.pressure !== null ? `${game.players[control.pressure].name}施压` : null;
+function traffic(control: Control) {
+  return control.besieged ? "被围" : control.blockaded ? "断路" : control.unconnected ? "未连通" : "畅通";
 }
 
-export function getDistricts(game: GameState, owner: number) {
+export function getDistricts(game: GameState, owner: number, cuts = roadCuts(game, owner)) {
   const districts = game.cities.flatMap(city => {
     if (city.owner !== owner) return [];
-    const control = getCityControl(game, city);
-    if (!control) return [];
-    const income = getCityIncome(game, city.id);
-    return [{ city, control, income, loss: getCityBaseIncome(game, city.id) - income }];
+    const control = getCityControl(game, city, cuts);
+    return control ? [{ city, control }] : [];
   });
-  const isolated = districts.filter(({ control }) => control.value < 30).length;
-  const unsettled = districts.filter(({ control }) => control.value >= 30 && control.value < 60).length;
-  const income = districts.reduce((n, d) => n + d.income, 0);
-  const loss = districts.reduce((n, d) => n + d.loss, 0);
-  const seized = districts.reduce((n, d) => n + d.control.tax, 0);
-  // Current and threatened tax losses come before less urgent improvements.
-  districts.sort((a, b) => b.control.tax - a.control.tax ||
-    Number(b.control.pressure !== null) - Number(a.control.pressure !== null) || b.loss - a.loss ||
-    a.control.value - b.control.value || a.control.delta - b.control.delta);
-  return { districts, isolated, unsettled, income, loss, seized };
+  let isolated = 0, unsettled = 0, blockaded = 0, unconnected = 0, besieged = 0;
+  let income = 0, lost = 0, seized = 0;
+  for (const { control } of districts) {
+    if (control.weak) isolated++;
+    else if (control.band === "动摇") unsettled++;
+    if (control.besieged) besieged++;
+    else if (control.blockaded) blockaded++;
+    else if (control.unconnected) unconnected++;
+    income += control.retained;
+    lost += control.lost;
+    seized += control.tax;
+  }
+  districts.sort(({ control: a }, { control: b }) =>
+    Number(b.besieged) - Number(a.besieged) || Number(b.blockaded) - Number(a.blockaded) ||
+    b.tax - a.tax || b.lost - a.lost || a.value - b.value || a.delta - b.delta);
+  const transport = [
+    besieged && `${besieged} 城被围`, blockaded && `${blockaded} 城断路`,
+    unconnected && `${unconnected} 城未连通`,
+  ].filter(Boolean).join(" · ") || "全境畅通";
+  const summary = [
+    isolated && `${isolated} 城失联`, unsettled && `${unsettled} 城动摇`,
+  ].filter(Boolean).join(" · ") || "全境稳固";
+  return { districts, isolated, unsettled, blockaded, unconnected, besieged, summary, transport, income, lost, seized };
 }
 
-export function Districts({ game, owner, busy, onLocate }: {
+export function Districts({ game, owner, busy, onLocate, cuts }: {
   game: GameState;
   owner: number;
   busy: boolean;
   onLocate: Locate;
+  cuts: RoadCuts;
 }) {
-  const { districts, isolated, unsettled, income, loss, seized } = getDistricts(game, owner);
-  const intercepted = getDivertedIncome(game, owner);
+  const { districts, summary, transport, income, lost, seized } = getDistricts(game, owner, cuts);
+  const intercepted = getDivertedIncome(game, owner, cuts);
   return (
     <details className="story-districts">
-      <summary>辖区控制度 · {isolated + unsettled === 0 ? "全境稳固" :
-        [isolated && `${isolated} 城失联`, unsettled && `${unsettled} 城动摇`].filter(Boolean).join(" · ")}
-        {seized > 0 && ` · 被截税 ${seized} 星`}
-        {intercepted > 0 && ` · 截税 +${intercepted} 星`}
+      <summary>
+        <ChevronRight size={17} aria-hidden="true" />
+        <strong>辖区</strong><span>{summary}</span>
+        <b>城税 {income}<ResourceIcon size={13} /></b>
       </summary>
-      <p>每回合实收 {income} 星。{loss > 0 && `全境稳固可多收 ${loss} 星。`}点选城市后，点击控制度查看成因和对策。</p>
-      <div>{districts.map(({ city, control, income, loss }) => {
-        const pressure = pressureNote(game, control);
-        return (
-          <button key={city.id} type="button" disabled={busy} data-weak={control.value < 30}
-            onClick={() => onLocate(city.y * game.options.size + city.x)}>
-            <strong>{city.name} · {city.level} 级</strong>
-            <span data-warning={control.value < 60}>{control.label}{!!control.delta && ` (${signed(control.delta)})`}</span>
-            <span>{income} 星</span>
-            <LocateFixed size={16} aria-hidden="true" />
-            {(pressure || loss > 0) && <small>{[pressure, loss > 0 && `稳固后 +${loss} 星`].filter(Boolean).join(" · ")}</small>}
-          </button>
-        );
-      })}</div>
+      <div className="district-totals">
+        <span>{transport}</span>
+        {lost > 0 && <span>流失 {lost} 星</span>}
+        {seized > 0 && <span>被截 {seized} 星</span>}
+        {intercepted > 0 && <span>截税 +{intercepted} 星</span>}
+      </div>
+      <div className="district-row district-labels" aria-hidden="true">
+        <span>城市</span><span>人口</span><span>税收</span><span>控制</span><span>交通</span>
+      </div>
+      {districts.map(({ city, control }) => (
+        <button key={city.id} type="button" className="district-row" disabled={busy} data-weak={control.weak}
+          aria-label={`定位${city.name}，人口 ${control.population}/${control.needed}，税收 ${control.retained} 星，控制 ${control.value}%，${traffic(control)}`}
+          onClick={() => onLocate(city.y * game.options.size + city.x)}>
+          <strong>{city.name}</strong>
+          <span>{control.population}/{control.needed}</span>
+          <span>{control.retained}</span>
+          <span data-band={control.band}>{control.value}%</span>
+          <span data-cut={control.besieged || control.blockaded}>{traffic(control)}</span>
+          <LocateFixed size={15} aria-hidden="true" />
+        </button>
+      ))}
     </details>
   );
 }
 
-export function CityControlButton({ game, city, control, upkeep }: {
+function CityRules({ rates }: Pick<Control, "rates">) {
+  return (
+    <dl className="city-rules" aria-label="城市规则">
+      <div><dt>人口</dt><dd>满额升 1 级，每级税基 +{rates.taxPerLevel}</dd></div>
+      <div><dt>通路</dt><dd>接通首都，两城人口各 +{rates.connectionPopulation}。临时断路不扣人口。</dd></div>
+      <div><dt>税收</dt><dd>税基 × 控制度，逐城向下取整</dd></div>
+      <div><dt>控制恢复</dt><dd>通路或城中心驻军每轮 +{rates.recovery}，两者兼有 +{rates.combinedRecovery}。断路或被围时暂停。</dd></div>
+      <div><dt>控制上限</dt><dd>畅通 {rates.control}% · 未连通 {rates.unconnected}%<br />断路 {rates.blockaded}% · 被围 0%</dd></div>
+      <div><dt>截税</dt><dd>敌军占路或占桥，切断全部首都通路时截取税基的 {rates.interception}%。</dd></div>
+      <div><dt>失联</dt><dd>控制低于 {WEAK_CONTROL}% 时仅征国民步兵，不增加研究费用，不计入任务进度。</dd></div>
+    </dl>
+  );
+}
+
+function CityStatus({ game, control, locateRoad }: {
+  game: GameState;
+  control: Control;
+  locateRoad?: () => void;
+}) {
+  const { population, needed, units, capacity, base, retained, lost, tax, value, limit, delta, band, recipient } = control;
+  return (
+    <article className="story-control-info" aria-label="城市状态">
+      <dl className="city-ledger">
+        <div>
+          <dt><UsersRound aria-hidden="true" />人口</dt>
+          <dd><b>{population}</b> / {needed}</dd>
+          <dd>编制 {units} / {capacity}</dd>
+        </div>
+        <div>
+          <dt><ResourceIcon size={18} />税收</dt>
+          <dd><b>{retained}</b> 星</dd>
+          <dd>税基 {base} 星</dd>
+        </div>
+        <div>
+          <dt><Flag aria-hidden="true" />控制{control.garrison && " · 驻军"}</dt>
+          <dd data-band={band}><b>{value}%</b> {band}</dd>
+          <dd>下轮 {value + delta}%{delta > 0 && ` (+${delta})`}</dd>
+        </div>
+        <div>
+          <dt><Route aria-hidden="true" />交通</dt>
+          <dd data-cut={control.besieged || control.blockaded}><b>{traffic(control)}</b></dd>
+          <dd>控制上限 {limit}%</dd>
+        </div>
+      </dl>
+      <section className="city-receipts" aria-label="税款去向">
+        <div className="receipt-legend">
+          <span>实收 <b>{retained}</b></span>
+          {recipient !== null && <span data-tax>截税 <b>{tax}</b></span>}
+          <span data-lost>流失 <b>{lost}</b></span>
+        </div>
+        <div className="receipt-bar" aria-hidden="true">
+          <i style={{ flex: retained }} /><i data-tax style={{ flex: tax }} /><i data-lost style={{ flex: lost }} />
+        </div>
+        {recipient !== null && (
+          <div className="city-road-cut">
+            <strong>{game.players[recipient].name}截税 {tax} 星</strong>
+            <button type="button" className="story-locate-road" disabled={!locateRoad} onClick={locateRoad}>
+              <LocateFixed size={17} aria-hidden="true" />定位断路点
+            </button>
+          </div>
+        )}
+      </section>
+    </article>
+  );
+}
+
+export function CityControlButton({ game, city, control, upkeep, onLocate }: {
   game: GameState;
   city: City;
   control: Control;
   upkeep?: number;
+  onLocate?: Locate;
 }) {
-  const [open, setOpen] = useState(false);
-  const { value, label, delta, reason, advice } = control;
-  const income = getCityIncome(game, city.id);
-  const base = getCityBaseIncome(game, city.id);
-  const pressure = pressureNote(game, control);
-  const owner = game.players[city.owner!].name;
-  const next = value + delta;
-  const forecast = retainedTax(base, next);
-  const diversion = control.pressure !== null && forecast < base ? game.players[control.pressure] : null;
-  const forecastDiffers = forecast !== income || (diversion && base - forecast !== control.tax);
+  const [page, setPage] = useState<"city" | "rules" | null>(null);
+  const owner = game.players[city.owner!];
+  const nation = getNation(owner.civilization);
+  const { roadId } = control;
+  function locateRoad() {
+    if (!onLocate || roadId === undefined) return;
+    const unit = unitAt(game, game.tiles[roadId]);
+    setPage(null);
+    onLocate(roadId, unit && isUnitVisible(game, unit, 0) ? unit.id : undefined);
+  }
   return (
     <>
       <button className="hud-order-fee story-control" type="button" aria-haspopup="dialog"
-        data-warning={value < 60} onClick={() => setOpen(true)}>
-        <strong>控制度 · {label}{!!delta && ` (${signed(delta)})`}</strong>
-        <span>{pressure ?? (value < 30 ? "仅征国民步兵" : value < 60 ? "税收减半" : "查看详情")}</span>
+        data-warning={control.weak} onClick={() => setPage("city")}>
+        <strong>城市详情</strong>
+        <span>控制 {control.value}% · {traffic(control)}</span>
         <ChevronRight size={17} aria-hidden="true" />
-        {!!upkeep && <small>交付后每个单位维护费 {upkeep} 星 / 回合</small>}
+        {!!upkeep && <small>交付后维护费 {upkeep} 星 / 单位 / 回合</small>}
       </button>
-      {open && (
-        <Modal title={`${city.name} · 控制度`} onClose={() => setOpen(false)} menuSurface>
-          <article className="story-content story-control-info">
-            <span className="story-kicker">{owner} · {city.level} 级城 · 第 {game.round} 回合</span>
-            <h3>{label}</h3>
-            <div className="story-gauge" aria-hidden="true"><i style={{ left: `${value}%` }} /></div>
-            <strong>下回合预计 {next}{!!delta && `（${signed(delta)}）`}</strong>
-            <p>{reason}</p>
-            <section className="story-objective">
-              <header><MapPinned size={18} aria-hidden="true" /><strong>治城方略</strong></header>
-              <p>{advice}</p>
-            </section>
-            <h4>每回合税收</h4>
-            <p>{owner}实收 {income} 星{control.tax > 0 && <strong className="story-warning">，{pressure}</strong>}。</p>
-            {forecastDiffers && <p>预计下回合{owner}实收 {forecast} 星
-              {diversion && <strong className="story-warning">，{diversion.name}截走 {base - forecast} 星</strong>}。
-            </p>}
-            {base > income && <strong className="story-status">恢复稳固后可多收 {base - income} 星。</strong>}
-            <h4>控制度规则</h4>
-            <dl>
-              <div><dt>0–29 · 失联</dt><dd>城主收不到税，只能征召国民步兵。城市不增加研究费用，城级和设施暂不计入任务进度。</dd></div>
-              <div><dt>30–59 · 动摇</dt><dd>税收减半，向下取整。恢复常规征兵，计入研究费用。</dd></div>
-              <div><dt>60–100 · 稳固</dt><dd>按正常税额征收。</dd></div>
-            </dl>
-            <p>城中心被围时停税。控制度低于 60 时，若敌军留驻至回合结束，且只有一国在辖区内占优，该国就能截走城主少收的税款。撤军、议和或派兵抵消其优势都能中止截税。</p>
-          </article>
+      {page && (
+        <Modal title={city.name} onClose={() => setPage(null)} menuSurface>
+          <div className="city-sheet">
+            <header>
+              <div className="city-owner">
+                {nation && <NationEmblem nation={nation} />}
+                <strong>{owner.name}</strong><span>{control.level} 级</span>
+              </div>
+              <nav aria-label="城市详情">
+                <button type="button" aria-pressed={page === "city"} onClick={() => setPage("city")}>
+                  <Building2 size={17} aria-hidden="true" />城市
+                </button>
+                <button type="button" aria-pressed={page === "rules"} onClick={() => setPage("rules")}>
+                  <BookOpen size={17} aria-hidden="true" />规则
+                </button>
+              </nav>
+            </header>
+            {page === "city"
+              ? <CityStatus game={game} control={control} locateRoad={onLocate && roadId !== undefined ? locateRoad : undefined} />
+              : <CityRules rates={control.rates} />}
+          </div>
         </Modal>
       )}
     </>

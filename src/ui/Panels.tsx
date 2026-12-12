@@ -19,7 +19,7 @@ import {
 import {
   TECHNOLOGIES,
   getActiveUpkeep,
-  getIncome,
+  getIncomeBreakdown,
   getPendingUpkeep,
   getSpendableStars,
   getTechCost,
@@ -29,9 +29,10 @@ import {
 } from "../game";
 import type { Action, GameState, TechDefinition } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
-import { getCityControl, getDivertedIncome } from "../game/story/control";
+import { getCityControl } from "../game/story/control";
+import { roadCuts } from "../game/story/roadCuts";
 import { getDistricts } from "./StoryControl";
-import { getHeroDiscount, getHeroIncome } from "../game/story/heroes";
+import { getHeroDiscount } from "../game/story/heroes";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { Modal, Cost, ResourceIcon } from "./Common";
@@ -48,15 +49,14 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
   onCommand: (action: Action) => void;
 }) {
   const player = game.players[0];
-  const income = getIncome(game, 0);
   const campaign = getCampaignView(game, 0);
-  const districts = campaign && getDistricts(game, 0);
-  const diverted = campaign ? getDivertedIncome(game, 0) : 0;
+  const cuts = campaign ? roadCuts(game) : undefined;
+  const districts = campaign && getDistricts(game, 0, cuts);
+  const { total: income, cities, diverted, diplomacy, heroes: heroIncome } = getIncomeBreakdown(game, 0, cuts);
   const sources = diverted > 0 ? game.cities.flatMap(city => {
-    const control = getCityControl(game, city);
+    const control = getCityControl(game, city, cuts);
     return control?.recipient === 0 && control.tax > 0 ? [`${city.name} +${control.tax}`] : [];
   }) : [];
-  const heroIncome = getHeroIncome(game, 0);
   const upkeep = getActiveUpkeep(game, 0);
   const pending = getPendingUpkeep(game, 0);
   const spendable = getSpendableStars(game, 0);
@@ -71,24 +71,24 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
         <div className="setting-row"><dt>每回合收入</dt><dd><AnimatedNumber value={income} prefix="+" /></dd></div>
         {campaign && districts && <>
           <div className="setting-row story-budget">
-            <dt>其中 · 城市实收
-              <small>{districts.isolated + districts.unsettled === 0 ? "全境稳固。" :
-                  `${districts.isolated} 城失联，${districts.unsettled} 城动摇。`}
-                {districts.loss > 0 && `少收 ${districts.loss} 星${districts.seized > 0 ? `，其中敌国截走 ${districts.seized} 星` : ""}。`}
-              </small>
+            <dt>城税
+              <small>税基 {cities + districts.lost + districts.seized} · 流失 {districts.lost} · 被截 {districts.seized}</small>
             </dt>
-            <dd><AnimatedNumber value={districts.income} prefix="+" /></dd>
+            <dd><AnimatedNumber value={cities} prefix="+" /></dd>
           </div>
+          {diplomacy > 0 && <div className="setting-row story-budget">
+            <dt>使馆</dt><dd><AnimatedNumber value={diplomacy} prefix="+" /></dd>
+          </div>}
           <div className="setting-row story-budget">
-            <dt>其中 · 截取敌国税款{sources.length > 0 && <small>{sources.join("、")}</small>}</dt>
+            <dt>截税{sources.length > 0 && <small>{sources.join("、")}</small>}</dt>
             <dd><AnimatedNumber value={diverted} prefix={diverted ? "+" : undefined} /></dd>
           </div>
           <div className="setting-row story-budget">
-            <dt>其中 · 国情与事件<small>{campaign.breakdown.join("、")}</small></dt>
+            <dt>国情与事件<small>{campaign.breakdown.join("、")}</small></dt>
             <dd data-deficit={campaign.income < 0}><AnimatedNumber value={campaign.income} prefix={campaign.income > 0 ? "+" : undefined} /></dd>
           </div>
           <div className="setting-row story-budget">
-            <dt>其中 · 人物能力</dt>
+            <dt>人物</dt>
             <dd><AnimatedNumber value={heroIncome} prefix={heroIncome ? "+" : undefined} /></dd>
           </div>
         </>}
@@ -111,21 +111,20 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
         <section className="upkeep-forecast" aria-label="交付后收支预估">
           <dl className="star-budget">
             <div className="setting-row">
-              <dt>训练与改装新增维护费</dt>
+              <dt>交付后新增维护费</dt>
               <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
             </div>
             <div className="setting-row">
-              <dt><strong>全部交付后预计净收入</strong></dt>
+              <dt><strong>交付后净收入</strong></dt>
               <dd data-deficit={projected < 0}>
                 <AnimatedNumber value={projected} prefix={projected > 0 ? "+" : undefined} suffix=" 星/回合" />
               </dd>
             </div>
           </dl>
-          <p>按当前收入估算。交付前不扣新增维护费。</p>
           {projected < 0 && (
             <p className="upkeep-warning" role="status">
               <TriangleAlert size={17} aria-hidden="true" />
-              <span>预计每回合赤字 <AnimatedNumber value={-projected} /> 星。回合结束时，付不起维护费的单位将停用。</span>
+              <span>每回合赤字 <AnimatedNumber value={-projected} /> 星 · 欠费单位停用</span>
             </p>
           )}
         </section>
@@ -447,7 +446,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <span>
               <strong>{title}</strong>
               {key === "storyBriefing" && (
-                <small id="story-briefing-help">仅在故事模式中生效。只回放影响我方的对手行动。</small>
+                <small id="story-briefing-help">故事模式 · 仅回放涉及我方的行动</small>
               )}
             </span>
             <i className={`toggle ${settings[key] ? "on" : ""}`} aria-hidden="true" />

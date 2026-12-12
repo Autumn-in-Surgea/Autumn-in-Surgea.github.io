@@ -1,3 +1,5 @@
+import { cityRates } from "../rules/cityRates";
+import { populationNeeded } from "../rules/cityEconomy";
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { getCityCapacity, getCityUnitCount } from "../rules/engine";
@@ -103,6 +105,7 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
     else targets.set(tile.id, city);
   }
   if (!targets.size) return;
+  const pop = cityRates(s.players[k.player]).connectionPopulation;
   const layers = Array.from({ length: Math.min(6, Math.floor(budget / 3)) + 1 }, () => [] as Tile[]);
   layers[0].push(...connected);
   const first = new Map(connected.map(t => [t.id, -1]));
@@ -112,7 +115,8 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
       const tile = layer[i], step = first.get(tile.id)!;
       const city = targets.get(tile.id);
       if (city && step >= 0) {
-        const upgrades = Number(city.population >= city.level) + Number(capital.population >= capital.level);
+        const upgrades = Number(city.population + pop >= populationNeeded(city)) +
+          Number(capital.population + pop >= populationNeeded(capital));
         const score = 46 + 20 * upgrades - 6 * cost;
         if (!best || score > best.score) best = { tileId: step, score };
       }

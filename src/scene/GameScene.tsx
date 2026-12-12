@@ -38,7 +38,7 @@ import { bindBoardGestures, canHoverBoard, takeBoardTap } from "./boardGestures"
 import type { BoardEditorMode, BoardEditorPointer } from "./boardGestures";
 import type { City, GameEvent, GameState, Tile } from "../game/types";
 import { HEROES } from "../game/story/heroes";
-import { getCityCapacity, getCityIncome, getCityUnitCount, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible } from "../game";
+import { getCityStats, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible } from "../game";
 import { PlaybackContext, useBoardClock, usePlaybackClock } from "./playbackClock";
 import { ShotEffect, projectileName } from "./ShotEffect";
 import { carryStrikes, collapseDuration, hitFeedbackDuration, planEncounter } from "./combatMotion";
@@ -58,6 +58,7 @@ import {
 } from "./cityNameplate";
 import { cityMeterMotionMs, labelBounce, labelBounceMs, sampleCityNameplate } from "./labelMotion";
 import { cityControlMark, cityMarkWidth, drawCityControlMark, type CityControlMark } from "./cityControlMark";
+import { roadCuts, type RoadCuts } from "../game/story/roadCuts";
 
 import {
   geometry,
@@ -787,6 +788,7 @@ function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, on
 const TileView = memo(function TileView({
   tile,
   game,
+  cuts,
   knownTiles,
   visible,
   selected,
@@ -812,6 +814,7 @@ const TileView = memo(function TileView({
 }: {
   tile: Tile;
   game: GameState;
+  cuts?: RoadCuts;
   knownTiles: ReadonlySet<number>;
   visible: boolean;
   selected: boolean;
@@ -840,13 +843,9 @@ const TileView = memo(function TileView({
   const cityLabelOffset = city && city.owner !== null && city.level >= 5 ? 0.34 : 0.27;
   const cityDetails = useMemo<CityNameplateDetails | undefined>(() => {
     if (city?.owner !== 0 || !showCityNames || !showCityDetails) return;
-    return {
-      population: city.population,
-      units: getCityUnitCount(game, city),
-      capacity: getCityCapacity(city),
-      income: getCityIncome(game, city.id),
-    };
-  }, [city, game, showCityDetails, showCityNames]);
+    const { population, units, capacity, retained } = getCityStats(game, city, cuts);
+    return { population, units, capacity, income: retained };
+  }, [city, game, cuts, showCityDetails, showCityNames]);
   const click = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
     if (event.delta < 6) onClick(tile.id);
@@ -905,7 +904,7 @@ const TileView = memo(function TileView({
               color={editor && selected ? "#ffdb85" : "#fff9e6"}
               cityBackgroundOpacity={visible ? .86 : .67}
               cityDetails={cityDetails}
-              cityMark={visible && !editor ? cityControlMark(game, city) : undefined}
+              cityMark={visible && !editor ? cityControlMark(game, city, cuts) : undefined}
               reducedMotion={reducedMotion}
               minimumTextPixels={!editor || (selected && !simple) ? 13 : 8}
               preserveLabelSize={editor}
@@ -1399,6 +1398,7 @@ function World({
     game.units.filter((unit) => targets.has(unit.id)).map((unit) => unit.y * game.options.size + unit.x),
   ), [game.units, game.options.size, targets]);
   const buildingTiers = useMemo(() => buildTileTiers(game.cities, game.tiles.length), [game.cities, game.tiles.length]);
+  const cuts = useMemo(() => game.story ? roadCuts(game) : undefined, [game]);
   const cityById = useMemo(
     () => new Map(game.cities.map((city) => [city.id, city])),
     [game.cities],
@@ -1650,6 +1650,7 @@ function World({
             checkResourceAvailability={!preview && game.status === "playing" && game.currentPlayer === 0}
             showResourceHints={showResourceHints}
             city={tile.cityId ? cityById.get(tile.cityId) : undefined}
+            cuts={tile.cityId ? cuts : undefined}
             siegeStart={tile.cityId ? siegeStarts.get(tile.cityId) : undefined}
             tier={buildingTiers[tile.id]}
             change={playingStep?.structures.get(tile.id)}

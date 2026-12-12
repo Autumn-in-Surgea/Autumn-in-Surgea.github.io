@@ -37,20 +37,25 @@ describe("故事人物与边疆", () => {
     expect(newGame().units.some(u => u.heroId)).toBe(false);
   });
 
-  it("失联边城不纳税，只能征召步兵，接通后恢复", () => {
+  it("边城恢复控制后可正常征兵，旧存档的 100 点仍受交通上限限制", () => {
     const s = start();
     const border = s.cities.filter(c => isWeakFrontier(s, c));
     expect(border).toHaveLength(14);
-    expect(border.every(c => getCityIncome(s, c.id) === 0)).toBe(true);
+    expect(border.every(c => !c.connected && getCityIncome(s, c.id) === Math.floor(c.level / 5))).toBe(true);
     const town = border.find(c => c.name === "孤泉")!;
     const train = { type: "TRAIN" as const, cityId: town.id, unitType: "defender" as const };
     expect(validateAction(s, train)).toContain("失联");
     expect(canApplyAction(s, { ...train, unitType: "warrior" })).toBe(true);
     const cost = getTechCost(s, 0, "hunting");
+    town.incomeBonus = 8;
     town.control!.value = 60;
     expect(getTechCost(s, 0, "hunting")).toBe(cost + 1);
-    expect(getCityIncome(s, town.id)).toBe(town.level);
+    expect(getCityIncome(s, town.id)).toBe(6);
     expect(canApplyAction(s, train)).toBe(true);
+    town.control!.value = 100;
+    expect(getCityIncome(s, town.id)).toBe(7);
+    town.connected = true;
+    expect(getCityIncome(s, town.id)).toBe(8);
     town.control!.value = 20;
     town.owner = 1;
     expect(isWeakFrontier(s, town)).toBe(true);

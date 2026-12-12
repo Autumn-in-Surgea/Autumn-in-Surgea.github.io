@@ -1,6 +1,6 @@
 import { HEROES } from "../game/story/heroes";
 import { isValidCampaign } from "../game/story/campaign";
-import { getCityControl } from "../game/story/control";
+import { roadCuts } from "../game/story/roadCuts";
 import { bridgeAxes } from "../game/map/bridgeBanks";
 import {
   BUILDINGS,
@@ -626,6 +626,7 @@ export function deserializeGame(raw: string): GameState {
         : unit.type === HEROES[id].type), "故事人物");
     characters.add(id);
   }
+  const cuts = roadCuts(state);
   for (const city of state.cities) {
     const data = city.control;
     if (!state.story || city.owner === null) {
@@ -635,7 +636,11 @@ export function deserializeGame(raw: string): GameState {
     check(data && count(data.value) && data.value <= 100, "城市控制度");
     const id = data.recipient;
     check(id === null || (count(id) && id < playerCount && id !== city.owner &&
-      !state.players[id].eliminated && getCityControl(state, city)?.recipient === id), "城市截税");
+      !state.players[id].eliminated &&
+      (state.story.roadTax ? cuts.get(city.id)?.recipient === id : data.value < 60)), "城市截税");
+    // Keep the chronicle, but discard district-based claims from old saves.
+    if (!state.story.roadTax) data.recipient = cuts.get(city.id)?.recipient ?? null;
   }
+  if (state.story) state.story.roadTax = true;
   return state;
 }

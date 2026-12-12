@@ -17,47 +17,47 @@ interface Hero {
 export const HEROES = {
   myoukin: {
     name: "华明瑾", nation: "imperia", role: "华氏继承人 · 潮汐感应者", city: "衡宁", type: "mindBender",
-    skill: "金丝雀", description: "身在己方领土时，所有研究费用减少 2 星。折葉在相邻格时再减 1 星。",
+    skill: "金丝雀", description: "在本国领土时，研究费用 −2 星。与折葉相邻再减 1 星。",
   },
   oriha: {
     name: "折葉", nation: "imperia", role: "华氏侍从 · 潮汐绝缘体", city: "衡宁", type: "mindBender",
-    skill: "寸步不离", description: "回合开始时，所有相邻友军恢复 2 点生命，明瑾改为恢复 5 点。",
+    skill: "寸步不离", description: "回合开始时，相邻友军生命 +2，明瑾改为 +5。",
   },
   batu: {
     name: "巴图", nation: "imperia", role: "安全委员会高级监察官", city: "漠海", type: "defender",
-    skill: "北境关卡", description: "自己与相邻友军的防御倍率提高 25%，可与地形、城墙叠加。",
+    skill: "北境关卡", description: "自身与相邻友军防御 +25%，可叠加地形和城墙加成。",
   },
   linling: {
     name: "林霖铃", nation: "imperia", role: "注册私家侦探", city: "大台", type: "warrior",
-    skill: "独立调查", description: "陆地移动力 +1。亲自探索遗迹时，额外获得 4 星。",
+    skill: "独立调查", description: "陆地移动力 +1，探索遗迹额外获得 4 星。",
   },
   eugene: {
     name: "尤金", nation: "determia", role: "神经稳定性研究组主任研究员", city: "定衡", type: "mindBender",
-    skill: "神经稳定", description: "主动治疗相邻友军时，每支恢复 8 点生命，通常为 4 点。",
+    skill: "神经稳定", description: "主动治疗相邻友军，每支恢复 8 点生命。",
   },
   yuqian: {
     name: "夏雨前", nation: "imperia", role: "大台港助理工程师", city: "大台", type: "warrior",
-    skill: "港区调度", description: "位于己方港口或其相邻格时，每回合收入 +2 星。",
+    skill: "港区调度", description: "驻本国港口或相邻格，每回合 +2 星。",
   },
   tangxu: {
     name: "唐栩", nation: "imperia", role: "先进技术研究所研究生", city: "衡宁", type: "rider",
-    skill: "巡回检修", description: "回合开始时，距离两格内的己方舰船与重型装甲车恢复 4 点生命。",
+    skill: "巡回检修", description: "回合开始时，2 格内己方舰船和重型装甲车生命 +4。",
   },
   eirin: {
     name: "艾琳·维恩", nation: "nosta", role: "北江法政学院学生 · 档案志愿者", city: "丰化", type: "defender",
-    skill: "市政档案", description: "身在己方领土时，每回合收入 +1 星。所在城市达到三级时改为 +2 星。",
+    skill: "市政档案", description: "在本国辖区每回合 +1 星，所在城市达 3 级改为 +2 星。",
   },
   sera: {
     name: "塞拉·维克", nation: "determia", role: "公共系统见习校验员", city: "定衡", type: "warrior",
-    skill: "保留异常值", description: "身在己方领土时，二、三级科技的研究费用减少 2 星。",
+    skill: "保留异常值", description: "在本国领土研究二、三级科技时，费用 −2 星。",
   },
   mira: {
     name: "米拉", nation: "ida", role: "群岛音乐创作者 · 程序员", city: "绯川", type: "warrior",
-    skill: "群岛合奏", description: "每掌握 3 项科技，每回合收入 +1 星，最多 +4 星。在海外仍有效。",
+    skill: "群岛合奏", description: "每掌握 3 项科技，每回合多收 1 星，最多 4 星。海外有效。",
   },
   mio: {
     name: "朝雾澪", nation: "rina", role: "千华大学测绘与导航学生", city: "千华", type: "warrior",
-    skill: "口述航路", description: "自己和两格内的己方水上单位在航行时移动力 +2。",
+    skill: "口述航路", description: "自身与 2 格内己方舰船航行移动力 +2。",
   },
 } as const satisfies Record<string, Hero>;
 
@@ -134,15 +134,16 @@ export function restoreAllies(s: GameState) {
 export function getHeroStatus(s: GameState, unit: Unit): string {
   switch (unit.heroId) {
     case "myoukin": case "sera":
-      return onHomeGround(s, unit) ? `研究节省 ${researchDiscount(s, unit, 2)} 星` : "离开己方领土";
+      return onHomeGround(s, unit)
+        ? `${unit.heroId === "sera" ? "二、三级" : ""}研究 −${researchDiscount(s, unit, 2)} 星` : "境外，研究无减免";
     case "yuqian": case "eirin": case "mira":
-      return `当前收入 +${heroYield(s, unit)} 星／回合`;
+      return `收入 +${heroYield(s, unit)} 星 / 回合`;
     case "oriha": case "tangxu":
-      return `范围内可照料 ${s.units.filter(ally => repairAmount(unit, ally)).length} 支单位`;
+      return `范围内 ${s.units.filter(ally => repairAmount(unit, ally)).length} 支单位`;
     case "batu": return `守护 ${s.units.filter(ally => ally.owner === unit.owner && distance(unit, ally) <= 1).length} 支单位`;
     case "mio": return `引航 ${s.units.filter(ally => ally.owner === unit.owner && ally.carried && distance(unit, ally) <= 2).length} 艘船`;
     case "linling": return unit.carried ? "乘船中" : "陆地移动力 +1";
-    case "eugene": return unit.carried ? "上岸后可治疗" : "群体治疗 +8";
+    case "eugene": return unit.carried ? "上岸后可治疗" : "群体治疗 · 生命 +8";
     default: return "";
   }
 }

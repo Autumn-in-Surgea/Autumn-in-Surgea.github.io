@@ -1,3 +1,4 @@
+import { CITY_RATES, FRONTIER_CONTROL } from "../rules/cityRates";
 import type { NationId } from "../../nations/types";
 import { distance, isWater, neighbors } from "../map/generate";
 import type { City, GameState, Position, Tile, Unit, UnitType } from "../types";
@@ -98,7 +99,7 @@ export function settleStory(
       const city = cityByName.get(name)!;
       city.owner = p.id;
       city.level = level;
-      city.control = { value: city.capitalOf === p.id ? 100 : frontier.has(name) ? 20 : 85, recipient: null };
+      city.control = { value: frontier.has(name) ? FRONTIER_CONTROL : CITY_RATES.control, recipient: null };
       claim(s, city, 1);
     }
   }

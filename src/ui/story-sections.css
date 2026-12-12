@@ -1,0 +1,72 @@
+/* Keep the changing facts separate from the chapter and character descriptions. */
+.story-opening-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 15px;
+}
+.story-opening-columns > :first-child {
+  padding-right: 15px;
+  border-right: 1px solid var(--menu-edge);
+}
+.story-facts,
+.story-opening .story-facts {
+  display: grid;
+  align-content: start;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  gap: 4px;
+  font-size: 14px;
+}
+.story-opening .story-facts { margin: 0; }
+.story-facts > div, .story-opening .story-facts > div {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr);
+  gap: .75em;
+}
+.story-facts dt, .story-choices button > span b { color: var(--menu-muted); }
+.story-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.story-choices button > span {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: 2em minmax(0, 1fr);
+  color: var(--menu-ink);
+}
+.story-choices button > span b { font-weight: 500; }
+.story-choices button > svg { grid-row: 1 / span 3; }
+.story-tide > div { flex: 1; }
+.story-poll, .story-relief {
+  padding-top: 9px;
+  margin-top: 9px;
+  border-top: 1px solid var(--menu-edge);
+}
+.story-poll { border-color: #ffdc954d; }
+.story-poll-effect { margin-top: 5px; color: #f2e6ca; }
+.story-relief { font-size: 14px; }
+.story-relief strong { color: var(--menu-brass); }
+.story-profile-bio header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+.story-profile-bio header .primary {
+  position: static;
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.story-profile-bio header + p { color: var(--menu-muted); }
+.story-nation header { flex-wrap: wrap; }
+@container (max-width: 720px) {
+  .story-opening-columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .story-opening-columns > :first-child { padding-right: 0; border-right: 0; }
+  .story-opening .story-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 440px) {
+  .story-opening .story-facts { grid-template-columns: minmax(0, 1fr); }
+  .story-task .story-objective, .story-choices button { padding: 10px 12px; }
+  .story-choices button { column-gap: 4px; }
+}

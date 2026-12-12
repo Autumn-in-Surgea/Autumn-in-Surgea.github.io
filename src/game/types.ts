@@ -158,7 +158,7 @@ export interface Player {
   };
 }
 export interface City extends Position {
-  /** Only campaigns distinguish sovereignty from local tax collection. */
+  /** Stored control before temporary route limits. Recipient is only a notice snapshot. */
   control?: { value: number; recipient: number | null };
   id: string;
   name: string;
@@ -339,6 +339,17 @@ export interface UnitDefinition {
   skills: UnitSkill[];
   trainable: boolean;
 }
+export interface CityRates {
+  control: number;
+  unconnected: number;
+  recovery: number;
+  combinedRecovery: number;
+  blockaded: number;
+  interception: number;
+  connectionPopulation: number;
+  taxPerLevel: number;
+  seaRange: number;
+}
 export interface TechDefinition {
   id: string;
   name: string;
@@ -347,6 +358,8 @@ export interface TechDefinition {
   branch: string;
   prerequisites: string[];
   unlocks: string;
+  /** Additive city bonuses. Percentage fields use points, not multipliers. */
+  cityEffects?: Partial<CityRates>;
 }
 export interface BuildingDefinition {
   id: BuildingId;

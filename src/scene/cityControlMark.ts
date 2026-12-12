@@ -1,28 +1,33 @@
-import { controlBand, getCityControl } from "../game/story/control";
+import { getCityControl } from "../game/story/control";
+import type { RoadCuts } from "../game/story/roadCuts";
 import type { City, GameState } from "../game/types";
 import { boardColorForOwner } from "./factionModels";
 
 export interface CityControlMark {
-  status: "动摇" | "失联";
+  status: "动摇" | "失联" | "断路" | "被围";
   flag?: string;
   tax: number;
 }
 
 // The mark shares the existing city title. It must also work on foreign
 // cities and when the player hides the extra population and income rows.
-export function cityControlMark(game: GameState, city: City): CityControlMark | undefined {
-  if (!game.story || city.owner === null || !city.control) return;
-  const status = controlBand(city.control.value);
-  if (status === "稳固") return;
-  // A saved claim can cease to pay immediately on retreat or peace.
-  const report = city.control.recipient === null ? null : getCityControl(game, city);
-  if (report?.recipient == null || report.tax <= 0) return { status, tax: 0 };
-  return { status, flag: boardColorForOwner(game.players, report.recipient), tax: report.tax };
+export function cityControlMark(game: GameState, city: City, cuts?: RoadCuts): CityControlMark | undefined {
+  // Show the cause of an imposed cap before its resulting control band.
+  const report = getCityControl(game, city, cuts);
+  if (!report) return;
+  if (report.blockaded) {
+    if (report.recipient === null) return { status: "断路", tax: 0 };
+    return { status: "断路", flag: boardColorForOwner(game.players, report.recipient), tax: report.tax };
+  }
+  if (report.besieged) return { status: "被围", tax: 0 };
+  if (report.band === "动摇" || report.band === "失联") return { status: report.band, tax: 0 };
 }
+
+const taxDigitsWidth = (mark: CityControlMark) => String(mark.tax).length * 19;
 
 export function cityMarkWidth(mark?: CityControlMark, hasDetails = false) {
   if (!mark) return 0;
-  return mark.flag && !hasDetails ? 159 : 74;
+  return mark.flag && !hasDetails ? 159 + taxDigitsWidth(mark) : 74;
 }
 
 export function drawCityControlMark(
@@ -33,19 +38,19 @@ export function drawCityControlMark(
   font: string,
   hasDetails: boolean,
 ) {
-  const isolated = mark.status === "失联";
+  const warning = mark.status !== "动摇";
   ctx.save();
   ctx.translate(left, titleHeight / 2);
-  ctx.fillStyle = isolated ? "#933431" : "#80501c";
+  ctx.fillStyle = warning ? "#933431" : "#80501c";
   ctx.beginPath();
   ctx.roundRect(0,-19,68,38,6);
   ctx.fill();
-  ctx.fillStyle = isolated ? "#ffede3" : "#ffe9a3";
+  ctx.fillStyle = warning ? "#ffede3" : "#ffe9a3";
   ctx.font = `700 29px ${font}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(mark.status,34,1);
-  if (mark.flag && !hasDetails) drawCityTax(ctx,mark.flag,103,0,"税");
+  if (mark.flag && !hasDetails) drawCityTax(ctx, mark.flag, 103 + taxDigitsWidth(mark), 0, `税${mark.tax}`);
   ctx.restore();
 }
 

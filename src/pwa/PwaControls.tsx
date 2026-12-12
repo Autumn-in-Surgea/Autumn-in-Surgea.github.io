@@ -74,7 +74,10 @@ export function PwaControls({ canUpdate = true, beforeUpdate }: Props) {
         </button>
       )}
       {instructions && !pwa.installed && !pwa.needRefresh && (
-        <p className="pwa-message">浏览器菜单 → 安装应用。iPhone / iPad：分享 → 添加到主屏幕。</p>
+        <p className="pwa-message pwa-install-steps">
+          <span>浏览器菜单 → 安装应用</span>
+          <span>iPhone / iPad · 分享 → 添加到主屏幕</span>
+        </p>
       )}
       {(error || pwa.error) && <p className="pwa-message" role="alert">{error || pwa.error}</p>}
     </div>

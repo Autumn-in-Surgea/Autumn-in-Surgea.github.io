@@ -80,6 +80,39 @@
 .menu-page[data-menu-surface] .civ-card:hover { background: var(--menu-hover); }
 .menu-page[data-menu-surface] .civ-card.selected { background: var(--menu-panel); }
 
+.difficulty-rules, .pwa-install-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 1em;
+  text-wrap: pretty;
+}
+.difficulty-rules > span { text-wrap: balance; }
+.difficulty-rules > span:first-child { color: var(--menu-ink); font-weight: 600; }
+.about-body :is(h3, .about-genre) { text-align: center; text-wrap: balance; }
+.about-body h3 span { display: inline-block; }
+.about-body .about-genre { margin-top: 4px; }
+.about-modes {
+  margin: 0 0 18px;
+  border-block: 1px solid var(--menu-edge);
+  color: var(--menu-ink);
+}
+.about-modes > div {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: clamp(12px, 3cqi, 28px);
+  padding: 12px 0;
+  line-height: 1.6;
+}
+.about-modes > div + div { border-top: 1px solid color-mix(in srgb, var(--menu-edge) 46%, transparent); }
+.about-modes dt { font-weight: 700; }
+.about-modes dd { margin: 0; text-wrap: pretty; }
+@container (max-width: 355px) {
+  .menu-page .new-setup .setup-grid select { padding-inline: 6px; }
+  .menu-page .setup-rules .setting-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; }
+  .setup-rules .setting-row small { grid-column: 2; }
+  .setup-rules .setting-row .toggle { grid-column: 3; grid-row: 1 / 3; }
+}
+
 .menu-theme-setting { flex-wrap: wrap; }
 .menu-theme-options {
   display: inline-grid;

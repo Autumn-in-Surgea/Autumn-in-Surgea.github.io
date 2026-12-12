@@ -1,7 +1,7 @@
 import { isWater, neighbors } from "../map/generate";
 import type { GameState, Player, Position, Tile } from "../types";
+import { cityRates } from "./cityRates";
 
-const maximumSeaSteps = 5;
 type MapState = Pick<GameState, "tiles" | "options">;
 
 /** Shortest legal sailing links from a port, including both endpoint tiles. */
@@ -12,6 +12,7 @@ export function portRoutes(
   explored: ReadonlySet<number>,
   blocked?: ReadonlySet<number>,
 ): number[][] {
+  const maximumSeaSteps = cityRates(player).seaRange;
   const canSailDeep = player.technologies.includes("sailing");
   const friendlyOwner = (owner: number | null) =>
     owner === null || owner === player.id || player.peaceWith.includes(owner);
@@ -43,9 +44,12 @@ export function portRoutes(
   });
 }
 
-/** Travel and civilian infrastructure use the same possible paths. For
- * administration only, occupying a junction can obstruct that route. */
-export function capitalNetwork(s: GameState, p: Player, capital: Position, blocked?: ReadonlySet<number>) {
+/** Optional incoming segments retain a shortest route for each reached tile.
+ * A port connection is one network edge, including its intermediate sea tiles. */
+export function capitalNetwork(
+  s: GameState, p: Player, capital: Position, blocked?: ReadonlySet<number>,
+  incoming?: Map<number, readonly number[]>,
+) {
   const network = new Set<number>(),
     queue = [capital.y * s.options.size + capital.x];
   let explored: Set<number> | undefined;
@@ -67,6 +71,7 @@ export function capitalNetwork(s: GameState, p: Player, capital: Position, block
         n.building === "port"
       ) {
         network.add(n.id);
+        incoming?.set(n.id, [id, n.id]);
         queue.push(n.id);
       }
     }
@@ -76,6 +81,7 @@ export function capitalNetwork(s: GameState, p: Player, capital: Position, block
         const destination = route[route.length - 1];
         if (network.has(destination)) continue;
         network.add(destination);
+        incoming?.set(destination, route);
         queue.push(destination);
       }
     }

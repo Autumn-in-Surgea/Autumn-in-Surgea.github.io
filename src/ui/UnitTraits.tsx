@@ -5,25 +5,25 @@ import type { HeroId, UnitSkill } from "../game/types";
 import { HEROES } from "../game/story/heroes";
 import { useWindowMotion } from "./interfaceMotion";
 
-const traits: Record<UnitSkill, readonly [label: string, description: string]> = {
-  dash: ["突进", "移动后仍可发动攻击。"],
-  escape: ["撤离", "攻击后还可以移动一次。"],
-  fortify: ["驻防", "驻守己方城市时获得防御加成，城墙会进一步提高加成。"],
-  persist: ["连击", "击杀目标后可以继续攻击。"],
-  stiff: ["无法反击", "受到攻击时无法反击。"],
-  static: ["不可晋升", "无法晋升为老兵。"],
-  heal: ["治疗", "消耗完整行动，为每支相邻友军恢复最多 4 点生命。"],
-  convert: ["劝降", "消耗完整行动，使一支相邻敌军加入己方。"],
-  hide: ["隐蔽", "移动后进入隐蔽状态，敌军通常无法看见。"],
-  infiltrate: ["渗透", "渗透相邻敌城，夺取该城收入并召集地下突击队或海盗。"],
-  scout: ["侦察", "基础视野扩大到周围两格。"],
-  creep: ["潜行", "可穿过敌军并无视可通行地块的地形减速。"],
-  surprise: ["奇袭", "发动攻击时，目标无法反击。"],
-  independent: ["独立", "不占所属城市的单位容量。"],
-  water: ["水上", "可以在水面航行，进入深水需要航海科技。"],
-  carry: ["载运", "运输登船的陆军。登陆时恢复乘员原有的兵种。"],
-  splash: ["溅射", "攻击时对目标周围的敌军造成额外伤害。"],
-  stomp: ["践踏", "移动时对相邻敌军造成伤害。"],
+const traits: Record<UnitSkill, readonly [label: string, description: string, effect?: string]> = {
+  dash: ["突进", "移动后仍可攻击。"],
+  escape: ["撤离", "攻击后可再移动一次。"],
+  fortify: ["驻防", "驻守己方城中心时提高防御。", "防御 ×1.5 · 有城墙时 ×4"],
+  persist: ["连击", "击杀敌军后可继续攻击。"],
+  stiff: ["无法反击", "受击时不能还击。"],
+  static: ["不可晋升", "无法成为老兵。"],
+  heal: ["治疗", "消耗完整行动，治疗所有相邻己方单位。", "每支最多恢复 4 点生命"],
+  convert: ["劝降", "消耗完整行动，招降一支相邻的可见敌军。故事人物免疫。"],
+  hide: ["隐蔽", "移动后隐身，暴露前敌军无法看见。"],
+  infiltrate: ["渗透", "消耗自身，夺取相邻敌城的收入，召集地下突击队或海盗。", "最多召集 5 支部队"],
+  scout: ["侦察", "揭开周围更大范围的地图。", "基础视野 2 格"],
+  creep: ["潜行", "可穿过敌军，无视地形减速。"],
+  surprise: ["奇袭", "主动攻击时，目标无法反击。"],
+  independent: ["独立", "不占用城市的单位容量。"],
+  water: ["水上", "可在浅水航行。进入深海需研究「航海」。"],
+  carry: ["载运", "载运陆军。登陆后恢复原兵种，失去舰船改装。"],
+  splash: ["溅射", "攻击波及目标相邻的敌军。", "各自承受一半伤害"],
+  stomp: ["践踏", "移动结束时伤害相邻敌军。", "各自承受一半伤害"],
 };
 
 function UnitTraitDialog({ id, skill, heroId, anchor, dismiss }: {
@@ -34,6 +34,8 @@ function UnitTraitDialog({ id, skill, heroId, anchor, dismiss }: {
   dismiss: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [label, description, effect] = traits[skill];
+  const specialHeal = skill === "heal" && heroId === "eugene";
   useWindowMotion(ref, "trait");
 
   useLayoutEffect(() => {
@@ -81,13 +83,15 @@ function UnitTraitDialog({ id, skill, heroId, anchor, dismiss }: {
     >
       <div className="unit-trait-card">
         <header>
-          <h2 id={`${id}-title`}>{traits[skill][0]}</h2>
+          <h2 id={`${id}-title`}>{label}</h2>
           <button type="button" aria-label="关闭特性介绍" autoFocus onClick={dismiss}>
             <X size={17} aria-hidden="true" />
           </button>
         </header>
-        <p id={`${id}-description`}>{skill === "heal" && heroId === "eugene"
-          ? HEROES.eugene.description : traits[skill][1]}</p>
+        <p id={`${id}-description`}>
+          {specialHeal ? HEROES.eugene.description : description}
+          {!specialHeal && effect && <strong>{effect}</strong>}
+        </p>
       </div>
     </dialog>,
     anchor.closest(".app") ?? document.body,

@@ -16,9 +16,16 @@ import { distance, generateMap, isWater, neighbors } from "../map/generate";
 import { openingNations } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
-import { getBuildingLevel, getCityBaseIncome } from "./cityEconomy";
+import { roadOccupier } from "./roadAccess";
+import { getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
+import { cityRates, FRONTIER_CONTROL, CITY_RATES } from "./cityRates";
+export { getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
+export { getCityStats } from "./cityStats";
+export { cityRates, CITY_RATES } from "./cityRates";
 export { getBuildingLevel, getCityBaseIncome, isCityUnderSiege } from "./cityEconomy";
-import { advanceControl, clearWithdrawnClaims, getDivertedIncome, isWeakFrontier, reconnectCity, retainedTax } from "../story/control";
+import { advanceControl, syncRoadClaims, getDivertedIncome, isWeakFrontier } from "../story/control";
+import { cityRevenue } from "./cityStats";
+import { roadCuts, type RoadCuts } from "../story/roadCuts";
 import { advanceCampaign, applyCampaignChoice, createCampaign, getCampaignIncome, validateCampaignChoice } from "../story/campaign";
 import { getHeroDiscount, getHeroIncome, HEROES, heroDefense, heroMoveBonus, restoreAllies } from "../story/heroes";
 import { settleStory } from "../story/opening";
@@ -57,13 +64,6 @@ const skill = (u: Unit, id: UnitSkill): boolean =>
   UNITS[u.type].skills.includes(id);
 export const getPlayerColor = (s: GameState, id: number): string =>
   s.players[id]?.color ?? "#aaa";
-export const populationNeeded = (c: City): number => c.level + 1;
-export const getCityCapacity = populationNeeded;
-export const getCityUnitCount = (s: GameState, c: City): number =>
-  s.units.filter(
-    (u) => u.owner === c.owner && u.homeCityId === c.id &&
-      !skill(u, "independent") && !u.independent,
-  ).length;
 export const getTrainingCost = (
   _s: GameState,
   _id: number,
@@ -250,29 +250,35 @@ function buildingPopulation(s: GameState, tile: Tile): number {
     ? getBuildingLevel(s, tile) * (id === "forge" ? 2 : 1)
     : BUILDINGS[id].population;
 }
-export function getCityIncome(s: GameState, cityId: string): number {
-  const base = getCityBaseIncome(s, cityId);
-  if (!s.story || !base) return base;
-  return retainedTax(base, s.cities.find(c => c.id === cityId)?.control?.value ?? 100);
+export function getCityIncome(s: GameState, cityId: string, cuts?: RoadCuts): number {
+  const city = s.cities.find(c => c.id === cityId);
+  return city ? cityRevenue(s, city, cuts).retained : 0;
 }
-export function getIncome(s: GameState, id: number): number {
-  let n = s.cities
+export function getIncomeBreakdown(s: GameState, id: number, cuts = s.story ? roadCuts(s) : undefined) {
+  const cities = s.cities
     .filter((c) => c.owner === id)
-    .reduce((a, c) => a + getCityIncome(s, c.id), 0);
+    .reduce((a, c) => a + cityRevenue(s, c, cuts).retained, 0);
+  let diplomacy = 0;
   for (const p of s.players)
     if (p.embassies.includes(id) || p.id === id) {
       const partners = p.id === id ? p.embassies : [p.id];
       for (const other of partners)
-        if (!s.players[other].eliminated) n += isAtPeace(s, id, other) ? 4 : 2;
+        if (!s.players[other].eliminated) diplomacy += isAtPeace(s, id, other) ? 4 : 2;
     }
-  return Math.max(0, n + getDivertedIncome(s, id) + getCampaignIncome(s, id) + getHeroIncome(s, id));
+  const diverted = cuts ? getDivertedIncome(s, id, cuts) : 0;
+  const campaign = getCampaignIncome(s, id), heroes = getHeroIncome(s, id);
+  const total = Math.max(0, cities + diplomacy + diverted + campaign + heroes);
+  return { cities, diplomacy, diverted, campaign, heroes, total };
+}
+export function getIncome(s: GameState, id: number): number {
+  return getIncomeBreakdown(s, id).total;
 }
 export function getTechCost(s: GameState, id: number, techId: string): number {
   const t = TECHNOLOGIES.find((t) => t.id === techId);
   if (!t) return Infinity;
-  // Provinces outside the capital's administration neither pay taxes nor
-  // inflate the cost of rolling out a technology in the core provinces.
-  const cost = t.tier * s.cities.filter(c => c.owner === id && !isWeakFrontier(s, c)).length + 4;
+  // Only cities under effective administration increase rollout costs.
+  const cuts = s.story ? roadCuts(s, id) : undefined;
+  const cost = t.tier * s.cities.filter(c => c.owner === id && !isWeakFrontier(s, c, cuts)).length + 4;
   const full = hasTech(s.players[id], "philosophy") ? Math.ceil((cost * 2) / 3) : cost;
   return Math.max(1, full - getHeroDiscount(s, id, t.tier));
 }
@@ -675,11 +681,39 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
 export function getMovement(s: GameState, u: Unit): number {
   return UNITS[u.type].movement + heroMoveBonus(s, u, skill(u, "water"));
 }
+
+const roadTile = (t: Tile) => t.road || !!t.cityId || t.building === "bridge";
+
+// Ground troops travel on the bridge deck. Ships stay in the channel.
+function travelsByWater(s: GameState, unit: Unit, tile: Tile) {
+  return isWater(tile) &&
+    !(s.story && tile.owner !== null && tile.building === "bridge" && !skill(unit, "water"));
+}
+
+function hasRoadAccess(
+  s: GameState,
+  owner: number,
+  from: Tile,
+  to: Tile,
+  occupancy?: ReadonlyMap<number, Unit>,
+): boolean {
+  if (!roadTile(from) || !roadTile(to)) return false;
+  if (to.owner === null) return true;
+  let controller = to.owner;
+  if (s.story && !to.cityId) {
+    // A held road grants both entry and the step off it. The destination's
+    // actual garrison wins when both endpoints are held by different forces.
+    controller = roadOccupier(s, to, owner, occupancy) ?? roadOccupier(s, from, owner, occupancy) ?? to.owner;
+  }
+  return controller === owner || isAtPeace(s, owner, controller);
+}
+
 export function movementCost(
   s: GameState,
   u: Unit,
   from: Tile,
   to: Tile,
+  occupancy?: ReadonlyMap<number, Unit>,
 ): number {
   const p = s.players[u.owner];
   if (to.terrain === "mountain" && !hasTech(p, "climbing")) return Infinity;
@@ -709,15 +743,7 @@ export function movementCost(
     return getMovement(s, u);
   }
   if (skill(u, "creep")) return 1;
-  const road = (t: Tile) => t.road || !!t.cityId || t.building === "bridge";
-  if (
-    road(from) &&
-    road(to) &&
-    (to.owner === null ||
-      to.owner === u.owner ||
-      isAtPeace(s, u.owner, to.owner))
-  )
-    return 0.5;
+  if (hasRoadAccess(s, u.owner, from, to, occupancy)) return 0.5;
   return to.terrain === "forest" || to.terrain === "mountain"
     ? getMovement(s, u)
     : 1;
@@ -756,6 +782,7 @@ function searchMovement(
   if (!hasMovementAllowance(u)) return empty;
   const { known, occupancy } = index ?? movementIndex(s, s.players[u.owner]);
   const origin = tileAt(s, u);
+  const afloat = travelsByWater(s, u, origin);
   const budget = getMovement(s, u),
     start = origin.id,
     costs = new Map([[start, 0]]),
@@ -768,7 +795,7 @@ function searchMovement(
       spent = costs.get(id)!;
     if (
       id !== start &&
-      (isWater(from) !== isWater(origin) ||
+      (travelsByWater(s, u, from) !== afloat ||
         (!skill(u, "creep") &&
           neighbors(s.tiles, s.options.size, from).some((t) => {
             const e = occupancy.get(t.id);
@@ -786,15 +813,19 @@ function searchMovement(
       const occupant = occupancy.get(to.id);
       const friendly = occupant?.owner === u.owner;
       const occupied = occupant && (enforceHidden || isUnitVisible(s, occupant, u.owner));
-      if (occupied && !friendly && !skill(u, "creep")) continue;
-      const step = movementCost(s, u, from, to);
+      if (occupied && !friendly && !skill(u, "creep")) {
+        // Treaty partners may pass a held road, never swap with its guard.
+        if (!s.story || skill(u, "water") || !roadTile(from) || !isAtPeace(s, u.owner, occupant.owner) ||
+            roadOccupier(s, to, u.owner, occupancy) !== occupant.owner) continue;
+      }
+      const step = movementCost(s, u, from, to, occupancy);
       let cost = spent + step;
       if (
         Number.isFinite(step) &&
         spent < budget &&
         (to.terrain === "forest" ||
           to.terrain === "mountain" ||
-          isWater(from) !== isWater(to)) &&
+          afloat !== travelsByWater(s, u, to)) &&
         step >= budget
       )
         cost = budget;
@@ -805,7 +836,7 @@ function searchMovement(
       // Occupancy does not stop a route through a friendly unit. Ending there
       // is a swap only if both participants can make the direct step.
       const canSwap = friendly && id === start && hasMovementAllowance(occupant) &&
-        movementCost(s, occupant, to, origin) <= getMovement(s, occupant);
+        movementCost(s, occupant, to, origin, occupancy) <= getMovement(s, occupant);
       if (!occupied || canSwap) {
         if (firstOnly) return { start, reachable: [to.id], previous };
         result.add(to.id);
@@ -1193,7 +1224,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         d = UNITS[a.unitType];
       if (!c || c.owner !== p.id || !d?.trainable) return "无法训练该兵种。";
       if (a.unitType !== "warrior" && isWeakFrontier(s, c))
-        return "城市失联，只能征召国民步兵。驻守或恢复交通，使控制度达到 30。";
+        return "城市失联，仅可征召国民步兵。";
       if (c.training) {
         if (!canEditTraining(s, c)) return "训练已经开始。";
         if (c.training.unitType === a.unitType) return "训练计划已包含该兵种。";
@@ -1326,8 +1357,12 @@ export function validateAction(s: GameState, a: Action): string | null {
 }
 export const canApplyAction = (s: GameState, a: Action): boolean =>
   validateAction(s, a) === null;
-function updateConnections(s: GameState, award: AwardPopulation, source?: PopulationSource): void {
+function updateConnections(s: GameState, award: AwardPopulation, source?: PopulationSource, before?: GameState): void {
   for (const p of s.players) {
+    const bonus = cityRates(p).connectionPopulation;
+    // A newly learned technology can improve existing links. Apply just the
+    // difference, so losing and rebuilding a route cannot duplicate population.
+    const oldBonus = before ? cityRates(before.players[p.id]).connectionPopulation : bonus;
     const capital = s.cities.find(
       (c) => c.owner === p.id && c.capitalOf === p.id,
     );
@@ -1335,7 +1370,7 @@ function updateConnections(s: GameState, award: AwardPopulation, source?: Popula
       if (s.story) {
         for (const c of s.cities) if (c.owner === p.id && c.connected) {
           c.connected = c.connectionRewarded = false;
-          award(c, -1, { kind: "road", tileId: tileAt(s, c).id });
+          award(c, -oldBonus, { kind: "road", tileId: tileAt(s, c).id });
         }
       }
       continue;
@@ -1345,10 +1380,9 @@ function updateConnections(s: GameState, award: AwardPopulation, source?: Popula
       (c) => c.owner === p.id && c.id !== capital.id,
     )) {
       const connected = network.has(tileAt(s, c).id);
-      if (connected !== c.connected) {
-        c.connected = connected;
-        if (connected && s.story) reconnectCity(s, c);
-        const amount = connected ? 1 : -1;
+      const amount = (connected ? bonus : 0) - (c.connected ? oldBonus : 0);
+      c.connected = connected;
+      if (amount) {
         award(c, amount, source ?? { kind: "road", tileId: tileAt(s, capital).id });
         award(capital, amount, source ?? { kind: "road", tileId: tileAt(s, c).id });
       }
@@ -1545,7 +1579,7 @@ function explore(s: GameState, p: Player, start: Position): void {
 }
 function board(s: GameState, u: Unit, from: Tile, to: Tile): void {
   if (
-    !isWater(from) &&
+    !travelsByWater(s, u, from) &&
     isWater(to) &&
     to.building === "port" &&
     !skill(u, "water")
@@ -1710,7 +1744,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         at: target,
         message: "发现隐藏部队，移动取消，行动未消耗。",
       });
-      if (revealed.story) clearWithdrawnClaims(revealed);
+      if (revealed.story) syncRoadClaims(revealed, source);
       return { state: revealed, ok: true };
     }
   }
@@ -1863,26 +1897,27 @@ export function applyAction(source: GameState, a: Action): ActionResult {
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );
       if (old !== null) {
+        const linkPopulation = cityRates(s.players[old]).connectionPopulation;
         const oldCapital = s.cities.find(
           (city) => city.owner === old && city.capitalOf === old,
         );
         if (c.connected) {
-          addPopulation(s, c, -1);
-          if (oldCapital) addPopulation(s, oldCapital, -1);
+          addPopulation(s, c, -linkPopulation);
+          if (oldCapital) addPopulation(s, oldCapital, -linkPopulation);
         }
         if (c.capitalOf === old) {
           for (const other of s.cities.filter(
             (city) => city.owner === old && city.id !== c.id && city.connected,
           )) {
-            addPopulation(s, other, -1);
+            addPopulation(s, other, -linkPopulation);
             other.connected = false;
             other.connectionRewarded = false;
-            addPopulation(s, c, -1);
+            addPopulation(s, c, -linkPopulation);
           }
         }
       }
       c.owner = p.id;
-      if (s.story) c.control = { value: c.capitalOf === p.id ? 100 : 45, recipient: null };
+      if (s.story) c.control = { value: c.capitalOf === p.id ? CITY_RATES.control : FRONTIER_CONTROL, recipient: null };
       delete c.training;
       c.connected = false;
       c.connectionRewarded = false;
@@ -2215,11 +2250,11 @@ export function applyAction(source: GameState, a: Action): ActionResult {
   // Full survey means walking cannot uncover a new route in a campaign.
   // Other modes can discover connections even while moving or exploring.
   if (!s.story || !["MOVE", "ATTACK", "HEAL", "HEAL_OTHERS", "TRAIN", "STORY_CHOICE", "END_TURN"].includes(a.type))
-    updateConnections(s, award, connectionSource);
+    updateConnections(s, award, connectionSource, source);
   updateVisibility(s);
   discover(s, source, award);
   checkVictory(s);
-  if (s.story) clearWithdrawnClaims(s);
+  if (s.story) syncRoadClaims(s, source);
   return populationGains.length ? { state: s, ok: true, populationGains } : { state: s, ok: true };
 }
 

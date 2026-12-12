@@ -16,13 +16,14 @@ import {
 } from "../game";
 import type { Action, City, GameState, HeroId, Resource, Reward, Terrain, Tile, Unit, UnitType } from "../game";
 import { getHeroStatus, HEROES } from "../game/story/heroes";
+import { roadOccupier } from "../game/rules/roadAccess";
 import { getCityControl } from "../game/story/control";
 import { getNation } from "../nations/registry";
 import { AnimatedNumber, AnimatedNumbersInText, NumberMotionDisabled, allowsNumberMotion } from "./AnimatedNumber";
 import { Cost } from "./Common";
 import { NationEmblem } from "./NationEmblem";
 import { UnitTraits } from "./UnitTraits";
-import { HeroFace } from "./StoryHeroes";
+import { HeroFace, type Locate } from "./StoryHeroes";
 import { CityControlButton } from "./StoryControl";
 import { cityMeter, cityMeterColors } from "./cityMeter";
 import "./selection-details.css";
@@ -185,7 +186,7 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
   if (unit.upkeep === "reactivation") {
     return [{
       action: { type: "REACTIVATE", unitId }, label: "重新激活", icon: RotateCcw,
-      cost: getUnitUpkeep(game, unit), note: "立即恢复行动，回合结束时照常扣除维护费。", variant: "accent",
+      cost: getUnitUpkeep(game, unit), note: "恢复行动 · 回合末收维护费", variant: "accent",
     }];
   }
   if (unit.navalTraining) return navalCommands(game, unit);
@@ -409,7 +410,7 @@ function CombatSide({ unit, incoming, enemy = false }: {
 }
 
 export function SelectionControls({
-  game, tileId, unit, city, target, busy = false, showCityStats, onCommand, hasDestinations, onSelectCity, onHero,
+  game, tileId, unit, city, target, busy = false, showCityStats, onCommand, hasDestinations, onSelectCity, onLocate, onHero,
 }: {
   game: GameState;
   tileId: number;
@@ -420,6 +421,7 @@ export function SelectionControls({
   showCityStats: boolean;
   hasDestinations: boolean;
   onSelectCity: () => void;
+  onLocate: Locate;
   onHero: (id: HeroId) => void;
   onCommand: (action: Action) => void;
 }) {
@@ -460,11 +462,12 @@ export function SelectionControls({
     isUnitVisible(game, target, 0) ? target : null;
   const swapping = visibleTarget?.owner === 0;
   const preview = unitVisible && visibleTarget ? targetPreview(game, unitVisible, visibleTarget) : null;
+  const occupier = !preview && explored ? roadOccupier(game, tile, 0) : null;
   let commands: Command[] = [];
   if (unitVisible?.owner === 0) {
     if (!swapping) commands = unitCommands(game, unitVisible, tile, knownCity);
   } else if (!unitVisible && knownCity?.owner === 0) {
-    commands = cityCommands(game, knownCity, !!control && control.value < 30);
+    commands = cityCommands(game, knownCity, control?.weak ?? false);
   } else if (!unitVisible && !knownCity && explored && player.visible.includes(tileId)) {
     commands = [
       ...tileDevelopment(game, tile),
@@ -503,17 +506,25 @@ export function SelectionControls({
           <HudAction icon={Building2} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
         )}
         {commands.map(commandButton)}
+        {!commands.length && control && (
+          <span className="hud-selection-empty">{faction?.name} · {control.band} · 人口 {control.population}/{control.needed}</span>
+        )}
         {((!commands.length && !control) || actionStatus) && (
           <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "暂无可用操作")}</span>
         )}
-        {control && !commands.length && <span className="story-advice">{control.reason}</span>}
       </div>
       {control && knownCity ? (
-        <CityControlButton game={game} city={knownCity} control={control} upkeep={commonUpkeep} />
-      ) : !!commonUpkeep && (
+        <CityControlButton game={game} city={knownCity} control={control} upkeep={commonUpkeep}
+          onLocate={busy ? undefined : onLocate} />
+      ) : commonUpkeep ? (
         <div className="hud-order-fee">
-          <span>交付后每个单位的维护费</span>
+          <span>交付后维护费 / 单位</span>
           <strong><AnimatedNumber value={commonUpkeep} /> 星/回合</strong>
+        </div>
+      ) : occupier !== null && (
+        <div className="hud-order-fee story-occupation">
+          <strong>{game.players[occupier].name}占{tile.building === "bridge" ? "桥" : "路"}</strong>
+          <span>占领方 · 通行消耗减半</span>
         </div>
       )}
       <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
@@ -601,7 +612,7 @@ function selectionDetails(
           ["等级", city.level],
           ...(showCityStats && owned ? [["人口和单位", <CityMeter game={game} city={city} />] as const] : []),
           ...((showCityStats && owned) || game.story ? [
-            ["收入", <AnimatedNumber value={getCityIncome(game, city.id)} prefix="+" suffix=" 星" />] as const,
+            ["税收", <AnimatedNumber value={getCityIncome(game, city.id)} prefix="+" suffix=" 星" />] as const,
           ] : []),
         ]} />
         {owned && city.pendingRewardLevels.length > 0 && (

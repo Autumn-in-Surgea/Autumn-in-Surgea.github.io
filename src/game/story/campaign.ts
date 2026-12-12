@@ -2,9 +2,11 @@ import type { Action, BuildingId, GameState, HeroId, Player } from "../types";
 import type { NationId } from "../../nations/types";
 import { BUILDINGS, UNITS } from "../data/config";
 import { distance } from "../map/generate";
+import { STABLE_CONTROL, WEAK_CONTROL } from "../rules/cityRates";
 import { isCityUnderSiege } from "../rules/cityEconomy";
 import { CAMPAIGNS, type Assignment } from "./chapters";
-import { getCityControl, isWeakFrontier } from "./control";
+import { isWeakFrontier } from "./control";
+import { roadCuts } from "./roadCuts";
 import { HEROES } from "./heroes";
 
 export { CAMPAIGNS };
@@ -29,13 +31,21 @@ interface ControlChange {
   recipient: number | null;
 }
 export interface CampaignState {
+  /** Earlier saves attributed tax by district troop counts. */
+  roadTax?: true;
   mandates: Mandate[];
   reports: Report[];
   controlLog?: ControlChange[];
 }
 
-interface Choice { id: string; label: string; effect: string; cost: number }
+interface Choice { id: string; label: string; effect: string; next?: string; cost: number }
 interface Entry { round: number; playerId: number | null; text: string }
+interface TaskDetails {
+  gain: number;
+  assistance: string;
+  votingRound?: number;
+  relief?: { description: string; objective: string; gain: number; target: number };
+}
 export interface CampaignView {
   title: string;
   intro: string;
@@ -46,9 +56,13 @@ export interface CampaignView {
   lead: HeroId | null;
   phase: string;
   world: string;
+  phaseEffect?: string;
+  poll?: { round: number; status: string; effect: string; detail?: string };
   headline: string;
   description: string;
   objective: string;
+  task?: TaskDetails;
+  overdue?: boolean;
   progress: number;
   target: number;
   deadline: number | null;
@@ -57,15 +71,20 @@ export interface CampaignView {
 }
 
 const measures: Record<Assignment["measure"], string> = {
-  works: "设施数（不含道路）", science: "科技数", levels: "城市等级总和", ports: "港口数", ships: "海上单位数",
-  links: "与首都连通的城市数",
+  works: "设施", science: "科技", levels: "城市等级总和", ports: "港口", ships: "海上单位",
+  links: "连通首都的城市",
 };
 
+function goal({ measure, target }: Pick<Assignment, "measure" | "target">) {
+  return `${measures[measure]}净增 ${target}` + (measure === "works" ? "（不含道路）" : "");
+}
+
 function counts(s: GameState, id: number): Counts {
+  const cuts = roadCuts(s, id);
   const result = { works: 0, ports: 0, science: s.players[id].technologies.length, levels: 0, ships: 0, links: 0 };
-  for (const c of s.cities) if (c.owner === id && !isWeakFrontier(s, c)) {
+  for (const c of s.cities) if (c.owner === id && !isWeakFrontier(s, c, cuts)) {
     result.levels += c.level;
-    if (c.connected) result.links++;
+    if (c.connected && !cuts.has(c.id)) result.links++;
     for (const index of c.territory) {
       const t = s.tiles[index];
       if (t.owner !== id || !t.building) continue;
@@ -79,6 +98,7 @@ function counts(s: GameState, id: number): Counts {
 
 export function createCampaign(s: GameState): CampaignState {
   return {
+    roadTax: true,
     mandates: s.players.map(p => ({ baseline: counts(s, p.id), decisions: [] })),
     reports: [],
   };
@@ -98,15 +118,15 @@ function linked(a: Player, b: Player) {
 
 const harbours: Record<string, NationId> = { 大台: "imperia", 春州: "imperia", 丰化: "nosta", 千华: "rina" };
 function harbourStatus(s: GameState) {
+  const cuts = roadCuts(s);
   const blocked: string[] = [];
   let available = 0;
   for (const city of s.cities) {
     if (!Object.hasOwn(harbours, city.name)) continue;
-    const control = getCityControl(s, city);
     if (city.owner === null || harbours[city.name] !== s.players[city.owner].civilization) blocked.push(city.name + "易手");
     else if (isCityUnderSiege(s, city)) blocked.push(city.name + "被围");
-    else if (control && control.recipient !== null) blocked.push(city.name + "被截税");
-    else if (isWeakFrontier(s, city)) blocked.push(city.name + "失联");
+    else if (cuts.has(city.id)) blocked.push(city.name + "被截税");
+    else if (isWeakFrontier(s, city, cuts)) blocked.push(city.name + "失联");
     else available++;
   }
   return { available, blocked };
@@ -130,31 +150,46 @@ function phaseName(chapter: number, report: Report) {
   return success ? "沿岸公约" : "地方历法";
 }
 
-function reportText(chapter: number, report: Report) {
+function phaseEffect(chapter: number, report: Report) {
   const success = passed(chapter, report);
-  const name = phaseName(chapter, report);
-  if (chapter === 0) return `${name} · ${report.votes} 国公开记录。` +
-    (success ? "本阶段有和约的国家每回合 +1 星。" : "各地继续沿用自己的时钟。");
-  if (chapter === 1) return `${name} · ${report.votes} 国互通资料，四港中 ${report.ports} 港可传递潮报。本阶段各国每回合 ${success ? "+1" : "−1"} 星。`;
-  return `${name} · ${report.votes} 国联署。` +
-    (success ? "签约国之间已有和约或使馆，联署国每回合额外 +2 星。" : "联署国之间缺少和约或使馆，各国保留自己的历法。");
+  if (chapter === 0) return success ? "有和约的国家每回合 +1 星" : "各地沿用本地时钟";
+  if (chapter === 1) return `各国每回合 ${success ? "+1" : "−1"} 星`;
+  return success ? "联署国每回合 +2 星" : "各国保留本地历法";
+}
+
+function pollStatus(chapter: number, report: Report) {
+  if (chapter === 0) return `${report.votes} 国公开记录`;
+  if (chapter === 1) return `${report.votes} 国互通资料 · ${report.ports} 港通报`;
+  return `${report.votes} 国联署 · ${report.linked ? "已有和约或使馆" : "尚无和约或使馆"}`;
+}
+
+function reportText(chapter: number, report: Report) {
+  return [phaseName(chapter, report), pollStatus(chapter, report), phaseEffect(chapter, report)].join(" · ");
 }
 
 function worldView(s: GameState) {
   const reports = s.story!.reports;
   const chapter = reports.length;
   const phase = chapter ? phaseName(chapter - 1, reports[chapter - 1]) : "潮差初现";
-  const last = chapter ? reportText(chapter - 1, reports[chapter - 1]) : "";
-  if (chapter === 3) return { phase, world: last };
-  const ports = harbourStatus(s);
-  const poll = tally(s, chapter, ports.available);
-  const disruption = ports.blocked.length ? "，" + ports.blocked.join("、") : "";
-  const next = [
-    "至少 4 国公开记录，可使有和约的国家下阶段每回合 +1 星。",
-    `至少 2 国互通资料，大台、春州、丰化、千华中至少 3 港能传递潮报，下阶段各国每回合 +1 星，否则 −1 星。易手、被围、失联或遭截税的港口停报（现有 ${poll.ports} 港通报${disruption}）。`,
-    "若联署国中至少两国有和约或使馆往来，所有联署国每回合额外 +2 星。",
-  ][chapter];
-  return { phase, world: `${last}第 ${deadlines(s)[chapter] + 1} 回合清点，现有 ${poll.votes} 国支持。${next}` };
+  // The last result is fixed. Only the next vote follows the live board.
+  const current = {
+    phase,
+    world: chapter ? reportText(chapter - 1, reports[chapter - 1]) : phase,
+    phaseEffect: chapter ? phaseEffect(chapter - 1, reports[chapter - 1]) : undefined,
+  };
+  if (chapter === 3) return current;
+  const ports = chapter === 1 ? harbourStatus(s) : undefined;
+  const poll = tally(s, chapter, ports?.available ?? 0);
+  return { ...current, poll: {
+    round: deadlines(s)[chapter] + 1,
+    status: pollStatus(chapter, poll),
+    detail: ports && (ports.blocked.length ? "停报 · " + ports.blocked.join("、") : Object.keys(harbours).join("、")),
+    effect: [
+      "至少 4 国公开，有和约的国家每回合 +1 星。",
+      "至少 2 国互通、3 港通报，各国每回合 +1 星。未达标则 −1 星。",
+      "任意两联署国有和约或使馆往来，全体联署国每回合 +2 星。",
+    ][chapter],
+  } };
 }
 
 /** Called at the start of a turn, before income. No decisions block END_TURN. */
@@ -248,13 +283,13 @@ function rewardFor(p: Player, chapter: number, index: number) {
 function effect(p: Player, chapter: number, index: number, partner?: Player) {
   const { stars, income, score, relief } = rewardFor(p, chapter, index);
   return [
-    stars < 0 ? `支出 ${-stars} 星` : stars > 0 ? `获得 ${stars} 星` : "",
+    stars ? `国库 ${stars < 0 ? "−" : "+"}${Math.abs(stars)} 星` : "",
     income ? `每回合 +${income} 星` : "",
-    relief ? "每回合减免最多 3 星转呈开销" : "",
+    relief ? "转呈开销每回合减免至多 3 星" : "",
     score ? `+${score} 分` : "",
-    partner ? `${partner.name}获得 ${grant} 星` : "",
+    partner ? `${partner.name} +${grant} 星` : "",
     index === 0 ? ["公开记录", "互通资料", "联署公约"][chapter] : "",
-  ].filter(Boolean).join("，");
+  ].filter(Boolean).join(" · ");
 }
 
 function controlHistory(s: GameState): Entry[] {
@@ -265,11 +300,11 @@ function controlHistory(s: GameState): Entry[] {
     const prior = previous.get(cityId);
     previous.set(cityId, change);
     const same = prior?.owner === owner;
-    const state = value < 30 ? "失联" : value >= 60 ? "恢复稳固"
-      : same && prior.value < 30 ? "恢复联络，局势仍在动摇" : "控制动摇";
+    const state = value < WEAK_CONTROL ? "失联" : value >= STABLE_CONTROL ? "恢复稳固"
+      : same && prior.value < WEAK_CONTROL ? "恢复联络" : "控制动摇";
     const tax = recipient !== null ? `${s.players[recipient].name}截税。`
       : same && prior.recipient !== null ? `${s.players[prior.recipient].name}停止截税。` : "";
-    return { round, playerId: owner, text: `${names.get(cityId)}${state}，控制度 ${value}。${tax}` };
+    return { round, playerId: owner, text: `${names.get(cityId)}${state}，控制 ${value}%。${tax}` };
   });
   // The turn sort below is stable. Show the last change first, even if a
   // city lost its revenues and then recovered within a single turn.
@@ -314,8 +349,8 @@ function proposal(s: GameState, p: Player) {
     const last = decisions[2];
     return {
       headline: last.route === "late" ? "议案搁置" : definition.decisions[2][branch(last)],
-      description: last.route === "late" ? "表决前没有收到最后的答复，议事厅已散会。" : definition.endings[branch(last)],
-      lead: null, objective: "本国议程已结束，世界局势仍会影响收入。", target: 0, progress: 0, deadline, choices,
+      description: last.route === "late" ? "答复未至，议事厅已散会。" : definition.endings[branch(last)],
+      lead: null, objective: "本国议程结束", target: 0, progress: 0, deadline, choices,
     };
   }
   const prior = decisions[chapter - 1];
@@ -324,8 +359,9 @@ function proposal(s: GameState, p: Player) {
   const hero = s.units.find(u => u.owner === p.id && u.heroId === lead);
   const target = assignment?.target ?? 0;
   let progress = 0;
-  let description = assignment?.description ?? definition.opening;
-  let objective = "选择一项议案，确定调查方向。";
+  const description = assignment?.description ?? definition.opening;
+  const objective = assignment ? goal(assignment) : definition.openingGoal;
+  let task: TaskDetails | undefined;
   if (assignment) {
     const { city, measure } = assignment;
     const site = s.cities.find(c => c.name === city && c.owner === p.id);
@@ -333,21 +369,21 @@ function proposal(s: GameState, p: Player) {
     const current = counts(s, p.id);
     const gain = current[measure] - baseline[measure];
     progress = Math.min(target, Math.max(0, gain + Number(!!bonus)));
-    objective = `接案后${measures[measure]}净增 ${target}（当前 ${gain}）。`;
-    if (measure !== "science" && measure !== "ships") objective += "失联城市暂不计入。";
-    if (hero) objective += `${HEROES[lead].name}在己方控制的${city}周围 2 格内可抵 1 点${bonus ? "（已计入）" : ""}。`;
-    else objective += "原负责人已离队，由地方接手。";
+    task = {
+      gain,
+      assistance: hero ? `${HEROES[lead].name} · ${city} 2 格内 +1` +
+        (bonus ? "（已计入）" : site ? "（未到达）" : "（城市易手）") : `${HEROES[lead].name}已离场`,
+      votingRound: s.round <= ends[chapter - 1] ? ends[chapter - 1] + 1 : undefined,
+    };
     // A failed international warning opens an emergency path without
     // discarding work done in advance for the original assignment.
     const warning = s.story!.reports[1];
     if (chapter === 2 && warning && !passed(1, warning)) {
       const relief = definition.relief;
       const alternative = current[relief.measure] - baseline[relief.measure];
-      description += relief.description;
-      objective += `也可应急 · ${measures[relief.measure]}净增 ${relief.target}（当前 ${alternative}）。`;
+      task.relief = { description: relief.description, objective: goal(relief), gain: alternative, target: relief.target };
       if (alternative >= relief.target) progress = target;
     }
-    if (s.round <= ends[chapter - 1]) objective += `第 ${ends[chapter - 1] + 1} 回合开放表决。`;
   }
   if (!p.eliminated && s.status === "playing" && s.story!.reports.length === chapter &&
     s.round <= deadline && progress >= target) {
@@ -359,14 +395,15 @@ function proposal(s: GameState, p: Player) {
       choices.push({
         id: `${p.civilization}.${chapter}.${route}`,
         label: decisionTitle(p, chapter, i, other),
-        effect: chapter < 2 ? `${result}。下一步 · ${measures[mission.measure]}净增 ${mission.target}` : result,
+        effect: result,
+        next: chapter < 2 ? goal(mission) : undefined,
         cost: Math.max(0, -outcomes[chapter][i].stars),
       });
     });
   }
   return {
     headline: assignment?.headline ?? definition.title,
-    description: (prior?.route === "late" ? "上一项议案逾期。" : "") + description,
+    description, task, overdue: prior?.route === "late",
     lead: hero ? lead : null, objective, progress, target, deadline, choices,
   };
 }
@@ -451,8 +488,9 @@ export function getCampaignProject(s: GameState, legal: (state: GameState, actio
 
   const visible = new Set(p.visible);
   // Prefer productive, connected cities where the investment pays off sooner.
-  const connected = (c: typeof cities[number]) => Number(c.connected || c.capitalOf === p.id);
-  const sites = cities.filter(c => !isWeakFrontier(s, c)).sort((a, b) => connected(b) - connected(a))
+  const cuts = roadCuts(s, p.id);
+  const connected = (c: typeof cities[number]) => Number((c.connected && !cuts.has(c.id)) || c.capitalOf === p.id);
+  const sites = cities.filter(c => !isWeakFrontier(s, c, cuts)).sort((a, b) => connected(b) - connected(a))
     .flatMap(c => c.territory).filter(id => visible.has(id)).map(id => s.tiles[id])
     .filter(t => t.owner === p.id && !t.cityId && !t.building && !t.ruin);
   const projects: BuildingId[] = task.measure === "ports" ? ["port"] : ["farm", "mine", "lumberHut", "port"];
@@ -470,6 +508,7 @@ export function isValidCampaign(s: GameState): boolean {
   const story = s.story;
   if (story === undefined) return true;
   if (s.options.scenario !== "story" || !story || s.players.length !== 5 ||
+    (story.roadTax !== undefined && story.roadTax !== true) ||
     new Set(s.players.map(p => p.civilization)).size !== 5 ||
     s.players.some(p => !Object.hasOwn(CAMPAIGNS, p.civilization)) ||
     !Array.isArray(story.mandates) || story.mandates.length !== s.players.length ||

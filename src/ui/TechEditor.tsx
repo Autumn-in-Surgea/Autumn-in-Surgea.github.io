@@ -74,6 +74,7 @@ function NameEditor({ draft, category, edit, onSave, onClose }: {
   const removable = edit.type === "category"
     ? edit.name && draft.categories.length > 1 && !draft.nodes.some(n => n.category === category)
     : node && !TECHNOLOGIES.some(t => t.id === node.id);
+  const linked = removable && node && (node.requires.length > 0 || draft.nodes.some(n => n.requires.includes(node.id)));
   return (
     <dialog className="tech-name-editor" ref={dialog} aria-labelledby="tech-edit-title"
       onKeyDown={e => e.stopPropagation()} onCancel={onClose}>
@@ -85,9 +86,11 @@ function NameEditor({ draft, category, edit, onSave, onClose }: {
             {draft.categories.map(c => <option key={c}>{c}</option>)}
           </select>
         </label>}
+        {linked && <p id="draft-removal-note">删除节点会移除相关连线，可撤销。</p>}
         {error && <p className="setup-error" role="alert">{error}</p>}
         <div>
-          {removable && <button type="button" className="draft-remove" onClick={remove}>删除{subject}</button>}
+          {removable && <button type="button" className="draft-remove" aria-describedby={linked ? "draft-removal-note" : undefined}
+            onClick={remove}>删除{subject}</button>}
           <button type="button" onClick={onClose}>取消</button>
           <button className="primary" type="submit">保存</button>
         </div>
@@ -157,7 +160,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="科技树编辑器" onClose={onClose} wide menuSurface>
       <TechTreeViewport treeSize={layout.size} minInitialScale={.77} focusPoint={id ? layout.points.get(id) : undefined}
-        description="点选节点，在下方编辑名称、类目与前置关系。"
+        description="选中节点后，在底栏编辑名称、类目和前置关系。草稿仅保存在本机。"
         balance={<div className="draft-tools">
           <select aria-label="选择类目" value={category}
             onChange={event => {
@@ -194,7 +197,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
             });
           })}
         </svg>
-        <div className="tech-center draft-center"><Network size={21} /><strong>草稿</strong></div>
+        <div className="tech-center draft-center" title="本机草稿，不影响对局。"><Network size={21} /><strong>草稿</strong></div>
         {draft.nodes.map(item => {
           const point = layout.points.get(item.id)!;
           const active = id === item.id;
@@ -218,7 +221,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
             <strong>{node.name}</strong><Pencil size={16} />
           </button>
           {linking ? <div className="draft-links" role="status">
-            <span>在图上点选前置节点</span>
+            <span>在图中选择前置节点</span>
             <button type="button" onClick={() => setLinking(false)}>取消</button>
           </div> : <div className="draft-links">
             {node.requires.map(parent => (
@@ -231,7 +234,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
               <Plus size={16} />前置
             </button>
           </div>}
-        </> : <span className="draft-empty">当前类目为空，请添加节点</span>}
+        </> : <span className="draft-empty">此类目暂无节点</span>}
         <div className="draft-history">
           <button type="button" title="撤销" aria-label="撤销" disabled={!last} onClick={undo}><Undo2 size={18} /></button>
           <button type="button" title="导出草稿" aria-label="导出草稿" onClick={download}><Download size={18} /></button>

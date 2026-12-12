@@ -14,7 +14,7 @@ export function StoryOpening({ game }: { game: GameState }) {
   if (!campaign) return null;
   const player = game.players[0];
   const cities = game.cities.filter(city => city.owner === 0);
-  const { isolated, unsettled, loss } = getDistricts(game, 0);
+  const { summary, transport } = getDistricts(game, 0);
   const capital = cities.find(city => city.capitalOf === 0);
   const roster = HERO_IDS.filter(id => HEROES[id].nation === player.civilization);
   return (
@@ -26,16 +26,21 @@ export function StoryOpening({ game }: { game: GameState }) {
             {roster.map(id => <HeroFace id={id} key={id} />)}
           </span>
         </header>
-        <p>{campaign.intro}</p>
-        <p className="story-status">{campaign.trait}</p>
-        <p className="story-score">五国的城市控制度逐回合变化。修路通往首都、驻军守城能稳住税源，敌军入境可能截税。</p>
-        {isolated > 0 && <p className="story-warning">{isolated} 城失联，无税收，仅征国民步兵，不增加研究费用。{loss > 0 && `全境稳固后每回合可多收 ${loss} 星。`}</p>}
-        {unsettled > 0 && <p className="story-warning">{unsettled} 城动摇，税收减半。</p>}
+        <div className="story-opening-columns">
+          <div>
+            <p>{campaign.intro}</p>
+            <p className="story-status">{campaign.trait}</p>
+          </div>
+          <dl className="story-facts">
+            <div><dt>首都</dt><dd>{capital?.name} · {capital?.level} 级</dd></div>
+            <div><dt>辖区</dt><dd>{cities.length} 城 · {summary}</dd></div>
+            <div><dt>交通</dt><dd>{transport}</dd></div>
+            <div><dt>国库</dt><dd>{player.resources} 星</dd></div>
+            <div><dt>和约</dt><dd>{player.peaceWith.map(id => game.players[id].name).join("、") || "无"}</dd></div>
+            {game.options.mode === "score" && <div><dt>计分</dt><dd>五国同分开局</dd></div>}
+          </dl>
+        </div>
         <dl>
-          <div><dt>首都</dt><dd>{capital?.name} · {capital?.level} 级</dd></div>
-          <div><dt>辖区</dt><dd>{cities.length} 城</dd></div>
-          <div><dt>国库</dt><dd>{player.resources} 星</dd></div>
-          <div><dt>计分</dt><dd>五国同分开局</dd></div>
           <div><dt>人物</dt><dd>{roster.map(id => HEROES[id].name).join("、")}</dd></div>
           <div><dt>科技</dt><dd>{player.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、") || "无"}</dd></div>
         </dl>

@@ -1,3 +1,4 @@
+import { populationNeeded } from "../rules/cityEconomy";
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
@@ -69,7 +70,7 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
 /** Minimum cost to finish the next upgrade. Land improvements affect at most
  * one local city by this estimate. Cap the forecast to a practical build budget. */
 function nextUpgrade(site: Site, techs: ReadonlySet<string>, spendingLimit: number) {
-  const required = site.city.level + 1 - site.city.population;
+  const required = populationNeeded(site.city) - site.city.population;
   const applicable = site.projects.filter((project) => techs.has(project.tech));
   const population = applicable.reduce((sum, project) => sum + project.population, 0);
   if (required <= 0 || population < required || required > spendingLimit * 2) return { cost: Infinity, progress: population };

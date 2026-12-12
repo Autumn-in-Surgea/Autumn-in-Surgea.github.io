@@ -5,14 +5,16 @@ import {
 import { getScore, getSpendableStars, isAtPeace, validateAction } from "../game";
 import { getCampaignView, type CampaignView as Chapter } from "../game/story/campaign";
 import { HEROES, HERO_IDS } from "../game/story/heroes";
+import { roadCuts } from "../game/story/roadCuts";
 import type { Action, GameState, HeroId } from "../game/types";
 import { getNation } from "../nations/registry";
 import { Modal, ResourceIcon } from "./Common";
 import { NationEmblem } from "./NationEmblem";
 import { StoryAtlas } from "./StoryAtlas";
-import { Districts } from "./StoryControl";
+import { Districts, getDistricts } from "./StoryControl";
 import { HeroFace, StoryHeroes, type Locate } from "./StoryHeroes";
 import "./story.css";
+import "./story-sections.css";
 
 const tabs = [
   { key: "task", label: "任务", Icon: ScrollText },
@@ -43,11 +45,21 @@ export function StoryTracker({ game, open }: { game: GameState; open: () => void
   );
 }
 
-function WorldTide({ chapter }: { chapter: Chapter }) {
+function WorldTide({ chapter, currentOnly = false }: { chapter: Chapter; currentOnly?: boolean }) {
+  const { phase, phaseEffect, poll } = chapter;
   return (
     <div className="story-tide">
       <Waves size={24} aria-hidden="true" />
-      <div><strong>{chapter.phase}</strong><p>{chapter.world}</p></div>
+      <div>
+        <strong>{phase}</strong>
+        {phaseEffect && <p>{phaseEffect}</p>}
+        {poll && <div className="story-poll">
+          <strong>第 {poll.round} 回合结算</strong>
+          <p>{poll.status}</p>
+          {poll.detail && <p>{poll.detail}</p>}
+          {!currentOnly && <p className="story-poll-effect">{poll.effect}</p>}
+        </div>}
+      </div>
     </div>
   );
 }
@@ -65,7 +77,8 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
   chapter: Chapter;
   showHero: (id: HeroId) => void;
 }) {
-  const { lead, choices, history, progress, target, stage, deadline } = chapter;
+  const { lead, choices, history, progress, target, stage, deadline, task } = chapter;
+  const { summary, transport } = useMemo(() => getDistricts(game, 0), [game]);
   const finished = game.status === "finished";
   const previous = history.find(item => item.playerId === 0);
   return (
@@ -73,7 +86,7 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
       <article>
         <header>
           <div>
-            <span className="story-kicker">{chapter.title === chapter.headline ? game.players[0].name : chapter.title} · {stageName(stage)} · 第 {game.round} 回合</span>
+            <span className="story-kicker">{chapter.title === chapter.headline ? game.players[0].name : chapter.title} · {stageName(stage)} · 第 {game.round} 回合{chapter.overdue && " · 前案逾期"}</span>
             <h3>{chapter.headline}</h3>
           </div>
           {lead && (
@@ -90,6 +103,16 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             </span>}
           </header>
           <p>{chapter.objective}</p>
+          {task && <dl className="story-facts">
+            <div><dt>当前</dt><dd>净增 {task.gain}</dd></div>
+            <div><dt>协查</dt><dd>{task.assistance}</dd></div>
+            {task.votingRound && <div><dt>表决</dt><dd>第 {task.votingRound} 回合开放</dd></div>}
+          </dl>}
+          {task?.relief && <div className="story-relief">
+            <strong>应急替代 · {task.relief.objective}</strong>
+            <p>{task.relief.description}</p>
+            <p>当前净增 {task.relief.gain} / {task.relief.target}</p>
+          </div>}
           {target > 0 && <div className="story-progress">
             <progress max={target} value={Math.max(0, Math.min(progress, target))} aria-label="任务进度" />
             {progress} / {target}
@@ -97,14 +120,15 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
         </section>
         {choices.length > 0 && !finished && (
           <section className="story-choices" aria-label="故事抉择">
-            <header><strong>做出抉择</strong><span>可支配 <ResourceIcon /> {getSpendableStars(game, 0)}</span></header>
+            <header><strong>议案</strong><span>可支配 <ResourceIcon /> {getSpendableStars(game, 0)}</span></header>
             {choices.map(choice => {
               const action = { type: "STORY_CHOICE", choiceId: choice.id } as const;
               const reason = busy || game.currentPlayer !== 0 ? "等待己方回合" : validateAction(game, action);
               return (
                 <button key={choice.id} type="button" disabled={!!reason} onClick={() => onCommand(action)}>
                   <strong>{choice.label}</strong>
-                  <span>{choice.effect}</span>
+                  <span><b>效果</b>{choice.effect}</span>
+                  {choice.next && <span><b>下章</b>{choice.next}</span>}
                   {reason ? <em>{reason}</em> : <ArrowRight size={21} aria-hidden="true" />}
                 </button>
               );
@@ -117,10 +141,12 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
         <section>
           <h4><Landmark size={18} aria-hidden="true" />{game.players[0].name} · 国情</h4>
           <p>{chapter.trait}</p>
-          <strong className="story-status" data-negative={chapter.income < 0}>
-            当前收入修正 {signed(chapter.income)} 星 / 回合
-          </strong>
+          <strong className="story-status" data-negative={chapter.income < 0}>收入修正 {signed(chapter.income)} 星 / 回合</strong>
           {chapter.breakdown.length > 1 && <small>{chapter.breakdown.join(" · ")}</small>}
+          <dl className="story-facts">
+            <div><dt>控制</dt><dd>{summary}</dd></div>
+            <div><dt>交通</dt><dd>{transport}</dd></div>
+          </dl>
         </section>
         {previous && <section role="status">
           <h4><History size={18} aria-hidden="true" />第 {previous.round} 回合 · 本国纪要</h4>
@@ -132,14 +158,12 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
 }
 
 function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "busy" | "onLocate"> & { chapter: Chapter }) {
+  const cuts = useMemo(() => roadCuts(game), [game]);
   return (
     <div className="story-world">
       <div>
-        <WorldTide chapter={chapter} />
+        <WorldTide chapter={chapter} currentOnly />
         <StoryAtlas game={game} />
-        <p className="story-score">控制度 30 至 59 时税收减半，低于 30 时城主无法收税。敌军深入辖区可能截走税款，棋盘上城名旁的小旗标明受益国。</p>
-        <p className="story-score">每轮结束时更新控制度。修路连通首都、驻军守城、驱逐入境部队有助于恢复控制。</p>
-        <p className="story-score">五国以相同分数开局。当前分差来自开局后的行动与事件。</p>
       </div>
       <div>
         {game.players.map(player => {
@@ -162,11 +186,10 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
               </header>
               {!player.eliminated && <>
                 <p>{stageName(view.stage)} · {view.headline}</p>
-                <span>{view.trait}</span>
                 <div className="story-status" data-negative={view.income < 0}>
                   收入修正 {signed(view.income)} 星 / 回合 · {getScore(game, player.id)} 分
                 </div>
-                <Districts game={game} owner={player.id} busy={busy} onLocate={onLocate} />
+                <Districts game={game} owner={player.id} cuts={cuts} busy={busy} onLocate={onLocate} />
               </>}
             </section>
           );
@@ -177,7 +200,7 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
 }
 
 function Timeline({ game, chapter }: { game: GameState; chapter: Chapter }) {
-  if (!chapter.history.length) return <p>五国的抉择与潮汐变动将在这里记录。</p>;
+  if (!chapter.history.length) return <p>暂无纪事</p>;
   return (
     <ol className="story-history">
       {chapter.history.map(({ playerId, text, round }, i) => {

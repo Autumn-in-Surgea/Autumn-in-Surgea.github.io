@@ -104,7 +104,7 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
 
   function saveGame() {
     const saved = useGameStore.getState().save();
-    takeNotice(saved ? "已保存存档。" : "保存失败。");
+    takeNotice(saved ? "对局已保存。" : "保存失败。");
   }
 
   function exportFile() {
@@ -123,7 +123,7 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setSaveStatus("正在导出存档。");
+    setSaveStatus("正在导出存档…");
   }
 
   async function importFile(selected: File) {
@@ -166,7 +166,9 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
             event.currentTarget.value = "";
             if (selected && !unavailable) void importFile(selected);
           }} />
-        <p className="match-history-status" role="status">{reading ? "正在导入存档…" : saveStatus}</p>
+        <p className="match-history-status" role="status">
+          {reading ? "正在导入存档…" : saveStatus || (hasSave ? "导入将替换当前存档，可先导出备份。" : "")}
+        </p>
       </section>
       {history.length ? (
         <ol className="match-history-list" aria-label="最近对局">

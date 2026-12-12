@@ -153,7 +153,7 @@ export function MapEditorPanel({
               <div>等级<Magnitude key={city.id} label="城市等级" value={city.level} min={1} max={99} update={onLevel} /></div>
             </div>
             {!shortcut && <Rename key={city.id + city.name} city={city} rename={onRename} />}
-            <p className="editor-description">{shortcut ? "请先指定城市归属。" : "改为中立将清除辖区与建筑，保留道路。可撤销。"}</p>
+            <p className="editor-description">{shortcut ? "请先指定城市归属。" : "改为中立将清除辖区和建筑，保留道路。可撤销。"}</p>
           </>
         )}
         {city && !shortcut && mode === "district" && <>
@@ -172,10 +172,10 @@ export function MapEditorPanel({
                 应用 · {preview.territory.length} 格
               </button>
             </div>
-            <p className="editor-description">虚线预览方形范围。将接管范围内的地块和建筑，移出辖区的建筑会清除。可撤销。</p>
+            <p className="editor-description">接管虚线内的地块和建筑。移出辖区的建筑将清除。可撤销。</p>
           </> : <p className="editor-description">{brush.district === "claim"
-            ? "接管涂过的地块及建筑，跳过其他城心和灯塔。"
-            : "擦除本城辖地时会一并清除建筑，保留道路。可撤销。"}</p>}
+            ? "接管地块和建筑，跳过其他城心和灯塔。"
+            : "擦除辖地会清除建筑，保留道路。可撤销。"}</p>}
         </>}
         {mode === "paint" && <div className="editor-terrain" role="group" aria-label="地形">
           {(Object.keys(terrainNames) as Terrain[]).map(key => (
@@ -209,9 +209,9 @@ export function MapEditorPanel({
             </label>
           )}
           <p className="editor-description">{brush.construction === "place"
-            ? `在本城${current.terrain.map(t => terrainNames[t]).join("、")}上放置或替换建筑。`
-            : brush.construction === "removeBuilding" ? "点选本城设施即可拆除，保留道路。"
-            : "可在本国辖地或无主土地上拖动铺路、拆路。"}</p>
+            ? `在本城的${current.terrain.map(t => terrainNames[t]).join("、")}上放置或替换建筑。`
+            : brush.construction === "removeBuilding" ? "拆除本城建筑，保留道路。"
+            : "仅限本国或无主的平原、森林。"}</p>
         </>}
         <div className="editor-census">
           <h2>五国版图</h2>

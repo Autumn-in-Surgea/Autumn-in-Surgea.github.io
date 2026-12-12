@@ -1,3 +1,4 @@
+import { populationNeeded } from "../rules/cityEconomy";
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
@@ -132,7 +133,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     best = a; bestScore = score;
   };
   const growthValue = (c: City, pop: number, cost: number) => {
-    const upgrade = c.population + pop >= c.level + 1;
+    const upgrade = c.population + pop >= populationNeeded(c);
     const target = forecast?.nextByCity.get(c.id) ?? Infinity;
     const imminent = upgrade || target <= available + Math.max(0, netIncome);
     const workshop = competitive && c.level === 1 && imminent ? (cost <= 2 ? 44 : 29) : 0;
@@ -185,7 +186,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;
       let population = b.population;
       if (producer[b.id]) population = adjacent.filter((v) => v.building === producer[b.id]).length * (b.id === "forge" ? 2 : 1);
-      const upgrades = population + c.population >= c.level + 1;
+      const upgrades = population + c.population >= populationNeeded(c);
       let score = growthValue(c, population, b.cost);
       if (b.monument) score = 100 + population * 3 + (competitive && upgrades ? 10 : 0);
       if (b.id === "market") {
@@ -214,7 +215,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         if (harvestable && p.technologies.includes(harvestable)) score -= 52;
         else score -= 16;
       }
-      if (competitive && pressure > 10 && !b.monument && population + c.population < c.level + 1) score -= 12;
+      if (competitive && pressure > 10 && !b.monument && population + c.population < populationNeeded(c)) score -= 12;
       const investment = competitive && (b.id === "market" || b.id === "port" ||
         (population > 0 && !b.id.toLowerCase().includes("temple") && upgrades));
       offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, investment);

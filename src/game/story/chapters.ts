@@ -19,6 +19,7 @@ interface Chronicle {
   lead: HeroId;
   partner: NationId;
   opening: string;
+  openingGoal: string;
   decisions: [string, string][];
   investigations: [Assignment, Assignment];
   responses: [Assignment, Assignment];
@@ -29,11 +30,12 @@ interface Chronicle {
 export const CAMPAIGNS: Record<NationId, Chronicle> = {
   imperia: {
     title: "迟到的诏令",
-    intro: "帝国仍掌握大台港和南方粮道。衡宁的诏令抵达时，地方往往已过了执行的时机。",
-    trait: "层层转呈 · 每两座城每回合消耗 1 星，最多 12 星。",
+    intro: "帝国仍掌握大台港和南方粮道。衡宁的诏令传到地方时，往往已错过时机。",
+    trait: "层层转呈 · 每 2 城每回合耗费 1 星，最多 12 星。",
     lead: "myoukin",
     partner: "rina",
-    opening: "华氏府邸送来了两封相隔不到一夜的潮报。上一道开港令尚在路上，第二封却已预告退潮。观测所请求查阅原件。",
+    opening: "华氏府邸一夜送来两封潮报。开港令还在路上，第二封已预告退潮。观测所请求查阅原件。",
+    openingGoal: "决定谁能查阅潮报",
     decisions: [
       ["向各省公开潮报", "仍由内廷裁定"],
       ["与千华互校港钟", "收回调度权"],
@@ -41,7 +43,7 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
     ],
     investigations: [
       { headline: "港钟快了七分", description: "大台的值班簿上，同一条船靠岸了两次。调度科想在其他港区复核这段记录。", lead: "yuqian", city: "大台", measure: "works", target: 3 },
-      { headline: "关口的第二道令", description: "漠海守关人收到两份相反的通行批文。通往衡宁的驿道已经断了。修复首都路网，派人驻守，让嘉原、漠海等边城逐步恢复联络。", lead: "batu", city: "漠海", measure: "links", target: 2 },
+      { headline: "关口的第二道令", description: "漠海守关人收到两份相反的批文。嘉原、漠海通往衡宁的驿道中断，守军无法核实。", lead: "batu", city: "漠海", measure: "links", target: 2 },
     ],
     responses: [
       { headline: "两岸同刻", description: "千华的潮表采用船只过灯塔的时刻。要让两套历法相认，大台得先让各港的记录能彼此查验。", lead: "linling", city: "大台", measure: "ports", target: 2 },
@@ -52,11 +54,12 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   },
   determia: {
     title: "误差以外",
-    intro: "狄忒弥亚让计算核心安排公共生活。百余份居民报告描述了同一次震颤，仪器却一切如常。",
-    trait: "精密排程 · 至多 4 城时每回合 +2 星，扩张至 5 城后只加 1 星。",
+    intro: "计算核心调度着狄忒弥亚的日常生活。百余人报告同一次震颤，仪器却毫无记录。",
+    trait: "精密排程 · 4 城以内每回合 +2 星，5 城起 +1 星。",
     lead: "sera",
     partner: "nosta",
-    opening: "那一分钟的记录全是零。校验员把居民的证词夹进纸质小册，留给研究院的只有一次重算窗口。",
+    opening: "那一分钟的读数全是零。校验员把居民证词夹进手册，研究院只来得及重算一次。",
+    openingGoal: "选定异常读数的核验方式",
     decisions: [
       ["公开异常样本", "依照旧表复算"],
       ["请丰化独立复核", "启用本地备份"],
@@ -75,11 +78,12 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   },
   nosta: {
     title: "空站仍在报时",
-    intro: "丰化郊区的学校和车站仍按旧人口表拨款。北江的自治市要求兑现独立之初的承诺。",
-    trait: "旧日福利 · 保有丰化每回合 +1 星。次章开始后，第二项议案未获通过时每回合另扣 2 星。",
+    intro: "丰化仍按旧人口表拨付校务和车站经费。北江自治市要求兑现独立之初的承诺。",
+    trait: "旧日福利 · 保有丰化每回合 +1 星。第二章起，议案通过前空站补贴每回合 −2 星。",
     lead: "eirin",
     partner: "determia",
-    opening: "档案馆里有一张从未剪过的月票。持票人的街区已经拆去，市政厅却仍为这条线支付全额班次。",
+    opening: "档案馆藏着一张从未剪过的月票。持票人的街区早已拆除，市政厅仍按原班次全额拨款。",
+    openingGoal: "决定旧线补贴的去留",
     decisions: [
       ["公布实地走访册", "续发旧线补贴"],
       ["向定衡开放档案", "委托自治市接管"],
@@ -99,10 +103,11 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   ida: {
     title: "群岛的最后一轨",
     intro: "渡轮的汽笛和岛上的风雨被编进一首合奏。唱片传到了春州，绯川保存原谱的工坊却要关门了。",
-    trait: "灵感浪潮 · 奇数回合收入 +3 星，偶数回合收入 −1 星。",
+    trait: "灵感浪潮 · 奇数回合 +3 星，偶数回合 −1 星。",
     lead: "mira",
     partner: "imperia",
-    opening: "米拉从工坊带回最后一卷打孔纸带。她能让这首曲子再响一次，或是拆开卷轴，教各岛的乐手怎样复制它。",
+    opening: "米拉带回最后一卷打孔纸带。它还能再演奏一次，也可以拆开卷轴，让各岛乐手照着复制。",
+    openingGoal: "安排最后一卷纸带的用途",
     decisions: [
       ["公开原谱与纸带程序", "筹办渡轮巡演"],
       ["向春州寄出副本", "留在群岛巡回"],
@@ -122,10 +127,11 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   rina: {
     title: "地图之外的航路",
     intro: "千华新版的海图删去了几段旧水道。船家仍循着海风和口传地名驶过那里。",
-    trait: "海上往来 · 每个有和约或使馆往来的国家每回合 +1 星，最多 2 星。孤立时 −1 星。",
+    trait: "海上往来 · 每个和约或使馆伙伴每回合 +1 星，最多 2 星。孤立时 −1 星。",
     lead: "mio",
     partner: "imperia",
     opening: "沿岸老人说，地图上那片空白有七个名字。测绘队在旧航海志里只找到其中两个。",
+    openingGoal: "选定旧水道的测绘方式",
     decisions: [
       ["公开征集地名", "派船实测海岸"],
       ["与大台对照海图", "保留地方图志"],

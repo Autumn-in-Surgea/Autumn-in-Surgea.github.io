@@ -1,0 +1,5 @@
+/* Leave room for the two-line warning below the territory tools. */
+@media (orientation: portrait) and (max-height: 680px) and (max-width: 720px) {
+  .map-editor .map-editor-panel { max-height: min(48dvh, 300px); }
+  .map-editor-panel .editor-inspector { gap: 6px; padding-block: 6px; }
+}

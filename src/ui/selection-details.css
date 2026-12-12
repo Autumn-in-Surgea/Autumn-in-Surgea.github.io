@@ -83,6 +83,12 @@
 }
 .unit-trait-card button:hover { background: light-dark(#ece0c6, #2b4358); }
 .unit-trait-card p { margin: 2px 0 0; font-size: 14px; line-height: 1.55; }
+.unit-trait-card p strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--menu-brass, light-dark(#74572b, #dfc184));
+  font-variant-numeric: tabular-nums;
+}
 .selection-city-meter {
   display: inline-grid;
   grid-template-columns: repeat(var(--slots), minmax(0, 1fr));

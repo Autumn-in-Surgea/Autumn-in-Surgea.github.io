@@ -25,7 +25,7 @@
 | 兵人 | [\_shared/pawns/](./_shared/pawns/) 按国家、兵种和朝向缓存主体与阵营色两个网格。`sculpt.ts` 定义制服配色和几何，`body.ts` 装配身体，`head.ts` 组合各国 `headwear.ts` 与统一脸模，`hair.ts` 构造发束和编发，`face.ts` 绘制表情图集，`equipment.ts`、`land.ts` 负责持物、坐骑与车辆。 |
 | 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
 | 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityBlocks.ts` 排街区，`cityMasonry.ts` 提供共用构件与配色。村落和一至六级城市各有四种布局，由地图种子与坐标决定。七级起沿用六级外观。 |
-| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`ruralKit.ts` 处理国别屋面与墙体，`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
+| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`workRoof.ts` 共用工场坡面并按国家造屋脊，`ruralKit.ts` 处理厂房、门窗与仪式屋顶，`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
 | 地貌 | [imperia/terrain.ts](imperia/terrain.ts) 集中定义五国格面和地貌入口。[landscape.ts](../scene/landscape.ts) 根据地区和坐标选择树种、山脊与配色。施工前后使用同一布局，保留的树木和岩层原地不动。水面、资源、遗迹与灯塔共用造型。 |
 
 ## 徽记、肖像与图集
@@ -33,6 +33,7 @@
 从仓库根目录运行 `npm run dev`，浏览器工具直接渲染当前模型。
 
 - [兵人图集](http://127.0.0.1:5173/agent/scripts/figure-atlas.html) 可以切换兵种。更新选国页时，选择「各国初始兵种」，点选各国兵人，将 256 × 256 的透明 PNG 保存为对应目录下的 `portrait.png`。
+- [设施图集](http://127.0.0.1:5173/agent/scripts/building-atlas.html) 对照五国 20 类设施，可切换三档、远景与单色。按[棋盘识别标准](../../agent/docs/VISUAL_STYLE.md#棋盘识别标准)核对共用造型与国别细节。
 - [城市图集](http://127.0.0.1:5173/agent/scripts/city-atlas.html) 并排展示五国村落与各级城市，可切换四种街区、首都旗与城墙并保存 PNG。
 - [地貌图集](http://127.0.0.1:5173/agent/scripts/terrain-atlas.html) 展示四种林地和山岭布局、六类资源、遗迹与灯塔。可切换远景模型。
 - [insignia.mjs](../../agent/scripts/insignia.mjs) 保存徽记矢量原稿。运行 `node agent/scripts/insignia.mjs` 会重写五国的 192 × 192 `logo.png` 和 `public/icons/` 下的安装图标。重绘时需让 Node 能加载 `sharp`，可通过 `NODE_PATH` 指向其所在的 `node_modules`。常规构建直接使用仓库内的 PNG。

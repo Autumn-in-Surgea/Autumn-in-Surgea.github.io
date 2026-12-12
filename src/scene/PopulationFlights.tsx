@@ -10,6 +10,7 @@ import { miniatureMaterial } from "./miniature";
 import { usePlaybackClock } from "./playbackClock";
 import { populationFlightAsset } from "./populationFlightAssets";
 import { flightTiming, samplePopulationFlight } from "./populationFlightMotion";
+import { cityRoofHeight } from "./buildingVisualTier";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
 const gleamColor = "#f4d88a";
@@ -45,9 +46,9 @@ function makeCue(
   // City rewards start at the near side of their own square and spring into the roofline.
   if (source.id === city.id) from.add(new Vector3(0.28, 0.08, 0.25));
   const to = new Vector3(
-    city.x - offset + 0.08,
-    terrainHeight(city) + terrainCapOffset + 0.15 + Math.min(0.68, level * 0.108),
-    city.y - offset + 0.06,
+    city.x - offset - .09,
+    terrainHeight(city) + terrainCapOffset + cityRoofHeight(level) + .045,
+    city.y - offset - .09,
   );
   return {
     id, startedAt: clock + launch * 1000, from, to, center, duration: flight,

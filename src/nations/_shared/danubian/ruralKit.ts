@@ -2,6 +2,7 @@ import type { NationId } from "../../types";
 import type { BuildingVisualTier } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import { gilt, glazes, Lot } from "./cityMasonry";
+import { workRoof } from "./workRoof";
 
 export { gilt };
 
@@ -13,11 +14,12 @@ export function worksite(nation: NationId, coat: string, tier: BuildingVisualTie
   const materials = glazes(nation, coat);
   return {
     m: new Miniature(), nation, coat, tier, materials, simple,
-    wall: materials.stone, trim: materials.trim, ridge: materials.dark,
+    // Common masonry and ironwork make a workshop readable across borders.
+    wall: "#ffe6bb", trim: materials.trim, ridge: "#333958",
     light: nation === "imperia" || nation === "ida" ? gilt : materials.accent,
   };
 }
-export type Site = ReturnType<typeof worksite> ;
+export type Site = ReturnType<typeof worksite>;
 type Point = [number, number, number];
 
 // The largest planes stay in the national glaze. The shadow on a folded
@@ -130,8 +132,8 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
   }
 }
 
-// Roof pieces share the same bearing height and footprint. The outline is
-// repeated at different scales on gate towers, workshops and the pier kiosks.
+// Ceremonial roofs are landmarks. Keep the full national silhouettes here,
+// reserving the lower industrial profile for everyday halls and sheds.
 export function roof(site: Site, x: number, y: number, z: number, w: number, h: number, d: number) {
   const { m, nation, coat, ridge, light, trim } = site;
   if (!site.simple) roofJoinery(site,x,y,z,w,h,d);
@@ -203,18 +205,14 @@ export function roof(site: Site, x: number, y: number, z: number, w: number, h: 
 // Strong alternating bays read as a single bright band when zoomed out.
 // Local dimensions include the projecting cornice.
 export function hall(site: Site, x: number, y: number, z: number, w: number, h: number, d: number) {
-  const {m, wall, trim, nation, ridge, coat} = site;
-  const eave = (nation === "nosta" ? .54 : nation === "determia" ? .71 : .61) * h;
+  const {m, wall, trim, ridge, coat} = site;
+  const eave = .63 * h;
   m.box(ridge,x,y+.05*h,z,w*.92,h*.10,d*.91);
   m.box(wall,x,y+(eave+.09*h)/2,z,w*.83,eave-.09*h,d*.82);
-  if (nation === "ida") {
-    const lot = new Lot(m,site.materials,x,z,w,d,1);
-    for (const side of [-1,1]) lot.window(ridge,true,.419,side*.174,.236,y+.185*eave,y+.835*eave,true);
-  }
   for (const side of [-1,1]) {
     const a = x+side*w*.377;
     m.box(trim,a,y+eave*.55,z+d*.399,w*.085,eave*.90,d*.072);
-    if (nation !== "ida") m.box(ridge,x-w*.417,y+.62*eave,z+side*d*.178,.012,eave*.44,d*.24);
+    m.box(ridge,x-w*.417,y+.62*eave,z+side*d*.178,.012,eave*.44,d*.24);
   }
   m.box(coat,x,y+eave*.48,z+d*.411,w*.40,eave*.73,.012);
   m.box(ridge,x,y+eave*.43,z+d*.421,w*.22,eave*.56,.013);
@@ -248,7 +246,7 @@ export function hall(site: Site, x: number, y: number, z: number, w: number, h: 
       }
     }
   }
-  roof(site,x,y+eave,z,w,h-eave,d);
+  workRoof(site,x,y+eave,z,w,h-eave,d);
 }
 
 export function crate(m: Miniature, x: number, y: number, z: number, size: number) {

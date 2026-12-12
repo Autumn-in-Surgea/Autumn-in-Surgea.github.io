@@ -14,7 +14,7 @@ import {
   landingPulse,
   clampProgress,
   easeInOut,
-  easeOut,
+  springProgress,
   getFreshEvents,
   isVisibleTransition,
   movementDuration,
@@ -515,15 +515,16 @@ export function useUnitMotion(
       carryPitch = -liftTilt * 0.072 + landTilt * 0.083;
       rock = (liftTilt - landTilt) * (afloat ? 0.046 : 0.029);
     }
-    const spawn = state.appear
-      ? easeOut(elapsed / unitAppearDuration(state.trained))
-      : 1;
     const picking = !moving && !attack && !hit && !cue.dying
       ? pickUpPulse((playback.time - pressedAt.current)/1000) : 0;
-    const squash = .115*picking + (moving && !afloat ? landingPulse(moveProgress)*.14 : 0);
+    const touchdown = moving ? landingPulse(moveProgress) : 0;
+    const pushOff = moving && !advancing && moveProgress < .18
+      ? Math.sin(Math.PI * moveProgress / .18) ** 2 : 0;
+    const pressure = .124*picking + .068*pushOff + .137*touchdown + .084*hit;
+    const squash = Math.min(.17, pressure) * (afloat ? .55 : 1);
     const tide = afloat && !moving && !attack && !cue.dying ? Math.sin(playback.time*.0026 + record.unit.x*1.4 + record.unit.y) : 0;
     const spawnScale = state.appear
-      ? 0.6 + 0.4 * spawn + Math.sin(spawn * Math.PI) * 0.08
+      ? .6 + .4 * springProgress(elapsed / unitAppearDuration(state.trained))
       : 1;
     const death = state.dying
       ? clampProgress((elapsed - (cue.deathAt ?? 0)) / collapseDuration)

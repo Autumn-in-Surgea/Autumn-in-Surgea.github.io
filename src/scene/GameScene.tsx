@@ -737,6 +737,7 @@ const TileView = memo(function TileView({
   knownTiles,
   visible,
   selected,
+  pressAt,
   reachable,
   targeted,
   onClick,
@@ -761,6 +762,7 @@ const TileView = memo(function TileView({
   knownTiles: ReadonlySet<number>;
   visible: boolean;
   selected: boolean;
+  pressAt?: number;
   reachable: boolean;
   targeted: boolean;
   onClick: (id: number) => void;
@@ -816,6 +818,7 @@ const TileView = memo(function TileView({
     checkResourceAvailability={checkResourceAvailability}
     showResourceHints={showResourceHints}
     change={change}
+    pressAt={pressAt}
     issuedAt={issuedAt}
     surfaceY={surface + terrainCapOffset}
     reducedMotion={reducedMotion}
@@ -1429,6 +1432,10 @@ function World({
   // Stable unit keys are intentionally independent of the decoration viewport.
   // Three.js culls offscreen geometry; moving units no longer remount at endpoints.
   const playback = useBoardClock(game.options.seed);
+  // Track the selection above viewport culling. Panning back to this square,
+  // changing zoom or swapping its mesh must not restart the spring.
+  const pressAt = useMemo(() => selectedUnit === null && selectedTile !== null
+    ? playback.time : undefined, [selectedUnit, selectedTile, playback]);
   const previousFrame = useRef(game);
   const pendingCombat = useRef<CombatFrame>({ strikes: [], issuedAt: 0 });
   const combat = useMemo(() => {
@@ -1572,6 +1579,7 @@ function World({
             knownTiles={explored}
             visible={visible.has(tile.id)}
             selected={selectedTile === tile.id || swapTargetTile === tile.id}
+            pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
             reachable={movable.has(tile.id)}
             targeted={targetTiles.has(tile.id)}
             onClick={onTileClick}

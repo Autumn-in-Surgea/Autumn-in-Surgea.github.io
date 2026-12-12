@@ -4,7 +4,7 @@ import { getTerrainAssets } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
 import { groundMarks } from "../../src/scene/BoardWeather";
 import { terrainLayout } from "../../src/scene/landscape";
-import { landingPulse, pickUpPulse } from "../../src/scene/motion";
+import { landingPulse, pickUpPulse, springProgress } from "../../src/scene/motion";
 import { battlefield } from "./helpers";
 
 function paintedPoints(mesh: BufferGeometry) {
@@ -130,6 +130,15 @@ describe("shoreline and contact shadows", () => {
 });
 
 describe("piece bounce", () => {
+  it("pops past the resting scale, rebounds once and stops on the exact endpoint", () => {
+    expect(springProgress(-1)).toBe(0);
+    expect(springProgress(0)).toBe(0);
+    expect(springProgress(.31)).toBeGreaterThan(1.25);
+    expect(springProgress(.61)).toBeLessThan(1);
+    expect(springProgress(1)).toBe(1);
+    expect(springProgress(2)).toBe(1);
+  });
+
   it("releases the selection press and damps the following rebounds to zero", () => {
     for (const seconds of [-1, 0, .4, 1]) expect(pickUpPulse(seconds)).toBeCloseTo(0, 8);
     const press = pickUpPulse(.06), release = pickUpPulse(.2), rebound = pickUpPulse(.33);

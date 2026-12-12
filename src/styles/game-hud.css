@@ -154,7 +154,6 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: light-dark(
   background: light-dark(#efe4cf, #31536e);
 }
 :is(.hud-command-inner > button, .hud-selection-inner .hud-action):active:not(:disabled) {
-  transform: translateY(2px);
   transition: none;
   box-shadow: none;
 }
@@ -210,15 +209,15 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: light-dark(
   box-shadow: var(--hud-shadow);
   opacity: 0;
   transform: translate3d(0, 14px, 0);
-  transition: transform 145ms cubic-bezier(.3, 0, .65, 1),
+  transition: transform 120ms cubic-bezier(.3, 0, .65, 1),
     opacity 120ms ease-out;
 }
 .hud-selection[data-open="true"] {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
-  transition: transform 245ms cubic-bezier(.18, 1.32, .36, 1),
-    opacity 145ms ease-out 10ms;
+  transition: transform 215ms cubic-bezier(.16, 1.58, .35, 1),
+    opacity 110ms ease-out;
 }
 .hud-selection-inner {
   display: grid;

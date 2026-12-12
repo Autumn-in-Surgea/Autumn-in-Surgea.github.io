@@ -42,36 +42,23 @@ export function playInterfaceClick(event: ReactMouseEvent<HTMLDivElement>) {
   if (!(event.target instanceof Element) || !motionAllowed(root)) return;
   const button = event.target.closest<HTMLElement>("button:not(:disabled), summary");
   if (!button || !root.contains(button) || button.closest("[inert]")) return;
-  const rect = button.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  const x = event.detail ? event.clientX - rect.left : rect.width / 2;
-  const y = event.detail ? event.clientY - rect.top : rect.height / 2;
-
-  // Let controls such as the draggable tech tree reject a click first.
+  // Wait for the tech viewport to reject drag and pinch gestures.
   queueMicrotask(() => {
-    if (event.defaultPrevented || !root.isConnected || !motionAllowed(root)) return;
-    if (button.matches(".hud-end-turn")) {
-      turnRipple(root, rect);
-      return;
-    }
+    if (event.defaultPrevented || !button.isConnected || !motionAllowed(root)) return;
+    // These controls have dedicated feedback on the moving part.
+    if (button.matches('[role="switch"], .civ-card, .map-action-badge')) return;
+    if (button.matches(".hud-end-turn")) turnRipple(root, button.getBoundingClientRect());
 
-    if (button.isConnected && button.animate) {
-      presses.get(button)?.cancel();
-      presses.set(button, button.animate([
-        { scale: ".97", filter: "brightness(1.14)" },
-        { scale: "1.025", filter: "brightness(1.07)", offset: .36 },
-        { scale: "1", filter: "brightness(1)" },
-      ], { duration: 265, easing: "cubic-bezier(.15,.78,.31,1)" }));
-    }
-
-    const flare = document.createElement("span");
-    flare.className = "interface-button-flash";
-    Object.assign(flare.style, {
-      left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
-    });
-    flare.style.setProperty("--press-x", `${x}px`);
-    flare.style.setProperty("--press-y", `${y}px`);
-    showEffect(root, flare, 440);
+    // Keep the hit box and translation of an anchored tech node intact.
+    const target = button.matches(".radial-tech") ? button.querySelector("strong") : button;
+    if (!target?.animate) return;
+    presses.get(target)?.cancel();
+    presses.set(target, target.animate([
+      { scale: ".96 .91", easing: "cubic-bezier(.25,.75,.28,1)" },
+      { scale: "1.024 1.056", offset: .39, easing: "ease-in-out" },
+      { scale: ".995 .986", offset: .72, easing: "ease-out" },
+      { scale: "1" },
+    ], { duration: 225 }));
   });
 }
 

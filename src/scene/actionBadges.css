@@ -63,8 +63,11 @@ button.map-action-badge { pointer-events: auto; }
   font-size: var(--font-size-small);
   font-weight: 700;
   white-space: nowrap;
-  animation: map-action-float 2.7s var(--motion-ease) infinite;
+  transform-origin: 50% 100%;
+  animation: map-action-arrive 310ms ease-out,
+    map-action-float 2.7s 310ms var(--motion-ease) infinite;
   transition:
+    scale 260ms cubic-bezier(.21,1.8,.36,1),
     box-shadow 160ms var(--motion-ease),
     border-color 160ms var(--motion-ease);
 }
@@ -97,9 +100,21 @@ button.map-action-badge { pointer-events: auto; }
   padding: 3px;
   border-radius: 50%;
   box-shadow: inset 0 1px 0 #fff2, 0 2px 3px #15212a66;
-  animation: none;
+  animation: map-action-arrive 310ms ease-out;
 }
 .map-action-badge[data-action="training"] .map-action-tag::after { content: none; }
+@keyframes map-action-arrive {
+  from { opacity: 0; transform: translateY(3px) scale(.82,.58); }
+  44% { opacity: 1; transform: translateY(-2px) scale(1.04,1.13); }
+  72% { transform: scale(1.02,.95); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-action-layer:not([data-reduced-motion]) button.map-action-badge:active .map-action-tag {
+    scale: 1.04 .86;
+    transition-duration: 55ms;
+  }
+}
 @keyframes map-action-float {
   0%, 100% {
     transform: translateY(0);
@@ -108,11 +123,11 @@ button.map-action-badge { pointer-events: auto; }
     transform: translateY(-2px);
   }
 }
-.map-action-layer[data-reduced-motion] .map-action-tag {
+.map-action-layer[data-reduced-motion] .map-action-badge .map-action-tag {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .map-action-tag {
+  .map-action-layer .map-action-badge .map-action-tag {
     animation: none;
   }
 }

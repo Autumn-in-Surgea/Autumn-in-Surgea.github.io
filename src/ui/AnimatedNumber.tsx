@@ -22,12 +22,12 @@ export function useNumberMotion<T extends HTMLElement>(value: number) {
     const direction = Math.sign(difference);
     const light = direction > 0 ? "#dfb9689e" : "#d98d759e";
     const animation = node.animate([
-      { transform: `translateY(${direction * 0.24}em) scale(.91)`, opacity: .62 },
-      { transform: `translateY(${-direction * 0.12}em) scale(1.12)`, opacity: 1,
-        textShadow: `0 0 .48em ${light}`, offset: .51 },
-      { transform: `translateY(${direction * 0.035}em) scale(.985)`, textShadow: "0 0 .15em #c1946835", offset: .78 },
+      { transform: `translateY(${direction * 0.18}em) scale(.91)`, opacity: .62 },
+      { transform: `translateY(${-direction * 0.1}em) scale(1.095)`, opacity: 1,
+        textShadow: `0 0 .48em ${light}`, offset: .39 },
+      { transform: `translateY(${direction * 0.035}em) scale(.985)`, textShadow: "0 0 .15em #c1946835", offset: .73 },
       { transform: "none", opacity: 1, textShadow: "none" },
-    ], { duration: 350, easing: "cubic-bezier(.18,.71,.29,1)" });
+    ], { duration: 255, easing: "ease-out" });
     return () => animation.cancel();
   }, [disabled, value]);
   return element;

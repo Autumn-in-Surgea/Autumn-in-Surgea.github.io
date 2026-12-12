@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { applyAction } from "../../src/game";
-import { buildTileTiers, exchangeDuration, exchangePause, planStructurePlayback, roadPlaybackRate, sinkSeconds } from "../../src/store/structurePlayback";
-import { exposedHeight } from "../../src/scene/structureMotion";
+import { buildTileTiers, exchangeDuration, exchangePause, planStructurePlayback, riseSeconds, roadPlaybackRate, sinkSeconds } from "../../src/store/structurePlayback";
+import { exposedHeight, structureStretch } from "../../src/scene/structureMotion";
 import { battlefield } from "./helpers";
 
 describe("city and improvement exchanges", () => {
+  it.each(["rise","replace"] as const)("settles a %s without lifting the foundation or extending the replay", phase => {
+    const end = exchangeDuration(phase);
+    const start = end - riseSeconds;
+    const crest = start + .64*riseSeconds;
+    expect(structureStretch(phase,start)).toBe(0);
+    expect(structureStretch(phase,start+.44*riseSeconds)).toBeLessThan(0);
+    expect(structureStretch(phase,crest)).toBeGreaterThan(.08);
+    expect(exposedHeight(phase,true,crest,true)).toBeCloseTo(1);
+    expect(structureStretch(phase,start+.84*riseSeconds)).toBeLessThan(0);
+    expect(structureStretch(phase,end)).toBe(0);
+    expect(structureStretch("sink",crest)).toBe(0);
+    for (let ms=0; ms<=1000; ms+=8) {
+      const t = ms/1000;
+      const visible = exposedHeight(phase,true,t,true);
+      expect(visible).toBeLessThanOrEqual(1);
+      expect(visible*exposedHeight(phase,false,t)).toBe(0);
+    }
+  });
+
   it("keeps road and building tiers local to the city administering each tile", () => {
     const game = battlefield();
     const [capital, rival] = game.cities;

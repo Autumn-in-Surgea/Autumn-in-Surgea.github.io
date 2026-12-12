@@ -41,7 +41,9 @@ function tree(m: Miniature, id: NationId, index: number, simple: boolean, layout
   const s = canopySizes[layout][index];
   const c = woods[id];
   const autumn = index === [1,2,4,3][layout] || (layout === 0 && index === 5);
-  const kind = id === "rina" ? "cedar" :
+  // A round lower crown at the front anchors the grove at board zoom.
+  // Behind it the region keeps its own firs, layered cedars or palm fronds.
+  const kind = index === 5 ? "maple" : id === "rina" ? "cedar" :
     id === "ida" ? (autumn ? "maple" : "palm") :
     id === "determia" || (!autumn && (index % 2 === 0 || id === "nosta")) ? "fir" : "maple";
   if (!simple) {

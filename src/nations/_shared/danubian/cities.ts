@@ -1,3 +1,4 @@
+import { cityRoofHeight } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import type { NationId } from "../../types";
 import { imperialLandmarks } from "../../imperia/landmark";
@@ -148,7 +149,6 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
 }
 
 const widths = [.64, .774, .83, .891, .946, .978, .978];
-const heights = [.317, .53, .617, .716, .861, 1.23, 1.56];
 const thatch = { stone: "#ffdc9c", roof: "#b95c38", trim: "#db914c", dark: "#674044", glass: "#63393a" };
 
 type Companions = (model: Miniature, stage: number, enamel: string) => void;
@@ -158,7 +158,7 @@ function city(country: NationId, color: string, level: number, capital: boolean,
   const stage = Math.min(level, 6);
   const m = new Miniature();
   const p = stage ? glazes(country, color) : { country, ...thatch, accent: porcelain };
-  const h = heights[stage];
+  const h = cityRoofHeight(stage);
   const lot = stage < 5 ? new Lot(m, p, -.116, -.119, .598, .54, h, simple)
     : onPodium(new Lot(m, p, -.091, -.092, .268, .277, h, simple), stage === 5 ? .228 : .342);
   if (stage) landmarks[country](lot, stage);

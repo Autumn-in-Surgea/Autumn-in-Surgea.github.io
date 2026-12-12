@@ -65,20 +65,17 @@ button {
   cursor: pointer;
   border: 0;
   transition:
-    background-color 180ms var(--motion-ease),
-    border-color 180ms var(--motion-ease),
-    color 180ms var(--motion-ease),
+    background-color 135ms var(--motion-ease),
+    border-color 135ms var(--motion-ease),
+    color 135ms var(--motion-ease),
     transform 180ms var(--motion-enter),
-    box-shadow 180ms var(--motion-ease),
-    opacity 180ms var(--motion-ease);
+    box-shadow 135ms var(--motion-ease),
+    opacity 135ms var(--motion-ease);
   color: inherit;
 }
 button:disabled {
   cursor: default;
   opacity: 0.52;
-}
-button:not(:disabled):active {
-  transform: translateY(1px);
 }
 button:focus-visible,
 input:focus-visible,
@@ -452,9 +449,6 @@ a {
 }
 .tide-pill.tide-low strong {
   color: #254d5a;
-}
-.tide-pill:not(:disabled):active {
-  transform: translateX(-50%) translateY(1px);
 }
 .spinner {
   border: 2px solid #cabc9d45;
@@ -858,7 +852,7 @@ a {
   background: #e8e2d3;
   position: relative;
   flex-shrink: 0;
-  transition: background-color 180ms var(--motion-ease);
+  transition: background-color 135ms var(--motion-ease);
 }
 .toggle:after {
   content: "";
@@ -869,7 +863,7 @@ a {
   height: 13px;
   border-radius: 50%;
   background: #fffaf0;
-  transition: transform 200ms var(--motion-ease);
+  transition: transform 205ms cubic-bezier(.19,1.58,.36,1);
 }
 .toggle.on {
   background: #4d7162;
@@ -1074,7 +1068,7 @@ kbd {
 .reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  transition: none !important;
   scroll-behavior: auto !important;
 }
 @keyframes fade-in {
@@ -1226,9 +1220,6 @@ kbd {
     transform: none;
     top: 83px;
   }
-  .tide-pill:active:not(:disabled) {
-    transform: translateY(1px);
-  }
   .setup-body {
     padding: 15px;
   }
@@ -1317,7 +1308,7 @@ kbd {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }
@@ -1519,9 +1510,6 @@ kbd {
   flex-direction: column;
   gap: 7px;
   padding: 4px;
-}
-.radial-tech:not(:disabled):active {
-  transform: translate(-50%, -50%) scale(0.97);
 }
 .radial-tech strong {
   font-size: var(--font-size-small);

@@ -1,5 +1,6 @@
 import { bridgeDeckHeight, bridgePierOffset, mooringDeck } from "../../../scene/buildingVisualTier";
-import { bark, crate, gilt, hall, metal, pale, plank, roof, sapwood, stone, type Site } from "./ruralKit";
+import { bark, crate, gilt, hall, metal, pale, plank, sapwood, stone, type Site } from "./ruralKit";
+import { workRoof } from "./workRoof";
 import { barrel, cargoStraps, catenary, gantry, handrail, ladder, rope, strut, zinc, type Point } from "./factoryKit";
 
 function quayFittings(site: Site, x: number, z: number, w: number, d: number) {
@@ -96,6 +97,7 @@ export function port(site: Site) {
       m.part("octagon",pale,px,deck+.013,pz,.047,.028,.047);
     }
     m.box(ridge,x,deck-.045,z,w,.063,d);
+    m.box(coat,x,deck-.045,z,w+.002,.032,d+.002);
     m.box(sapwood,x,deck-.014,z,w+.005,.028,d);
     for (const dx of [-.25,0,.25]) m.box(plank,x+w*dx,deck,z,.009,.002,d);
   }
@@ -225,7 +227,7 @@ export function bridge(site: Site) {
     }
     const height = deck+.117+tier*.066;
     m.box(frame,x,(height+deck)/2,0,.072,height-deck,.081);
-    roof(site,x,height,0,.144,.063,.151);
+    workRoof(site,x,height,0,.144,.063,.151);
     if (tier === 3) {
       for (const sign of [-1,1]) {
         m.box(frame,x,(height+deck)/2-.018,sign*.125,.044,height-deck-.036,.044);
@@ -234,5 +236,5 @@ export function bridge(site: Site) {
       }
     }
   }
-  if (tier === 3) roof(site,0,deck+.298,0,edge*2+.035,.134,.316);
+  if (tier === 3) workRoof(site,0,deck+.298,0,edge*2+.035,.134,.316);
 }

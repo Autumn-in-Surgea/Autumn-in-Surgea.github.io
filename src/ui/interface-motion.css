@@ -1,28 +1,13 @@
-.app :is(button, summary):not(:disabled):active {
-  scale: .973;
+/* Press immediately without shrinking the hit area under a finger. The
+   release spring only runs once the control has accepted the click. */
+.app :is(button, summary):not(:disabled, .map-action-badge):active {
+  filter: brightness(.9);
 }
 
-.interface-button-flash,
 .interface-turn-ripple,
 .interface-window-exit,
 .interface-window-exit * {
   pointer-events: none !important;
-}
-
-.interface-button-flash {
-  position: fixed;
-  z-index: 58;
-  border: 1px solid #f4d493a8;
-  border-radius: 4px;
-  background: radial-gradient(circle at var(--press-x) var(--press-y), #fff4c8b0, #efc66c58 28%, transparent 82%);
-  box-shadow: 0 0 13px #edbe5e58, inset 0 0 9px #f8e6a340;
-  animation: interface-press-flash 370ms cubic-bezier(.16,.65,.32,1) both;
-}
-
-@keyframes interface-press-flash {
-  0% { opacity: .78; scale: .96; }
-  33% { opacity: .54; scale: 1.026; }
-  100% { opacity: 0; scale: 1.065; }
 }
 
 .interface-turn-ripple {
@@ -33,58 +18,37 @@
   translate: -50% -50%;
   border-radius: 50%;
   background-color: light-dark(#805329, #caa773);
-  animation: interface-turn-ink 900ms cubic-bezier(.4, 0, .2, 1) both;
+  animation: interface-turn-ink 650ms cubic-bezier(.4, 0, .2, 1) both;
 }
 
 @keyframes interface-turn-ink {
-  from { scale: var(--wave-start); opacity: .29; }
-  14% { scale: var(--wave-near); opacity: .28; }
+  from { scale: var(--wave-start); opacity: .21; }
+  14% { scale: var(--wave-near); opacity: .2; }
   78% { scale: 1; opacity: .08; }
   to { scale: 1; opacity: 0; }
 }
 
 .menu-page[data-window-motion] {
-  transform-origin: 50% 75%;
-  animation: interface-page-enter 330ms cubic-bezier(.16,.76,.25,1);
-}
-
-.menu-page[data-window-motion] > .menu-page-header {
-  position: relative;
-}
-
-.menu-page[data-window-motion] > .menu-page-header::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(116deg, transparent 19%, #ffe7a742 50%, transparent 78%) no-repeat;
-  background-size: 54% 100%;
-  animation: interface-page-sheen 520ms ease-out both;
+  animation: interface-page-enter 235ms ease-out;
 }
 
 @keyframes interface-page-enter {
-  0% { opacity: 0; translate: 0 14px; scale: .986; }
-  63% { opacity: 1; translate: 0 -1px; scale: 1.001; }
-  100% { opacity: 1; translate: 0; scale: 1; }
-}
-
-@keyframes interface-page-sheen {
-  from { opacity: 0; background-position-x: -100%; }
-  25% { opacity: 1; }
-  to { opacity: 0; background-position-x: 190%; }
+  0% { opacity: .35; translate: 0 12px; }
+  55% { opacity: 1; translate: 0 -2px; }
+  100% { opacity: 1; translate: 0; }
 }
 
 dialog[data-window-motion][open] {
-  animation: interface-dialog-enter 270ms cubic-bezier(.16,.76,.24,1);
+  animation: interface-dialog-enter 240ms ease-out;
 }
 
 dialog[data-window-motion][open]::backdrop {
-  animation: interface-backdrop-enter 220ms ease-out both;
+  animation: interface-backdrop-enter 125ms ease-out both;
 }
 
 @keyframes interface-dialog-enter {
-  0% { opacity: 0; translate: 0 10px; scale: .955; }
-  60% { opacity: 1; translate: 0 -2px; scale: 1.013; }
+  0% { opacity: 0; translate: 0 10px; scale: .93; }
+  52% { opacity: 1; translate: 0 -2px; scale: 1.022; }
   100% { opacity: 1; translate: 0; scale: 1; }
 }
 
@@ -97,7 +61,7 @@ dialog[data-window-motion][open]::backdrop {
   position: fixed;
   z-index: 49;
   inset: 0;
-  animation: interface-window-fade 205ms cubic-bezier(.24,.2,.36,1) both;
+  animation: interface-window-fade 135ms cubic-bezier(.24,.2,.36,1) both;
 }
 
 .interface-window-exit[data-surface="notice"] {
@@ -110,13 +74,8 @@ dialog[data-window-motion][open]::backdrop {
   background: #070e1736;
 }
 
-.interface-window-exit > .interface-window-snapshot {
-  animation: interface-window-retreat 205ms cubic-bezier(.23,.50,.30,1) both;
-}
-
-.interface-window-exit > .interface-window-snapshot > .menu-page-header::after {
-  animation: none;
-  content: none;
+.interface-window-exit > .interface-window-snapshot[data-window-motion] {
+  animation: interface-window-retreat 135ms cubic-bezier(.23,.50,.30,1) both;
 }
 
 @keyframes interface-window-fade {
@@ -126,30 +85,25 @@ dialog[data-window-motion][open]::backdrop {
 
 @keyframes interface-window-retreat {
   from { translate: 0; scale: 1; }
-  to { translate: 0 12px; scale: .982; }
+  to { translate: 0 8px; scale: .975; }
 }
 
-.tech-details {
-  animation: interface-panel-reveal 190ms cubic-bezier(.2,.78,.28,1) both;
+.tech-details,
+.hud-selection-title {
+  animation: interface-panel-reveal 185ms cubic-bezier(.2,1.55,.34,1);
 }
 
 @keyframes interface-panel-reveal {
-  from { opacity: .4; translate: 0 4px; }
+  from { opacity: .4; translate: 0 6px; }
   to { opacity: 1; translate: 0; }
 }
 
-.reduce-motion :is(button, summary):not(:disabled):active { scale: none; }
-.reduce-motion :is(.menu-page[data-window-motion], dialog[data-window-motion][open], .tech-details, .interface-window-exit,
-  .interface-button-flash, .interface-turn-ripple), .reduce-motion dialog[data-window-motion]::backdrop {
-  animation: none;
-}
-.reduce-motion .menu-page[data-window-motion] > .menu-page-header::after { animation: none; opacity: 0; }
-.reduce-motion :is(.interface-window-exit, .interface-button-flash, .interface-turn-ripple) { visibility: hidden; }
+.reduce-motion :is(.interface-window-exit, .interface-turn-ripple) { visibility: hidden; }
+.reduce-motion dialog[data-window-motion]::backdrop { animation: none; }
+.reduce-motion :is(button:not(.map-action-badge), summary, .radial-tech strong) { scale: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .app :is(button, summary):not(:disabled):active { scale: none; }
-  :is(.menu-page[data-window-motion], dialog[data-window-motion][open], .tech-details),
-  dialog[data-window-motion][open]::backdrop,
-  .menu-page[data-window-motion] > .menu-page-header::after { animation: none; }
-  .menu-page[data-window-motion] > .menu-page-header::after { content: none; }
+  dialog[data-window-motion]::backdrop { animation: none; }
+  .interface-window-exit, .interface-turn-ripple { visibility: hidden; }
+  .app :is(button:not(.map-action-badge), summary, .radial-tech strong) { scale: none !important; }
 }

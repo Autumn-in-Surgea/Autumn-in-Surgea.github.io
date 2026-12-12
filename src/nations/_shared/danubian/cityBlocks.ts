@@ -171,6 +171,9 @@ export function cityBlocks(m: Miniature, p: Glazes, stage: number, variant: numb
     return;
   }
 
+  // Repeat the same limestone and muted window glass around the perimeter.
+  // The centre keeps the national finish, so the tower reads above a busy block.
+  const street = { ...p, stone: "#f8eacf", glass: "#49657e", dark: "#37435c" };
   // Shop houses rise into a belt of offices. Step down towards the camera
   // (-X, +Z) and leave a lower shoulder at the far corner behind the crown.
   const towers = stage === 6;
@@ -186,7 +189,7 @@ export function cityBlocks(m: Miniature, p: Glazes, stage: number, variant: numb
     const height = near ? front[tier] : heights[tier];
     const h = i === 9 ? Math.min(height, towers ? .939 : .562) : height;
     const rise = h * (towers ? .36 : .47);
-    streetHouse(onPodium(new Lot(m, p, x, z, size, size, h, simple), rise), stage, i + variant);
+    streetHouse(onPodium(new Lot(m, street, x, z, size, size, h, simple), rise), stage, i + variant);
   }
   // A second, lower landmark and two arcade houses complete the four
   // central lots, with a crossroads under the neighbouring clock tower.

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { easeInOut } from "./motion";
+import { springProgress } from "./motion";
+import { usePlaybackClock } from "./playbackClock";
 
 type Highlight = "selection" | "target";
 type Outline = Highlight | "hover" | "reachable";
@@ -95,18 +96,27 @@ const ringMaterials = {
   target: luminousMaterial("target", true),
 };
 
-export function SquareOutline({ kind, height, reducedMotion }: { kind: Outline; height: number; reducedMotion: boolean }) {
-  const square = useRef<THREE.Mesh>(null);
-  const age = useRef(0);
+// Share the board clock so the outline, halo and selected piece react
+// together. Changing kind retriggers the spring even on a reused mesh.
+function useOutlineSpring(kind: Outline, reducedMotion: boolean, size: number) {
+  const mesh = useRef<THREE.Mesh>(null);
+  const clock = usePlaybackClock();
+  const start = useRef(-Infinity);
   useLayoutEffect(() => {
-    age.current = reducedMotion || kind === "hover" ? 1 : 0;
-    square.current?.scale.setScalar(age.current ? 1 : .65);
-  },[kind,reducedMotion]);
-  useFrame((_,dt) => {
-    if (age.current >= 1 || !square.current) return;
-    const t = age.current = Math.min(1,age.current+Math.min(dt,.055)/.245);
-    square.current.scale.setScalar(1 - .35*(1-t)**2*Math.cos(t*5.2));
+    start.current = reducedMotion || kind === "hover" ? -Infinity : clock.time;
+    mesh.current?.scale.setScalar(start.current === -Infinity ? 1 : 1-size);
+  },[clock,kind,reducedMotion,size]);
+  useFrame(() => {
+    if (start.current === -Infinity || !mesh.current) return;
+    const t = (clock.time-start.current)/290;
+    mesh.current.scale.setScalar(1-size*(1-springProgress(t)));
+    if (t >= 1) start.current = -Infinity;
   });
+  return mesh;
+}
+
+export function SquareOutline({ kind, height, reducedMotion }: { kind: Outline; height: number; reducedMotion: boolean }) {
+  const square = useOutlineSpring(kind,reducedMotion,kind === "reachable" ? .19 : .32);
   return (
     <mesh
       ref={square}
@@ -128,15 +138,7 @@ export function SelectionHalo({
   kind: Highlight;
   reducedMotion: boolean;
 }) {
-  const ring = useRef<THREE.Mesh>(null);
-  const age = useRef(0);
-
-  useFrame((_, delta) => {
-    if (!ring.current || kind !== "selection" || age.current >= 0.34) return;
-    age.current = reducedMotion ? 0.34 : Math.min(0.34, age.current + Math.min(delta, 0.05));
-    const pulse = easeInOut(age.current / 0.12) * (1 - easeInOut((age.current - 0.12) / 0.22));
-    ring.current.scale.setScalar(1 + pulse * 0.075);
-  });
+  const ring = useOutlineSpring(kind,reducedMotion,.34);
   return (
     <mesh
       ref={ring}

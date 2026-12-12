@@ -6,7 +6,10 @@ export const cityMeterMotionMs = 510;
 
 export function labelBounce(progress: number) {
   const t = clampProgress(progress);
-  return Math.sin(Math.PI * easeOut(t)) * (1 - 0.4 * t);
+  if (t < .2) return easeOut(t / .2);
+  if (t < .5) return 1 - 1.24*easeInOut((t - .2) / .3);
+  if (t < .75) return -.24 + .31*easeInOut((t - .5) / .25);
+  return .07 * (1 - easeInOut((t - .75) / .25));
 }
 
 export function sampleCityNameplate(from: CityNameplateDetails, to: CityNameplateDetails, progress: number): CityNameplateDetails {

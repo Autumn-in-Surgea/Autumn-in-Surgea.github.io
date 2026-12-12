@@ -47,11 +47,13 @@ function market(site: Site, grand: boolean) {
     m.part("octagon",gilt,.026,h*.517,.081,.127,.038,.127,Math.PI/2);
   }
   if (tier > 1) {
+    // Quiet zinc roofs on the wings keep the striped market awning in focus.
+    const wing = { ...site, coat: "#7390a1" };
     const x = grand ? -.306 : .32;
-    hall(site,x,0,-.113,.188,h*.69,.326);
+    hall(wing,x,0,-.113,.188,h*.69,.326);
     crate(m,x,0,.095,.103);
     if (tier === 3) {
-      hall(site,-x,0,-.202,.177,h*.58,.283);
+      hall(wing,-x,0,-.202,.177,h*.58,.283);
       m.box(ridge,.191,.025,.315,.289,.05,.118);
       for (const dx of [.126,.252]) crate(m,dx,.05,.311,.119);
       crate(m,-.229,0,.307,.123);

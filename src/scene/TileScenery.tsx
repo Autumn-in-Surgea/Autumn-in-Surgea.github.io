@@ -11,7 +11,8 @@ import { Waterfront } from "./Waterfront";
 import { BridgeSpan } from "./BridgeSpan";
 import { ForeignTerritory, isForeignTerritory, StructureClipHeight } from "./territoryMaterials";
 import { usePlaybackClock } from "./playbackClock";
-import { exposedHeight } from "./structureMotion";
+import { exposedHeight, structureStretch } from "./structureMotion";
+import { pickUpPulse } from "./motion";
 import { hasRoadModel, roadPlaybackRate, type ModelExchange, type StructureChange } from "../store/structurePlayback";
 
 interface ModelProps {
@@ -25,10 +26,25 @@ interface ModelProps {
   knownTiles: ReadonlySet<number>;
 }
 
+// Only the focused object registers a frame callback. Keep the ground,
+// roads, neighbouring resources and pointer hit plane fixed.
+function PressedModel({ at, amount, children }: { at: number; amount: number; children: ReactNode }) {
+  const clock = usePlaybackClock();
+  const model = useRef<Group>(null);
+  useFrame(() => {
+    if (!model.current) return;
+    const press = amount * pickUpPulse((clock.time-at)/1000);
+    model.current.scale.set(1+.32*press,1-press,1+.32*press);
+  });
+  return <group ref={model} name="pressed-model">{children}</group>;
+}
+
 function Scenery({
-  game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate,
-}: ModelProps & { animate: boolean; landscape?: ReactNode; standingStock?: "crop" | "ore" }) {
-  if (city) return <CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />;
+  game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate, pressAt,
+}: ModelProps & { animate: boolean; pressAt?: number; landscape?: ReactNode; standingStock?: "crop" | "ore" }) {
+  const pressed = (node: ReactNode, amount: number) => pressAt === undefined || !animate ? node :
+    <PressedModel at={pressAt} amount={amount}>{node}</PressedModel>;
+  if (city) return pressed(<CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />,city.level >= 5 ? .068 : .1);
   const ground = landscape === undefined ? <TerrainDetails tile={tile} simple={simple} /> : landscape;
   if (tile.building) {
     const stage = tier as BuildingVisualTier;
@@ -38,17 +54,17 @@ function Scenery({
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
     if (tile.terrain === "shallow" || tile.terrain === "deep")
       return <Waterfront tile={tile} tiles={game.tiles} size={game.options.size} explored={knownTiles} tier={stage}>
-        {building}
+        {pressed(building,.075)}
       </Waterfront>;
-    return <>{ground}{building}</>;
+    return <>{ground}{pressed(building,.107)}</>;
   }
   const resource = getVisibleResource(game, tile, 0);
   const available = checkResourceAvailability && !!resource && isTerritoryResourceAvailable(game, tile, 0);
   return <>
-    {ground}
+    {resource || tile.ruin ? ground : pressed(ground,.068)}
     {standingStock ? <NativeStock simple={simple} tile={tile} kind={standingStock} section="extracted" /> :
-      resource && (!simple || available) && <Resources simple={simple} tile={tile} animate={animate} highlight={available && showResourceHints} />}
-    {tile.ruin && <RuinModel />}
+      resource && (!simple || available) && pressed(<Resources simple={simple} tile={tile} animate={animate} highlight={available && showResourceHints} />,.16)}
+    {tile.ruin && pressed(<RuinModel />,.095)}
   </>;
 }
 
@@ -57,11 +73,12 @@ interface ExchangeProps {
   issuedAt: number;
   surfaceY: number;
   playbackRate?: number;
+  spring?: boolean;
   previous: ReactNode;
   next: ReactNode;
 }
 
-function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, previous, next }: ExchangeProps) {
+function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, spring, previous, next }: ExchangeProps) {
   const oldModel = useRef<Group>(null), newModel = useRef<Group>(null);
   const heights = useRef({ previous: 0, next: 0 });
   const clock = usePlaybackClock();
@@ -70,9 +87,13 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, previous, next 
     const elapsed = (clock.time - issuedAt) * playbackRate / 1000;
     function setLayer(model: Group | null, incoming: boolean, height: number) {
       if (!model) return;
-      const fraction = exposedHeight(phase, incoming, elapsed);
+      const fraction = exposedHeight(phase, incoming, elapsed, spring);
       model.visible = fraction > 0;
-      model.position.y = -(1 - fraction) * height;
+      // The feet stop at the clipping plane. The top continues past its
+      // resting height, then settles before the existing playback deadline.
+      const stretch = spring && incoming ? structureStretch(phase,elapsed) : 0;
+      model.scale.set(1-.2*stretch,1+stretch,1-.2*stretch);
+      model.position.y = -(1 - fraction) * height * model.scale.y;
     }
     setLayer(oldModel.current, false, heights.current.previous);
     setLayer(newModel.current, true, heights.current.next);
@@ -82,6 +103,7 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, previous, next 
     function measure(model: Group | null) {
       if (!model) return 0;
       model.position.y = 0;
+      model.scale.setScalar(1);
       model.updateWorldMatrix(true, true);
       const bounds = new Box3().setFromObject(model);
       const floor = model.getWorldPosition(new Vector3()).y;
@@ -89,7 +111,7 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, previous, next 
     }
     heights.current = { previous: measure(oldModel.current), next: measure(newModel.current) };
     place();
-  }, [phase, issuedAt, playbackRate, previous, next]);
+  }, [phase, issuedAt, playbackRate, spring, previous, next]);
   useFrame(place, -1);
 
   return <StructureClipHeight.Provider value={surfaceY}>
@@ -102,6 +124,7 @@ export function TileScenery(props: ModelProps & {
   visible: boolean;
   reducedMotion: boolean;
   change?: StructureChange;
+  pressAt?: number;
   issuedAt: number;
   surfaceY: number;
 }) {
@@ -110,7 +133,8 @@ export function TileScenery(props: ModelProps & {
     size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
   const animate = visible && !props.simple && !reducedMotion;
   const scene = <Scenery {...props} animate={animate} checkResourceAvailability={visible && props.checkResourceAvailability} />;
-  const lighthouse = tile.lighthouse && <LighthouseModel />;
+  const lighthouse = tile.lighthouse && (animate && props.pressAt !== undefined
+    ? <PressedModel at={props.pressAt} amount={.08}><LighthouseModel /></PressedModel> : <LighthouseModel />);
   if (!change || reducedMotion) return <>{road}{scene}{lighthouse}</>;
 
   const { previousGame, previousTier, previousCity, previousExplored } = change;
@@ -144,11 +168,12 @@ export function TileScenery(props: ModelProps & {
           explored={previousExplored} tier={previousTier} />
       </ForeignTerritory.Provider>} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
+      spring={animate && !!(tile.cityId || tile.building || tile.resource) && tile.building !== "bridge" && tile.building !== "port"}
       previous={<ForeignTerritory.Provider value={oldOwnership}>
         <Scenery game={previousGame} tile={oldTile} city={previousCity} tier={previousTier}
           simple={props.simple} animate={animate} checkResourceAvailability={false} showResourceHints={false}
           landscape={changingGround(!!previousSite)} standingStock={continuingStock} knownTiles={previousExplored} />
       </ForeignTerritory.Provider>}
-      next={<Scenery {...props} animate={animate} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
+      next={<Scenery {...props} pressAt={undefined} animate={animate} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
   </>;
 }

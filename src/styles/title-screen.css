@@ -29,7 +29,7 @@
   margin: 0 0 0 max(2vw, calc(24vw - var(--title-width) / 2));
   text-align: center;
   container-type: inline-size;
-  animation: open-title 560ms cubic-bezier(.2,.7,.17,1) both;
+  animation: open-title 370ms cubic-bezier(.2,.7,.17,1) both;
 }
 @keyframes open-title {
   from { opacity: 0; translate: 0 12px; }
@@ -86,8 +86,10 @@
   font-weight: 600;
   font-size: clamp(13px, 3.65cqi, 17px);
 }
-.menu-actions button:hover:not(:disabled) { color: #92441f; transform: translateY(-2px); }
-.menu-actions > button:active:not(:disabled) { transform: translateY(2px); }
+@media (hover: hover) {
+  .menu-actions button:hover:not(:disabled) { color: #92441f; }
+  .app:not(.reduce-motion) .menu-actions button:hover:not(:disabled) { transform: translateY(-2px); }
+}
 .menu-actions button:nth-child(n+3) {
   margin-top: clamp(4px,1.2svh,12px);
   white-space: nowrap;

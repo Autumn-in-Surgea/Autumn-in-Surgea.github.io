@@ -7,7 +7,28 @@ import { Color, Vector3 } from "three";
 import { windmillHub, windmillRotor } from "../../src/nations/_shared/danubian/workyards";
 
 describe("national facilities", () => {
-  it.each(Object.values(BUILDINGS))("gives $id five structural designs at each of three stages", async ({ id }) => {
+  const works = ["farm","lumberHut","mine","windmill","sawmill","forge","market","port","bridge"] as const;
+  it.each(works)("keeps the working parts of %s in the same place across borders", id => {
+    // Compare physical locations without paint, vertex order or duplicate
+    // corners. This is a guard against layout drift, not a colour quota.
+    for (const tier of [1,2,3] as const) for (const far of [false,true]) {
+      const plans = NATIONS.map(nation => {
+        const mesh = MODEL_SETS[nation.id].building(id,nation.boardColor,tier,true,false,far);
+        const p = mesh.getAttribute("position");
+        const anchors = new Set<number>();
+        const key = (n: number) => Math.round(n*1000);
+        for (let i=0; i<p.count; i++)
+          anchors.add((key(p.getX(i))*2048+key(p.getY(i)))*2048+key(p.getZ(i)));
+        mesh.dispose();
+        return anchors;
+      });
+      const shared = [...plans[0]].filter(k => plans.every(plan => plan.has(k))).length;
+      const largest = Math.max(...plans.map(plan => plan.size));
+      expect(shared / largest, [id,tier,far].join("/")).toBeGreaterThan(.65);
+    }
+  });
+
+  it.each(Object.values(BUILDINGS))("keeps a distinct national detail on $id at each of three stages", async ({ id }) => {
     const outlines = new Set<string>();
     for (const nation of NATIONS) {
       const models = MODEL_SETS[nation.id];

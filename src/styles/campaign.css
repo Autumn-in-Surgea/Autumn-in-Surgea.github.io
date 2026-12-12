@@ -94,17 +94,18 @@
   aspect-ratio: 1;
   object-fit: contain;
   filter: drop-shadow(0 5px 3px #1e314527);
-  transition: transform 265ms cubic-bezier(.25,1.45,.38,1);
+  transition: transform 180ms cubic-bezier(.25,1.45,.38,1);
 }
 .civ-emblem--custom { color: var(--menu-brass); }
 @media (hover:hover) {
   .app:not(.reduce-motion) .civ-card:hover .nation-portrait { transform: translateY(-5px) rotate(3deg); }
 }
-.app:not(.reduce-motion) .civ-card.selected .nation-portrait { animation: sit-down .38s ease-out; }
+.app:not(.reduce-motion) .civ-card.selected .nation-portrait { animation: sit-down .31s ease-out; }
 @keyframes sit-down {
-  20% { transform: translateY(-8%) scale(.98,1.05); }
-  53% { transform: translateY(1%) scale(1.07,.92); }
-  78% { transform: translateY(-2%) scale(1,1.02); }
+  12% { transform: translateY(2%) scale(1.05,.935); }
+  37% { transform: translateY(-8%) scale(.98,1.05); }
+  66% { transform: translateY(1%) scale(1.045,.945); }
+  83% { transform: translateY(-2%) scale(1,1.02); }
 }
 .nation-picker .nation-opening {
   border: none;

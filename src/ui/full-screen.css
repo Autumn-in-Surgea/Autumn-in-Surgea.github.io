@@ -744,23 +744,3 @@
     font-size: 16px;
   }
 }
-
-.menu-page-content > *,
-.menu-page-heading > div {
-  animation: menu-content-in 185ms var(--motion-enter) 14ms both;
-}
-
-@keyframes menu-content-in {
-  from { opacity: .74; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .menu-page :is(.menu-page-content > *, .menu-page-heading > div) {
-    animation: none;
-  }
-}
-
-.reduce-motion .menu-page :is(.menu-page-content > *, .menu-page-heading > div) {
-  animation: none;
-}

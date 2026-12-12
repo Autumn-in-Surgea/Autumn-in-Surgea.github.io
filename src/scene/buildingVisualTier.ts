@@ -1,3 +1,7 @@
+// Shared by skyline geometry and the landing point of population tokens.
+const roofHeights = [.317, .53, .617, .716, .861, 1.23, 1.56];
+export const cityRoofHeight = (level: number) => roofHeights[Math.min(level,6)];
+
 /** Development of the sculpture only. Production and temple age use game rules. */
 export type BuildingVisualTier = 1 | 2 | 3;
 

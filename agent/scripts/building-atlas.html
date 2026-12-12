@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>西陆经略 · 设施图集</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face { font-family: Han; src: url("../../src/assets/fonts/resource-han-rounded-40.woff2"); font-weight: 400 700 }
+    body { margin: 0 auto; max-width: 1200px; background: #edf2f3; color: #1c3954; font: 16px/1.5 Han,sans-serif }
+    form { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem 2rem;
+      position: sticky; top: 0; background: #edf2f3; border-bottom: 1px solid #ccdadf }
+    a { color: #155889 } canvas { display: block; width: 100% }
+  </style>
+  <form>
+    <label>设施档位
+      <select id="tier">
+        <option value="1">一档 · 城市 1–2 级</option>
+        <option value="2">二档 · 城市 3–4 级</option>
+        <option value="3" selected>三档 · 城市 5 级起</option>
+      </select>
+    </label>
+    <label><input id="far" type="checkbox"> 远景模型</label>
+    <label><input id="mono" type="checkbox"> 单色轮廓</label>
+    <a download="buildings.png">保存图集</a>
+  </form>
+  <canvas aria-label="五国二十类设施对照"></canvas>
+  <script type="module" src="./building-atlas.ts"></script>
+</html>

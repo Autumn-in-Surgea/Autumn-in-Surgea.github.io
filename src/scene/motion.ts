@@ -167,14 +167,26 @@ export function carryHeight(progress: number, distance: number, naval: boolean):
     (naval ? 0.01 : 0.016) * rebound ** 2;
 }
 
-// A short press, release and smaller second rebound. This curve is sampled
-// from the presentation clock only. A dropped frame can never delay input.
-export function pickUpPulse(seconds: number) {
-  if (seconds <= 0 || seconds >= .4) return 0;
-  const t = seconds / .4;
-  return Math.sin(t * Math.PI * 3) * (1-t) ** 2;
+// Scale only. Travel, hit timing and pointer targets use the original path.
+// The finite envelope lands exactly at one even if a frame skips the peak.
+export function springProgress(progress: number) {
+  const t = clampProgress(progress);
+  return 1 - (1 - t) ** 3 * Math.cos(9 * t);
 }
+
+export function pickUpPulse(seconds: number) {
+  if (seconds <= 0 || seconds >= .38) return 0;
+  if (seconds < .065) return easeInOut(seconds / .065);
+  if (seconds < .175) return 1 - 1.62 * easeInOut((seconds - .065) / .11);
+  if (seconds < .29) return -.62 + .79 * easeInOut((seconds - .175) / .115);
+  return .17 * (1 - easeInOut((seconds - .29) / .09));
+}
+
+// Align the weight of the piece with touchdown at 89% of a move. The
+// smaller opposite stretch occurs as the piece rises out of that contact.
 export function landingPulse(progress: number) {
-  const t = clampProgress((progress - .76) / .24);
-  return Math.sin(t * Math.PI * 2) * (1-t);
+  if (progress <= .76 || progress >= 1) return 0;
+  if (progress < .88) return easeInOut((progress - .76) / .12);
+  if (progress < .952) return 1 - 1.33 * easeInOut((progress - .88) / .072);
+  return -.33 * (1 - easeInOut((progress - .952) / .048));
 }

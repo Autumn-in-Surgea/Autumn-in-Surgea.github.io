@@ -8,18 +8,22 @@ import type { LucideIcon } from "lucide-react";
 import {
   BUILDINGS, NAVAL_UPGRADES, UNITS, VETERAN_KILLS_REQUIRED,
   canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
-  getCityIncome, getCityUnitCount, getMovement,
+  getCityIncome, getCityUnitCount, getMovement, getTerrainDefense,
   getNavalUpgradeOrderCost, getNavalUpgradeRefund, getTrainingOrderCost, getTrainingRefund,
   getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep,
   getUpgradeRewards, getVisibleResource, hasTech, isTerritoryResourceHarvestable, isUnitVisible,
   populationNeeded, previewCombat, validateAction,
 } from "../game";
-import type { Action, City, GameState, Resource, Reward, Terrain, Tile, Unit, UnitType } from "../game";
+import type { Action, City, GameState, HeroId, Resource, Reward, Terrain, Tile, Unit, UnitType } from "../game";
+import { getHeroStatus, HEROES } from "../game/story/heroes";
+import { getCityControl } from "../game/story/control";
 import { getNation } from "../nations/registry";
 import { AnimatedNumber, AnimatedNumbersInText, NumberMotionDisabled, allowsNumberMotion } from "./AnimatedNumber";
 import { Cost } from "./Common";
 import { NationEmblem } from "./NationEmblem";
 import { UnitTraits } from "./UnitTraits";
+import { HeroFace } from "./StoryHeroes";
+import { CityControlButton } from "./StoryControl";
 import { cityMeter, cityMeterColors } from "./cityMeter";
 import "./selection-details.css";
 
@@ -196,7 +200,7 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
   if (tile.ruin) commands.push({ action: { type: "EXAMINE", unitId }, label: "探索遗迹", icon: Compass });
   if (unit.hp < unit.maxHp) commands.push({ action: { type: "HEAL", unitId }, label: "恢复", icon: Heart });
   if (skills.includes("heal")) commands.push({ action: { type: "HEAL_OTHERS", unitId }, label: "治疗友军", icon: Heart });
-  if (unit.kills >= VETERAN_KILLS_REQUIRED && !unit.veteran && !skills.includes("static")) {
+  if (!unit.heroId && unit.kills >= VETERAN_KILLS_REQUIRED && !unit.veteran && !skills.includes("static")) {
     commands.push({ action: { type: "PROMOTE", unitId }, label: "晋升老兵", icon: Award });
   }
   if (skills.includes("infiltrate")) {
@@ -206,10 +210,10 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
       commands.push({ action: { type: "INFILTRATE", unitId, cityId: c.id }, label: `渗透${c.name}`, icon: Eye });
     }
   }
-  if (hasTech(game.players[0], "freeSpirit")) {
+  if (!unit.heroId && hasTech(game.players[0], "freeSpirit")) {
     commands.push({ action: { type: "DISBAND", unitId }, label: "解散", icon: Trash2 });
   }
-  if (unit.type === "raft") commands.push(...navalCommands(game, unit));
+  if (!unit.heroId && unit.type === "raft") commands.push(...navalCommands(game, unit));
   return commands;
 }
 
@@ -245,7 +249,7 @@ function navalCommands(game: GameState, unit: Unit): Command[] {
   return commands;
 }
 
-function cityCommands(game: GameState, city: City) {
+function cityCommands(game: GameState, city: City, frontier: boolean) {
   const player = game.players[0];
   const commands: Command[] = getUpgradeRewards(city).map(reward => ({
     action: { type: "CITY_REWARD", cityId: city.id, reward },
@@ -265,6 +269,7 @@ function cityCommands(game: GameState, city: City) {
   }
   if (training && !canEditTraining(game, city)) return commands;
   for (const def of Object.values(UNITS)) {
+    if (frontier && def.id !== "warrior") continue;
     if (def.id === training?.unitType || !def.trainable || (def.tech && !hasTech(player, def.tech))) continue;
     const rounds = getTrainingRounds(game, city, def.id);
     const cost = getTrainingOrderCost(game, city, def.id);
@@ -383,6 +388,8 @@ function CityMeter({ game, city }: { game: GameState; city: City }) {
   );
 }
 
+const unitName = (unit: Unit) => unit.heroId ? HEROES[unit.heroId].name : UNITS[unit.type].name;
+
 function CombatSide({ unit, incoming, enemy = false }: {
   unit: Unit;
   incoming: number;
@@ -390,7 +397,7 @@ function CombatSide({ unit, incoming, enemy = false }: {
 }) {
   return (
     <dl className="hud-combat-side" data-enemy={enemy}>
-      <dt><span>{enemy ? "目标" : "我方"}</span> {UNITS[unit.type].name}</dt>
+      <dt><span>{enemy ? "目标" : "我方"}</span> {unitName(unit)}</dt>
       <dd>
         <strong><span className="hud-combat-health-label">生命 </span>
           <AnimatedNumber value={unit.hp} /> → <AnimatedNumber value={Math.max(0, unit.hp - incoming)} />
@@ -402,7 +409,7 @@ function CombatSide({ unit, incoming, enemy = false }: {
 }
 
 export function SelectionControls({
-  game, tileId, unit, city, target, busy = false, showCityStats, onCommand, hasDestinations, onSelectCity,
+  game, tileId, unit, city, target, busy = false, showCityStats, onCommand, hasDestinations, onSelectCity, onHero,
 }: {
   game: GameState;
   tileId: number;
@@ -413,6 +420,7 @@ export function SelectionControls({
   showCityStats: boolean;
   hasDestinations: boolean;
   onSelectCity: () => void;
+  onHero: (id: HeroId) => void;
   onCommand: (action: Action) => void;
 }) {
   const tile = game.tiles[tileId];
@@ -420,6 +428,7 @@ export function SelectionControls({
   const explored = player.explored.includes(tileId);
   const unitVisible = explored && unit && isUnitVisible(game, unit, 0) ? unit : null;
   const knownCity = explored ? city : null;
+  const control = knownCity && !unitVisible ? getCityControl(game, knownCity) : null;
   const owner = explored ? (unitVisible?.owner ?? (knownCity ? knownCity.owner : tile.owner)) : null;
   const faction = owner === null ? undefined : game.players[owner];
   const nation = faction && getNation(faction.civilization);
@@ -455,7 +464,7 @@ export function SelectionControls({
   if (unitVisible?.owner === 0) {
     if (!swapping) commands = unitCommands(game, unitVisible, tile, knownCity);
   } else if (!unitVisible && knownCity?.owner === 0) {
-    commands = cityCommands(game, knownCity);
+    commands = cityCommands(game, knownCity, !!control && control.value < 30);
   } else if (!unitVisible && !knownCity && explored && player.visible.includes(tileId)) {
     commands = [
       ...tileDevelopment(game, tile),
@@ -464,8 +473,9 @@ export function SelectionControls({
   }
 
   const title = !explored ? "未探索地块"
-    : unitVisible ? UNITS[unitVisible.type].name
+    : unitVisible ? unitName(unitVisible)
     : knownCity?.name ?? terrainNames[tile.terrain];
+  const heroId = unitVisible?.heroId;
   const details = preview ?? selectionDetails(game, tile, explored, unitVisible, knownCity, showCityStats);
   const upkeepStatus = unitVisible?.owner === 0 && unitVisible.upkeep === "suspended"
     ? "欠费停用 · 下回合可激活"
@@ -482,15 +492,25 @@ export function SelectionControls({
   return (
     <>
       <div className="hud-selection-actions" role="group" aria-label="所选对象操作">
-        {unitVisible && knownCity?.owner === 0 && !preview && (
+        {heroId && unitVisible && !preview && (
+          <button type="button" className="hud-action story-skill" data-variant="accent" aria-haspopup="dialog"
+            title={HEROES[heroId].description} onClick={() => onHero(heroId)}>
+            <HeroFace id={heroId} />
+            <span>{HEROES[heroId].skill}<small>{getHeroStatus(game, unitVisible)}</small></span>
+          </button>
+        )}
+        {unitVisible && knownCity && (knownCity.owner === 0 || game.story) && !preview && (
           <HudAction icon={Building2} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
         )}
         {commands.map(commandButton)}
-        {(!commands.length || actionStatus) && (
+        {((!commands.length && !control) || actionStatus) && (
           <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "暂无可用操作")}</span>
         )}
+        {control && !commands.length && <span className="story-advice">{control.reason}</span>}
       </div>
-      {!!commonUpkeep && (
+      {control && knownCity ? (
+        <CityControlButton game={game} city={knownCity} control={control} upkeep={commonUpkeep} />
+      ) : !!commonUpkeep && (
         <div className="hud-order-fee">
           <span>交付后每个单位的维护费</span>
           <strong><AnimatedNumber value={commonUpkeep} /> 星/回合</strong>
@@ -514,7 +534,7 @@ function targetPreview(game: GameState, unit: Unit, target: Unit) {
     return (
       <div className="hud-convert-preview" role="status" aria-label="换位预览">
         <ArrowLeftRight size={18} aria-hidden="true" />
-        <strong>{UNITS[unit.type].name}</strong><span>与</span><strong>{UNITS[target.type].name}</strong><span>换位</span>
+        <strong>{unitName(unit)}</strong><span>与</span><strong>{unitName(target)}</strong><span>换位</span>
       </div>
     );
   }
@@ -523,7 +543,7 @@ function targetPreview(game: GameState, unit: Unit, target: Unit) {
     return (
       <div className="hud-convert-preview" role="status" aria-label="劝降预估">
         <BriefcaseMedical size={18} aria-hidden="true" />
-        <span>劝降后，<strong>{UNITS[target.type].name}</strong>加入我方</span>
+        <span>劝降后，<strong>{unitName(target)}</strong>加入我方</span>
       </div>
     );
   }
@@ -545,19 +565,21 @@ function selectionDetails(
     const def = UNITS[unit.type];
     const traits = unit.independent && !def.skills.includes("independent")
       ? [...def.skills, "independent" as const] : def.skills;
-    const promotion = unit.veteran ? ["兵阶", "老兵"] as const
+    const promotion = unit.heroId ? undefined
+      : unit.veteran ? ["兵阶", "老兵"] as const
       : def.skills.includes("static") ? undefined
         : ["晋升", <><AnimatedNumber value={Math.min(unit.kills, VETERAN_KILLS_REQUIRED)} />/{VETERAN_KILLS_REQUIRED} 击杀</>] as const;
     const upkeep = unit.owner === 0 ? getUnitUpkeep(game, unit) : 0;
+    const multiplier = game.story ? getTerrainDefense(game, unit) : 1;
     return (
       <>
         <Details rows={[
-          ["特性", <UnitTraits skills={traits} />],
+          [unit.heroId ? def.name : "特性", <UnitTraits skills={traits} heroId={unit.heroId} />],
           ...(promotion ? [promotion] : []),
         ]} />
         <Details rows={[
           ["攻击", def.attack],
-          ["防御", def.defense],
+          ["防御", multiplier === 1 ? def.defense : `${def.defense} × ${multiplier}`],
           ["移动", getMovement(game, unit)],
           ["射程", def.range],
           ...(upkeep ? [["维护费", <AnimatedNumber value={unit.upkeep ? 0 : upkeep} suffix={unit.upkeep ? " 星" : " 星 / 回合"} />] as const] : []),
@@ -577,8 +599,8 @@ function selectionDetails(
         <Details rows={[
           ...(trainingStatus ? [["训练", trainingStatus] as const] : []),
           ["等级", city.level],
-          ...(showCityStats && owned ? [
-            ["人口和单位", <CityMeter game={game} city={city} />] as const,
+          ...(showCityStats && owned ? [["人口和单位", <CityMeter game={game} city={city} />] as const] : []),
+          ...((showCityStats && owned) || game.story ? [
             ["收入", <AnimatedNumber value={getCityIncome(game, city.id)} prefix="+" suffix=" 星" />] as const,
           ] : []),
         ]} />

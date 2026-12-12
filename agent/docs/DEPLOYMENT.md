@@ -39,7 +39,7 @@ npm run verify:pwa
 1. 首次设置时，在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 2. 提交改动并推送 `main`（`git push origin main`）。
 3. 在 **Actions → Deploy GitHub Pages** 查看本次推送对应的提交号。构建和部署均成功后，打开运行记录里的站点链接。
-4. 已安装的 Pages 应用在线打开后会检查更新。看到“更新并重启”时，点击即可保存并切到新版本。
+4. 已安装的 Pages 应用在线打开后会检查更新，也可在主菜单底部或设置顶部手动点击「检查更新」。看到「更新并重启」时，点击即可保存并切到新版本。
 
 手动发布当前代码时，点工作流页的 **Run workflow** 并选 `main`。**Re-run jobs** 会重试该记录关联的原提交。
 

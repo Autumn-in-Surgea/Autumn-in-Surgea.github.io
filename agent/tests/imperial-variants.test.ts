@@ -108,7 +108,7 @@ describe("Imperial architecture variations", () => {
   });
 
   it("uses the terrain nation's village model then switches to the current owner's models", () => {
-    const game = newGame({ scenario: "story", civilization: "imperia" });
+    const game = newGame({ scenario: "fair", civilization: "imperia", size: 32, aiCount: 4 });
     const neutral = game.cities.find(city => city.owner === null)!;
     expect(cityAppearance(game.players, neutral, "imperia")).toMatchObject({ modelSet: "imperia", level: 0 });
     expect(cityAppearance(game.players, { ...neutral, owner: 0 }, "nosta").modelSet).toBe("imperia");

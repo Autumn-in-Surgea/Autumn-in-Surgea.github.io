@@ -13,6 +13,9 @@ type Vessel = typeof vessels[number];
 export function isVessel(type: UnitType): type is Vessel {
   return vessels.some(entry => entry === type);
 }
+export function hasCrew(type: UnitType) {
+  return !isVessel(type) || type === "raft" || type === "dinghy";
+}
 
 const timber = "#753627", oak = "#e09859";
 

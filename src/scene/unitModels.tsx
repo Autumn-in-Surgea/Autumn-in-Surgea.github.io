@@ -1,9 +1,10 @@
 import { useFrame } from "@react-three/fiber";
 import { portraitTexture } from "../nations/_shared/pawns/face";
+import { hasCrew } from "../nations/_shared/pawns/fleet";
 import { usePlaybackClock } from "./playbackClock";
 import { memo, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import type { UnitType } from "../game/types";
+import type { HeroId, UnitType } from "../game/types";
 import { miniatureMaterial } from "./miniature";
 import { foreignTerritoryBrightness } from "./territoryMaterials";
 import { makeGlowGeometry, silhouetteGlowProps, unitSilhouetteMask, writeSilhouette } from "./silhouetteGlow";
@@ -29,17 +30,19 @@ foreignMaterial.color.multiplyScalar(foreignTerritoryBrightness);
 export const BOARD_UNIT_RENDER_ORDER = 5;
 // Project the label onto the front rim of the plinth, clear of the hands.
 const landHealthAnchor: [number, number, number] = [-0.109, 0.064, 0.109];
+const heroHealthAnchor: [number, number, number] = [-0.152, 0.046, 0.152];
 const armoredCarHealthAnchor: [number, number, number] = [-0.145, 0.09, 0.145];
 const navalHealthOffsets: Partial<Record<UnitType, number>> = {
   raft: 0.24, dinghy: 0.19, pirate: 0.20, scout: 0.20, rammer: 0.22,
   bomber: 0.24, juggernaut: 0.26,
 };
 
-export function unitHealthAnchor(type: UnitType): [number, number, number] {
+export function unitHealthAnchor(type: UnitType, heroId?: HeroId): [number, number, number] {
   if (type === "giant") return armoredCarHealthAnchor;
   // Follow the near diagonal so the number stays centered for either ship heading.
   const offset = navalHealthOffsets[type];
-  return offset === undefined ? landHealthAnchor : [-offset, 0, offset];
+  if (offset !== undefined) return [-offset, 0, offset];
+  return heroId ? heroHealthAnchor : landHealthAnchor;
 }
 
 const clearedFrame = new WeakMap<THREE.WebGLRenderer, number>();
@@ -81,13 +84,15 @@ function getGlaze(color: string, brightness: number) {
 }
 
 const expressions = new Map<THREE.MeshStandardMaterial, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
-function faceMaterials(base: THREE.MeshStandardMaterial) {
-  let pair = expressions.get(base);
+const storyExpressions = new Map<THREE.MeshStandardMaterial, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
+function faceMaterials(base: THREE.MeshStandardMaterial, story: boolean) {
+  const cache = story ? storyExpressions : expressions;
+  let pair = cache.get(base);
   if (!pair) {
     pair = [base.clone(), base.clone()];
-    pair[0].map = portraitTexture();
-    pair[1].map = portraitTexture(true);
-    expressions.set(base,pair);
+    pair[0].map = portraitTexture(false,story);
+    pair[1].map = portraitTexture(true,story);
+    cache.set(base,pair);
   }
   return pair;
 }
@@ -100,6 +105,7 @@ function phaseFor(id?: string) {
 
 export const UnitModel = memo(function UnitModel({
   type,
+  heroId,
   color,
   playerOwned,
   actionsSpent = false,
@@ -109,28 +115,29 @@ export const UnitModel = memo(function UnitModel({
   pose,
 }: {
   type: UnitType;
+  heroId?: HeroId;
   color: string;
   playerOwned: boolean;
   actionsSpent?: boolean;
   foreignTerritory?: boolean;
   blinkKey?: string;
   pose?: RefObject<THREE.Group | null>;
-  getGeometry: (type: UnitType, facing?: UnitFacing) => UnitGeometry;
+  getGeometry: (type: UnitType, facing?: UnitFacing, heroId?: HeroId) => UnitGeometry;
 }) {
-  const geometry = useMemo(() => getGeometry(type), [type,getGeometry]);
+  const geometry = useMemo(() => getGeometry(type,"right",heroId), [type,getGeometry,heroId]);
   // Generate the opposite heading only if the piece actually turns. Uniform
   // paint, facial animation and the silhouette then share that same pose.
   const left = useMemo(() => {
     let sculpt: UnitGeometry | undefined;
-    return () => sculpt ??= getGeometry(type,"left");
-  }, [type,getGeometry]);
+    return () => sculpt ??= getGeometry(type,"left",heroId);
+  }, [type,getGeometry,heroId]);
   const spent = playerOwned && actionsSpent;
   const onForeignGround = playerOwned && foreignTerritory;
   // Use the stronger of the two darkening treatments on a spent unit in foreign territory.
   const body = spent ? spentMaterial : onForeignGround ? foreignMaterial : foregroundMaterial;
   const mesh = useRef<THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>>(null);
   const enamel = useRef<THREE.Mesh>(null), outline = useRef<THREE.Mesh>(null);
-  const [eyes,blink] = faceMaterials(body);
+  const [eyes,blink] = faceMaterials(body, !!heroId && hasCrew(type));
   const phase = phaseFor(blinkKey);
   const clock = usePlaybackClock();
   useFrame(() => {

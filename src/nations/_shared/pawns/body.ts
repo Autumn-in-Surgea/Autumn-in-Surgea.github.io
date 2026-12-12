@@ -1,5 +1,6 @@
 import type { UnitType } from "../../../game/types";
 import { head } from "./head";
+import { storyCostume } from "./storyCostume";
 import { enamel, gilt, glint, ink, pearl, sides, silver, type Figure, type Point } from "./sculpt";
 
 const gloves = "#ffdfbc";
@@ -62,7 +63,7 @@ function breastplate(f: Figure) {
 export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false) {
   const { shade, trim } = f.colors;
   const medic = type === "mindBender", covert = type === "dagger" || type === "cloak";
-  const wool = medic ? pearl : covert ? shade : enamel;
+  const wool = f.heroId ? shade : medic ? pearl : covert ? shade : enamel;
   if (!seated) {
     for (const s of sides) {
       const x = s*.075, z = s*.022;
@@ -84,7 +85,8 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
   f.loft(ink,[[.238,.154,.125],[.274,.146,.115]],16);
   f.block(gilt,0,.255,-.118,.059,.041,.015);
   f.block(shade,0,.255,-.127,.034,.019,.007);
-  if (type === "knight" || type === "swordsman") breastplate(f);
+  if (f.heroId) hands = storyCostume(f,f.heroId);
+  else if (type === "knight" || type === "swordsman") breastplate(f);
   else {
     f.rod(covert ? enamel : medic ? shade : trim,[.116,.379,-.099],[-.086,.267,-.116],.038,4);
     for (const x of [-.056,.046]) {
@@ -92,6 +94,9 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
       f.bead(gilt,x,.333,-.122,.023);
     }
   }
+  const cuff = f.heroId ? trim : medic || covert ? enamel : shade;
+  const glove = f.heroId ? f.heroId === "batu" ? "#6a4438" : f.heroId === "tangxu" ? pearl : gloves
+    : covert ? ink : gloves;
   for (const s of sides) {
     const grip = hands[s < 0 ? 0 : 1], elbow: Point = [s*.174,.298,.014];
     f.loft(wool,[[.254,.046,.039,s*.178,.015],[.294,.067,.067,s*.173,.017],
@@ -102,13 +107,13 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
       const wrist = Math.max(h-.032,h*.56);
       f.loft(wool,[[-.048,.034,.036],[-.027,.061,.059],[.008,.07,.069],
         [wrist-.023,.066,.064],[wrist,.054,.054]],12);
-      f.loft(medic || covert ? enamel : shade,[[wrist-.029,.066,.065],[wrist-.009,.069,.068],
+      f.loft(cuff,[[wrist-.029,.066,.065],[wrist-.009,.069,.068],
         [wrist+.002,.061,.06]],12);
       f.drum(trim,0,wrist-.025,0,.139,.013,.137,12);
     });
-    f.bead(covert ? ink : gloves,...grip,.116,.118,.116);
-    f.bead(covert ? ink : gloves,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
+    f.bead(glove,...grip,.116,.118,.116);
+    f.bead(glove,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
   }
-  collar(f,type);
+  if (!f.heroId) collar(f,type);
   head(f,type);
 }

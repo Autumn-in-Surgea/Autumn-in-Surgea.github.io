@@ -1,0 +1,320 @@
+import { describe, expect, it } from "vitest";
+import { applyAction, canApplyAction, getIncome, getSpendableStars, runAiTurnDetailed, validateAction } from "../../src/game";
+import {
+  advanceCampaign, getCampaignAiAction, getCampaignIncome, getCampaignProject, getCampaignView, isValidCampaign,
+} from "../../src/game/story/campaign";
+import type { GameState } from "../../src/game/types";
+import type { NationId } from "../../src/nations/types";
+import { deserializeGame, serializeGame } from "../../src/store/save";
+import { newGame } from "./helpers";
+
+const start = (civilization: NationId = "imperia") => newGame({ scenario: "story", civilization, aiCount: 4 });
+const view = (s: GameState) => getCampaignView(s, s.currentPlayer)!;
+const decision = (s: GameState, index: number) => ({
+  type: "STORY_CHOICE" as const, choiceId: view(s).choices[index].id,
+});
+function choose(s: GameState, index = 0) {
+  const action = decision(s, index);
+  const result = applyAction(s, action);
+  expect(result.error).toBeUndefined();
+  expect(result.ok).toBe(true);
+  expect(validateAction(result.state, action)).not.toBeNull();
+  return result.state;
+}
+function advance(s: GameState, round: number) {
+  s.currentPlayer = 0;
+  s.round = round;
+  advanceCampaign(s);
+  expect(isValidCampaign(s)).toBe(true);
+}
+
+describe("故事议程", () => {
+  it("只在带议程的新故事局开启，不能跨国、重复或透支表决", () => {
+    const s = start();
+    const action = decision(s, 0);
+    const fair = newGame();
+    expect(getCampaignView(fair, 0)).toBeNull();
+    expect(getCampaignIncome(fair, 0)).toBe(0);
+    expect(validateAction(fair, action)).not.toBeNull();
+    const legacy = { ...s, story: undefined };
+    expect(isValidCampaign(legacy)).toBe(true);
+    expect(validateAction(legacy, action)).not.toBeNull();
+    expect(validateAction(s, { ...action, choiceId: "nosta.0.open" })).not.toBeNull();
+    const original = s.players[0].resources;
+    const next = choose(s);
+    expect(s.players[0].resources).toBe(original);
+    expect(next.players[0].resources).toBe(original - 4);
+    expect(getIncome(next, 0)).toBe(getIncome(s, 0) + 1);
+    expect(view(next)).toMatchObject({ stage: 2, lead: "yuqian", deadline: 9, choices: [] });
+    expect(view(choose(s, 1))).toMatchObject({ stage: 2, lead: "batu" });
+    s.players[0].resources = 4;
+    expect(getSpendableStars(s, 0)).toBeLessThan(4);
+    expect(validateAction(s, action)).not.toBeNull();
+    expect(validateAction(s, decision(s, 1))).toBeNull();
+  });
+
+  it("帝国的开销随丢城下降，狄忒弥亚的排程和铃亚的贸易取决于版图与外交", () => {
+    const s = start();
+    const id = (nation: NationId) => s.players.find(p => p.civilization === nation)!.id;
+    const core = id("determia"), islands = id("rina");
+    expect(getCampaignIncome(s, 0)).toBe(-11);
+    expect(getCampaignIncome(s, core)).toBe(2);
+    for (const city of s.cities.filter(c => c.owner === 0).slice(-2)) city.owner = core;
+    expect(getCampaignIncome(s, 0)).toBe(-10);
+    expect(getCampaignIncome(s, core)).toBe(1);
+    expect(getCampaignIncome(s, islands)).toBeGreaterThan(0);
+    s.players.forEach(p => { p.embassies = []; p.peaceWith = []; });
+    expect(getCampaignIncome(s, islands)).toBe(-1);
+  });
+
+  it("角色在场抵一点进度，离场后仍可独立完成；援助转入伙伴国库且仅能领取一次", () => {
+    const s = choose(start());
+    advance(s, 4);
+    const works = s.cities.find(c => c.capitalOf === 0)!.territory.map(id => s.tiles[id]).filter(t => !t.cityId && !t.building);
+    works[0].building = works[1].building = "farm";
+    expect(view(s)).toMatchObject({ progress: 3, target: 3 });
+    const action = decision(s, 0);
+    const engineer = s.units.find(u => u.heroId === "yuqian")!;
+    engineer.x += 5;
+    expect(view(s).progress).toBe(2);
+    expect(validateAction(s, action)).not.toBeNull();
+    s.units = s.units.filter(u => u !== engineer);
+    expect(view(s).lead).toBeNull();
+    works[2].building = "farm";
+    const partner = s.players.find(p => p.civilization === "rina")!;
+    const next = choose(s);
+    expect(next.players[partner.id].resources).toBe(partner.resources + 3);
+    expect(view(next)).toMatchObject({ stage: 3, lead: "linling" });
+    expect(view(choose(s, 1))).toMatchObject({ stage: 3, lead: "tangxu" });
+  });
+
+  it("内廷路线可以用开局国库打通嘉原，巴图协查达标并在结局减免行政开销", () => {
+    let s = choose(start(), 1);
+    const before = getIncome(s, 0);
+    expect(view(s)).toMatchObject({ lead: "batu", target: 2, progress: 1 });
+    for (const [x, y] of [[15, 23], [16, 23], [17, 23], [18, 22], [19, 21]]) {
+      const result = applyAction(s, { type: "ROAD", tileId: y * s.options.size + x });
+      expect(result.ok).toBe(true);
+      s = result.state;
+    }
+    expect(s.cities.find(c => c.name === "嘉原")?.connected).toBe(true);
+    expect(getIncome(s, 0)).toBeGreaterThan(before);
+    expect(view(s).history.some(entry => entry.text.includes("嘉原恢复稳固"))).toBe(true);
+    expect(view(s)).toMatchObject({ progress: 2, choices: [] });
+    advance(s, 4);
+    s = choose(s, 1);
+    advance(s, 10);
+    expect(view(s).objective).toContain("应急");
+    s.cities.find(c => c.capitalOf === 0)!.level += 4;
+    const charge = getCampaignIncome(s, 0);
+    expect(view(s).choices[1].effect).toContain("减免");
+    s = choose(s, 1);
+    expect(getCampaignIncome(s, 0)).toBe(charge + 3);
+    expect(view(s).stage).toBe(4);
+  });
+
+  it("错过期限会进入后续章节，跨轮、读档和重复检查不会重复结算", () => {
+    let s = start("nosta");
+    s.round = 3;
+    s.currentPlayer = s.players.length - 1;
+    const result = applyAction(s, { type: "END_TURN" });
+    expect(result.ok).toBe(true);
+    s = result.state;
+    expect(view(s)).toMatchObject({ phase: "各自校时", stage: 2, deadline: 9 });
+    expect(getCampaignIncome(s, 0)).toBe(-1);
+    advance(s, 10);
+    expect(view(s)).toMatchObject({ phase: "航路失序", stage: 3, deadline: 17 });
+    advance(s, 18);
+    const done = view(s);
+    expect(done).toMatchObject({ phase: "地方历法", stage: 4, choices: [], deadline: null });
+    expect(done.history).toHaveLength(18 + (s.story!.controlLog?.length ?? 0));
+    advanceCampaign(s);
+    expect(view(deserializeGame(serializeGame(s)))).toEqual(done);
+  });
+
+  it("跨国公开票数、四港易手及真实和约改变全球结果", () => {
+    let s = start();
+    for (const p of s.players) {
+      s.currentPlayer = p.id;
+      s = choose(s);
+    }
+    advance(s, 4);
+    expect(view(s).phase).toBe("共用时标");
+    // The two partners undertake their respective works and port surveys.
+    const rina = s.players.find(p => p.civilization === "rina")!.id;
+    for (const id of [0, rina]) {
+      s.currentPlayer = id;
+      s.players[id].resources = 100;
+      for (let n = 0; n < 3; n++) {
+        const project = getCampaignProject(s, canApplyAction);
+        if (!project) break;
+        s = applyAction(s, project).state;
+      }
+      s = choose(s);
+    }
+    const closed = structuredClone(s);
+    for (const c of closed.cities) if (["大台", "丰化"].includes(c.name)) c.owner = rina;
+    advance(closed, 10);
+    advance(s, 10);
+    expect(view(closed).phase).toBe("航路失序");
+    expect(view(s).phase).toBe("联合预警");
+    expect(getCampaignIncome(s, rina) - getCampaignIncome(closed, rina)).toBe(2);
+    s = applyAction(s, getCampaignProject(s, canApplyAction)!).state;
+    s = choose(s);
+    s.currentPlayer = rina;
+    for (const techId of ["riding", "roads"]) {
+      const result = applyAction(s, { type: "RESEARCH", techId });
+      expect(result.ok).toBe(true);
+      s = result.state;
+    }
+    s = choose(s);
+    const isolated = structuredClone(s);
+    isolated.players.forEach(p => { p.peaceWith = []; p.embassies = []; });
+    advance(isolated, 18);
+    advance(s, 18);
+    expect(view(isolated).phase).toBe("地方历法");
+    expect(view(s)).toMatchObject({ phase: "沿岸公约", stage: 4, choices: [] });
+    expect(getCampaignIncome(s, 0) - getCampaignIncome(isolated, 0)).toBe(2);
+    expect(view(deserializeGame(serializeGame(s)))).toEqual(view(s));
+  });
+
+  it("缺少第四张公开票时各自校时，航路中断可用应急任务替代主线目标", () => {
+    let s = start("rina");
+    for (let id = 0; id < 3; id++) {
+      s.currentPlayer = id;
+      s = choose(s);
+    }
+    advance(s, 4);
+    expect(view(s).phase).toBe("各自校时");
+    advance(s, 10);
+    expect(view(s).phase).toBe("航路失序");
+    s.players[0].resources = 60;
+    // Two new harbours complete the alternate survey. Even with Mio's
+    // contribution the original four-facility assignment is still short.
+    for (let i = 0; i < 2; i++) {
+      const project = getCampaignProject(s, canApplyAction)!;
+      expect(project).toMatchObject({ type: "BUILD", building: "port" });
+      s = applyAction(s, project).state;
+    }
+    expect(view(s).choices).toHaveLength(2);
+    expect(view(choose(s)).stage).toBe(4);
+  });
+
+  it("五国都能经规则接口执行 AI 议案，Worker 规划能重放", () => {
+    const s = start("ida");
+    for (const p of s.players) {
+      s.currentPlayer = p.id;
+      const action = getCampaignAiAction(s, getSpendableStars(s, p.id))!;
+      expect(action.type).toBe("STORY_CHOICE");
+      expect(validateAction(s, action)).toBeNull();
+      expect(getCampaignAiAction(applyAction(s, action).state, p.resources)).toBeNull();
+    }
+    const ai = runAiTurnDetailed(s, 2);
+    expect(ai.actions.some(a => a.type === "STORY_CHOICE")).toBe(true);
+    const replay = ai.actions.reduce((prev, action) => applyAction(prev, action).state, s);
+    expect(replay.story).toEqual(ai.state.story);
+  });
+
+  it("AI 为当前议案优先安排建设，达标或城市遭围时暂停", () => {
+    for (const id of ["imperia", "rina"] as const) {
+      const s = choose(start(id));
+      const action = getCampaignProject(s, canApplyAction)!;
+      expect(action.type).toBe("BUILD");
+      expect(validateAction(s, action)).toBeNull();
+      const before = view(s).progress;
+      const next = applyAction(s, action).state;
+      expect(view(next).progress).toBe(before + 1);
+      if (id === "rina") {
+        expect(action).toMatchObject({ building: "port" });
+        expect(getCampaignProject(next, canApplyAction)).toBeNull();
+      }
+      const city = s.cities.find(c => c.owner === 0 && !s.units.some(u => u.x === c.x && u.y === c.y))!;
+      const enemy = s.units.find(u => u.owner !== 0 && !s.players[0].peaceWith.includes(u.owner))!;
+      enemy.x = city.x;
+      enemy.y = city.y;
+      expect(getCampaignProject(s, canApplyAction)).toBeNull();
+    }
+  });
+
+  it("各国的失联城市暂停贡献任务进度，AI 建设也会避开失联辖区", () => {
+    const s = choose(start("rina"));
+    const town = s.cities.find(c => c.name === "松津")!;
+    const quay = town.territory.map(id => s.tiles[id]).find(t => t.terrain === "shallow" && !t.building)!;
+    quay.building = "port";
+    expect(view(s).progress).toBe(2);
+    town.control = { value: 29, recipient: null };
+    expect(view(s).progress).toBeLessThan(2);
+    const action = getCampaignProject(s, canApplyAction);
+    expect(action?.type).toBe("BUILD");
+    if (action?.type === "BUILD") expect(town.territory).not.toContain(action.tileId);
+    town.control.value = 30;
+    expect(view(s).progress).toBe(2);
+  });
+
+  it("港口易手、被围、失联或遭截税都会使联合预警失去该港潮报", () => {
+    const s = start();
+    advance(s, 4);
+    const town = (name: string) => s.cities.find(c => c.name === name)!;
+    for (const name of ["大台", "春州", "丰化", "千华"]) town(name).control = { value: 80, recipient: null };
+    expect(view(s).world).toContain("4 港通报");
+    const port = town("春州");
+    const enemy = s.units.find(u => u.owner === 1 && !u.hidden)!;
+    enemy.x = port.x;
+    enemy.y = port.y;
+    town("大台").control = { value: 29, recipient: null };
+    const bay = town("丰化");
+    bay.control = { value: 45, recipient: 0 };
+    // A claim without continuing occupation of the district expires immediately.
+    s.units = s.units.filter(u => !bay.territory.includes(u.y * s.options.size + u.x));
+    const patrol = s.units.find(u => u.owner === 0)!;
+    const bank = bay.territory.map(i => s.tiles[i]).find(t => !t.cityId && t.terrain === "plain")!;
+    patrol.x = bank.x;
+    patrol.y = bank.y;
+    town("千华").owner = 0;
+    for (const impact of ["春州被围", "大台失联", "丰化被截税", "千华易手"]) expect(view(s).world).toContain(impact);
+    advance(s, 10);
+    expect(s.story!.reports[1].ports).toBe(0);
+    town("大台").control!.value = 88;
+    expect(s.story!.reports[1].ports).toBe(0);
+  });
+
+  it("年表根据事发时的归属追溯截税和恢复，拒绝越界或逆序的控制度记录", () => {
+    const s = start();
+    s.round = 3;
+    const c = s.cities.find(city => city.name === "漠海")!;
+    const crisis = { round: 1, cityId: c.id, owner: 0, value: 20, recipient: 1 };
+    const contact = { ...crisis, round: 2, value: 36, recipient: null };
+    const safe = { ...contact, value: 65 };
+    s.story!.controlLog = [crisis, contact, safe];
+    const log = view(deserializeGame(serializeGame(s))).history;
+    expect(log[0].text).toContain("漠海恢复稳固");
+    expect(log[1].text).toContain("恢复联络");
+    expect(log[1].text).toContain("停止截税");
+    expect(log[2].text).toContain("漠海失联");
+    expect(log[2].text).toContain(s.players[1].name + "截税");
+    for (const invalid of [
+      [contact, crisis], Array(61).fill(crisis), [null], [{ ...safe, value: 101 }], [{ ...safe, value: -1 }],
+      [{ ...safe, owner: 9 }], [{ ...safe, recipient: 1 }], [{ ...contact, recipient: 0 }],
+      [{ ...contact, recipient: 5 }], [{ ...safe, round: 4 }],
+      [{ ...safe, cityId: "missing-city" }],
+    ]) {
+      const bad = { ...s, story: { ...s.story, controlLog: invalid } };
+      expect(() => deserializeGame(JSON.stringify({ format: "autumn-v2", game: bad }))).toThrow();
+    }
+  });
+
+  it("拒绝损坏、重复和伪造进度的议程存档", () => {
+    const s = choose(start());
+    expect(view(deserializeGame(serializeGame(s)))).toEqual(view(s));
+    for (const corrupt of [
+      { mandates: [], reports: [] },
+      { ...s.story, reports: [{ votes: 5, ports: 4, linked: true }] },
+      { ...s.story, mandates: [null, ...s.story!.mandates.slice(1)] },
+    ]) {
+      expect(() => deserializeGame(JSON.stringify({ format: "autumn-v2", game: { ...s, story: corrupt } }))).toThrow();
+    }
+    const self = s.story!.mandates[0];
+    self.decisions.push(self.decisions[0]);
+    expect(isValidCampaign(s)).toBe(false);
+  });
+});

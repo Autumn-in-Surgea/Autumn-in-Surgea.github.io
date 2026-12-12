@@ -11,7 +11,7 @@ import {
   validateAction,
   getReachableTiles,
 } from "./game";
-import type { Action } from "./game/types";
+import type { Action, HeroId } from "./game/types";
 import GameScene from "./scene/GameScene";
 import type { BadgeAction } from "./scene/ActionBadges";
 import { useGameStore } from "./store/gameStore";
@@ -19,6 +19,7 @@ import { MainMenu, About } from "./ui/Menu";
 import { MapEditor } from "./ui/MapEditor";
 import { MatchHistoryPanel } from "./ui/MatchHistoryPanel";
 import { GameHUD } from "./ui/GameHUD";
+import { StoryPanel } from "./ui/StoryPanel";
 import { NumberMotionDisabled } from "./ui/AnimatedNumber";
 import { EventNotice } from "./ui/EventNotice";
 import {
@@ -31,7 +32,7 @@ import {
 import { playSound } from "./ui/sound";
 import { playInterfaceClick } from "./ui/interfaceMotion";
 
-type Panel = "tech" | "diplomacy" | "settings" | "stars" | "about" | "history" | null;
+type Panel = "tech" | "diplomacy" | "settings" | "stars" | "about" | "history" | { story: HeroId | undefined } | null;
 type TargetOrder = {
   action: Extract<Action, { type: "ATTACK" | "CONVERT" | "MOVE" }>;
   targetId: string;
@@ -238,6 +239,7 @@ export default function App() {
         if (!previewedOrder) select(null);
       }
       if (e.key.toLowerCase() === "t") setPanel("tech");
+      if (e.key.toLowerCase() === "j" && game?.story && !e.ctrlKey && !e.metaKey) setPanel({ story: undefined });
       if (e.key.toLowerCase() === "n") nextUnit();
       if (
         e.key === "Enter" &&
@@ -307,6 +309,7 @@ export default function App() {
               onDiplomacy={() => setPanel("diplomacy")}
               onSettings={() => setPanel("settings")}
               onStars={() => setPanel("stars")}
+              onStory={hero => setPanel({ story: hero })}
               onNextUnit={nextUnit}
               hasDestinations={reachable.length > 0 || attackTargets.length > 0}
               target={target}
@@ -320,6 +323,22 @@ export default function App() {
       {panel === "stars" && game && (
         <StarBudgetPanel game={game} busy={busy} onClose={() => setPanel(null)} onCommand={perform} />
       )}{" "}
+      {panel && typeof panel === "object" && game?.story && (
+        <StoryPanel
+          game={game}
+          busy={busy}
+          initialHero={panel.story}
+          onClose={() => setPanel(null)}
+          onCommand={perform}
+          onLocate={(tileId, unitId) => {
+            if (busy) return;
+            setPanel(null);
+            setAimedOrder(null);
+            select(tileId, unitId);
+            setSelectionRequest(request => request + 1);
+          }}
+        />
+      )}
       {panel === "tech" && game && (
         <TechPanel
           game={game}

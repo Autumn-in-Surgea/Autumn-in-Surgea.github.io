@@ -1,3 +1,6 @@
+import { HEROES } from "../game/story/heroes";
+import { isValidCampaign } from "../game/story/campaign";
+import { getCityControl } from "../game/story/control";
 import { bridgeAxes } from "../game/map/bridgeBanks";
 import {
   BUILDINGS,
@@ -610,5 +613,29 @@ export function deserializeGame(raw: string): GameState {
     }
     eventIds.add(event.id);
   }
-  return game as unknown as GameState;
+  const state = game as unknown as GameState;
+  check(isValidCampaign(state), "故事进度");
+  const characters = new Set<string>();
+  for (const unit of state.units) {
+    const id = unit.heroId;
+    if (id === undefined) continue;
+    check(state.story && owns(HEROES, id) && !characters.has(id) &&
+      HEROES[id].nation === state.players[unit.owner].civilization &&
+      unit.independent && !unit.veteran && !unit.upkeep && !unit.navalTraining &&
+      (unit.carried ? unit.type === "raft" && !unit.carried.veteran && unit.carried.type === HEROES[id].type
+        : unit.type === HEROES[id].type), "故事人物");
+    characters.add(id);
+  }
+  for (const city of state.cities) {
+    const data = city.control;
+    if (!state.story || city.owner === null) {
+      check(data === undefined, "城市控制度");
+      continue;
+    }
+    check(data && count(data.value) && data.value <= 100, "城市控制度");
+    const id = data.recipient;
+    check(id === null || (count(id) && id < playerCount && id !== city.owner &&
+      !state.players[id].eliminated && getCityControl(state, city)?.recipient === id), "城市截税");
+  }
+  return state;
 }

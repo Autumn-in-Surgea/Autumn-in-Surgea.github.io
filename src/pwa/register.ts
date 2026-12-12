@@ -12,6 +12,7 @@ export interface PwaState {
   installAvailable: boolean;
   installed: boolean;
   online: boolean;
+  check: "idle" | "checking" | "downloading" | "current" | "failed";
   error: string;
 }
 
@@ -22,6 +23,7 @@ let state: PwaState = {
   installAvailable: false,
   installed: false,
   online: true,
+  check: "idle",
   error: "",
 };
 const listeners = new Set<() => void>();
@@ -33,6 +35,50 @@ let updateRequested = false;
 function publish(patch: Partial<PwaState>) {
   state = { ...state, ...patch };
   listeners.forEach((listener) => listener());
+}
+
+function updateReady() {
+  publish({ needRefresh: true, offlineReady: true, check: "idle", error: "" });
+}
+
+/** Checking only downloads a candidate. The save-and-restart button activates it. */
+export async function checkForPwaUpdate() {
+  const sw = registration;
+  if (!sw || !state.online || state.needRefresh || state.check === "checking" || state.check === "downloading") return;
+  if (sw.waiting) return updateReady();
+  publish({ check: "checking" });
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let candidate: ServiceWorker | null = null;
+  let onChange: (() => void) | undefined;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Update check timed out")), 45000);
+    });
+    if (!sw.installing) await Promise.race([sw.update(), deadline]);
+    if (sw.waiting || state.needRefresh) return updateReady();
+    // update() can resolve before Workbox has cached the new files.
+    candidate = sw.installing;
+    if (candidate) {
+      publish({ check: "downloading" });
+      const worker = candidate;
+      const installed = new Promise<void>((resolve, reject) => {
+        onChange = () => {
+          if (worker.state === "redundant") reject(new Error("Update installation failed"));
+          else if (worker.state !== "installing" && worker.state !== "parsed") resolve();
+        };
+        worker.addEventListener("statechange", onChange);
+        onChange();
+      });
+      await Promise.race([installed, deadline]);
+      return updateReady();
+    }
+    publish({ check: "current" });
+  } catch {
+    if (!state.needRefresh) publish({ check: state.online ? "failed" : "idle" });
+  } finally {
+    clearTimeout(timeout);
+    if (candidate && onChange) candidate.removeEventListener("statechange", onChange);
+  }
 }
 
 export function getPwaState() {
@@ -69,7 +115,9 @@ export function initializePwa() {
     publish({ online: true });
     void registration?.update().catch(() => undefined);
   });
-  window.addEventListener("offline", () => publish({ online: false }));
+  window.addEventListener("offline", () => publish({
+    online: false, check: state.check === "current" || state.check === "failed" ? "idle" : state.check,
+  }));
   standalone.addEventListener("change", () => {
     syncIosLayout();
     publish({ installed: installed() });
@@ -92,13 +140,13 @@ export function initializePwa() {
   });
   registerSW({
     immediate: true,
-    onNeedRefresh: () => publish({ needRefresh: true, offlineReady: true }),
-    onNeedReload: () => publish({ needRefresh: true }),
+    onNeedRefresh: updateReady,
+    onNeedReload: updateReady,
     onOfflineReady: () => publish({ offlineReady: true, error: "" }),
     onRegisteredSW: (_url, value) => {
       registration = value;
       if (value?.active) publish({ offlineReady: true, error: "" });
-      if (value?.waiting) publish({ needRefresh: true });
+      if (value?.waiting) updateReady();
       // Re-check on returning to the app, without automatically replacing an active game.
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && navigator.onLine)

@@ -51,8 +51,79 @@ describe("PWA installation and update lifecycle", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("makes one manual check at a time and reports when the current release is up to date", async () => {
+    const pwa = await import("../../src/pwa/register");
+    pwa.initializePwa();
+    const update = vi.fn(async () => undefined);
+    callbacks.onRegisteredSW("sw.js", { active: {}, update });
+    const checking = pwa.checkForPwaUpdate();
+    expect(pwa.getPwaState().check).toBe("checking");
+    await pwa.checkForPwaUpdate();
+    await checking;
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(pwa.getPwaState()).toMatchObject({ check: "current", needRefresh: false });
+    browser.dispatchEvent(new Event("offline"));
+    await pwa.checkForPwaUpdate();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(pwa.getPwaState().check).toBe("idle");
+    expect(browser.location.reload).not.toHaveBeenCalled();
+  });
+
+  it("tracks an installing update through precache and leaves activation to the player", async () => {
+    const pwa = await import("../../src/pwa/register");
+    pwa.initializePwa();
+    const worker = Object.assign(new EventTarget(), { state: "installing", postMessage: vi.fn() });
+    const registration = {
+      active: {}, installing: null as typeof worker | null, waiting: null as typeof worker | null,
+      update: vi.fn(async () => { registration.installing = worker; }),
+    };
+    callbacks.onRegisteredSW("sw.js", registration);
+    const checking = pwa.checkForPwaUpdate();
+    await vi.waitFor(() => expect(pwa.getPwaState().check).toBe("downloading"));
+    expect(pwa.getPwaState().needRefresh).toBe(false);
+    registration.waiting = worker;
+    registration.installing = null;
+    worker.state = "installed";
+    worker.dispatchEvent(new Event("statechange"));
+    await checking;
+    await pwa.checkForPwaUpdate();
+    expect(registration.update).toHaveBeenCalledTimes(1);
+    expect(pwa.getPwaState()).toMatchObject({ needRefresh: true, check: "idle" });
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(browser.location.reload).not.toHaveBeenCalled();
+  });
+
+  it("allows retries after failed precaching, a network failure or a hung request", async () => {
+    vi.useFakeTimers();
+    const pwa = await import("../../src/pwa/register");
+    pwa.initializePwa();
+    const worker = Object.assign(new EventTarget(), { state: "installing" });
+    const registration = {
+      active: {}, installing: worker as typeof worker | null,
+      update: vi.fn().mockRejectedValueOnce(new Error("offline"))
+        .mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValue(undefined),
+    };
+    callbacks.onRegisteredSW("sw.js", registration);
+    const checking = pwa.checkForPwaUpdate();
+    worker.state = "redundant";
+    worker.dispatchEvent(new Event("statechange"));
+    await checking;
+    expect(pwa.getPwaState().check).toBe("failed");
+    registration.installing = null;
+    await pwa.checkForPwaUpdate();
+    expect(pwa.getPwaState().check).toBe("failed");
+    const timeout = pwa.checkForPwaUpdate();
+    await vi.advanceTimersByTimeAsync(46000);
+    await timeout;
+    expect(pwa.getPwaState()).toMatchObject({ check: "failed", needRefresh: false });
+    await pwa.checkForPwaUpdate();
+    expect(pwa.getPwaState().check).toBe("current");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("registers once and does not report offline readiness before caching completes", async () => {

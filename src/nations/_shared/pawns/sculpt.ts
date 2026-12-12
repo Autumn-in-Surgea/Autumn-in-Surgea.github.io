@@ -1,6 +1,8 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Euler, Matrix4, Quaternion, Vector3, type Vector3Tuple } from "three";
 import { setMiniatureColor } from "../../../scene/miniature";
-import { blankUV, portraitUV } from "./face";
+import type { HeroId } from "../../../game/types";
+import { portraitLayout } from "./face";
+import { storyPalette } from "./storyPalette";
 import type { NationId } from "../../types";
 
 // A single enamel layer takes the current owner's colour, including custom games.
@@ -107,8 +109,12 @@ export class Figure {
   private frame = new Matrix4();
   private skin?: { start: number; end: number; frame: Matrix4 };
 
-  constructor(readonly nation: NationId, readonly facing: "left" | "right" | "front" = "right") {
-    this.colors = uniforms[nation];
+  constructor(
+    readonly nation: NationId,
+    readonly facing: "left" | "right" | "front" = "right",
+    readonly heroId?: HeroId,
+  ) {
+    this.colors = heroId ? storyPalette[heroId] : uniforms[nation];
   }
 
   at(offset: Point, draw: () => void, rotation: Point | Quaternion = origin, scale = 1) {
@@ -209,6 +215,7 @@ export class Figure {
   }
 
   finish() {
+    const { blankUV, portraitUV } = portraitLayout(this.nation, this.heroId);
     const body = this.body.finish(), enamel = this.paint.finish();
     const positions = body.getAttribute("position");
     const normals = body.getAttribute("normal");
@@ -219,7 +226,7 @@ export class Figure {
       const inverse = frame.clone().invert();
       for (let i = start; i < end; i++) {
         const { x, y, z } = point.fromBufferAttribute(positions,i).applyMatrix4(inverse);
-        uv.setXY(i,...portraitUV(this.nation,x,y));
+        uv.setXY(i,...portraitUV(x,y));
         // Soft, broad lighting preserves the illustrated eyes at a steep board
         // angle. Separate normals keep a rounded jaw instead of a hard crease.
         point.set(2.84*x,3.23*y,z < 0 ? -1 : 1).transformDirection(frame);

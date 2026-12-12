@@ -22,15 +22,17 @@ npm run verify:pwa
 2. 点击“安装游戏”。支持应用安装事件的浏览器会显示安装确认；其他浏览器可通过浏览器菜单安装，iOS / iPadOS 使用分享菜单的“添加到主屏幕”。
 3. 安装完成后，即使没有网络，也可以重新启动、开始对局、运行 AI 和恢复本地存档，无需运行 npm 或本地服务器。
 
-预缓存包含 HTML、JS、CSS、图标、manifest，及单独输出的 AI Worker。`verify:pwa` 检查构建文件是否全部进入预缓存、缓存键是否冲突、Worker 是否包含、图标尺寸以及子目录所需的相对路径。
+预缓存包含 HTML、JS、CSS、图标、manifest，11 份人物设定图和头像，以及单独输出的 AI Worker。`verify:pwa` 检查构建文件是否全部进入预缓存、缓存键是否冲突、Worker 是否包含、图标尺寸以及子目录所需的相对路径。
 
 安装入口会申请浏览器持久存储，获准与否由浏览器决定。存档与程序缓存分开保存。浏览器或用户清理站点数据仍可能移除离线文件和存档，重要对局可在主菜单的「对局历史」通过「导出存档」备份。
 
 ## 更新行为
 
-新版本下载完成后显示“更新并重启”，不会自动重载正在进行的对局。更新按钮先调用存档回调；存档失败或 AI 尚在处理时不允许更新。用户确认后激活等待中的 Service Worker，再重新载入页面。应用回到前台或恢复网络时会检查更新。
+支持 Service Worker 的正式版在主菜单底部和设置顶部常驻「检查更新」。点击后向站点检查新版，显示检查进度、下载进度或「已是最新版本」。首次缓存尚未完成、离线、检查中或新版就绪时按钮禁用。请求失败或超时后可重试。回到前台或恢复网络时仍自动检查。
 
-浏览器页签、iOS 主屏幕、PWA 安装图标和游戏内的「关于」共用 [insignia.mjs](../scripts/insignia.mjs) 生成的图标。Android 的可裁切版在深色底上保留安全边距。图案更新时用新版文件名，避免旧图标缓存。已安装的 Chrome 应用会通过应用更新流程确认新图标。[Chrome 应用更新说明](https://developer.chrome.com/blog/improvements-to-web-app-updates)
+新版本下载完成后显示「更新并重启」，不会自动重载正在进行的对局。重启前先调用存档回调，存档失败或 AI 尚在处理时不允许更新。用户确认后激活等待中的 Service Worker，再重新载入页面。
+
+浏览器页签、iOS 主屏幕、PWA 通用图标、标题页和「关于」沿用 `设定/logo-transparent.png` 的透明四角，共用 [insignia.mjs](../scripts/insignia.mjs) 生成的图标。Android 的可裁切版在深色底上保留安全边距。图案更新时用新版文件名，避免旧图标缓存。已安装的 Chrome 应用会通过应用更新流程确认新图标。[Chrome 应用更新说明](https://developer.chrome.com/blog/improvements-to-web-app-updates)
 
 iOS 主屏幕安装版使用不透明状态栏和深色启动底色。iPhone 和 iPad 的浏览器与安装版均把整个上下操作栏放在系统安全区以内，并在安全区边缘与栏之间额外留出 12–16 CSS 像素。布局识别 iPhone、iPad 和使用桌面 UA 的触控 iPad，安装模式通过 `navigator.standalone` 或独立显示模式识别。[Apple 状态栏配置](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariHTMLRef/Articles/MetaTags.html) · [WebKit 安全区说明](https://webkit.org/blog/7929/designing-websites-for-iphone-x/)
 

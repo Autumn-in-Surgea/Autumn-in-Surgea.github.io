@@ -47,6 +47,19 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
     const count = (threats.cityPressure.get(city.id) ?? 0) >= 10 ? 2 : 1;
     for (const u of candidates.slice(0, count)) orders.set(u.id, city);
   }
+  // Let a nearby ordinary unit hold a struggling district until collection
+  // resumes. Besieged towns and urgent defensive orders take precedence.
+  if (s.story) {
+    for (const city of k.ownCities) {
+      if (!city.control || city.control.value >= 60 || city.connected || reserveForDelivery(s, k, city) ||
+        threats.cityPressure.has(city.id)) continue;
+      const guard = k.own.filter(u => !u.upkeep && !u.heroId && !orders.has(u.id) &&
+        !UNITS[u.type].skills.includes("water") && distance(u, city) <= 1 &&
+        (u.capturedTurn === null && !UNITS[u.type].skills.includes("infiltrate")))
+        .sort((a,b) => distance(a,city) - distance(b,city))[0];
+      if (guard) orders.set(guard.id, city);
+    }
+  }
   return orders;
 }
 

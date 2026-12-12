@@ -1,12 +1,14 @@
 import { create } from "zustand";
 import { applyAction, createGame, getUnitsWithAvailableActions, tileAt } from "../game";
 import type { Action, EventNotice, GameOptions, GameState, PopulationGain } from "../game/types";
+import { getCampaignView } from "../game/story/campaign";
+import { getCityControl } from "../game/story/control";
 import { getNation } from "../nations/registry";
 import { deserializeGame, serializeGame } from "./save";
 import { aiWorker } from "../workers/aiClient";
 import { freshCombatEvents, rememberCombatEvents } from "../workers/combatEvents";
 import { observeMoves } from "../workers/visibleMove";
-import { observedActionTile, type PlaybackStep } from "./actionPlayback";
+import { affectsHomeFront, observedActionTile, type PlaybackStep } from "./actionPlayback";
 import { planStructurePlayback } from "./structurePlayback";
 import { recordPopulationFlights } from "./populationPlayback";
 import { addMatchHistory, persistMatchHistory, readMatchHistory, type MatchHistoryEntry } from "./matchHistory";
@@ -17,6 +19,7 @@ const SAVE_KEY = "four-shades-of-autumn.save.v2";
 const SETTINGS_KEY = "four-shades-of-autumn.settings.v1";
 export interface Settings {
   sound: boolean;
+  storyBriefing: boolean;
   reducedMotion: boolean;
   showHints: boolean;
   showResources: boolean;
@@ -25,6 +28,7 @@ export interface Settings {
 }
 const defaultSettings: Settings = {
   sound: true,
+  storyBriefing: true,
   reducedMotion: false,
   showHints: false,
   showResources: true,
@@ -37,6 +41,7 @@ function readSettings(): Settings {
       localStorage.getItem(SETTINGS_KEY) || "{}",
     ) as Partial<Settings>;
     return {
+      storyBriefing: saved.storyBriefing !== false,
       sound: saved.sound ?? defaultSettings.sound,
       reducedMotion: saved.reducedMotion ?? defaultSettings.reducedMotion,
       showHints: saved.showHints ?? defaultSettings.showHints,
@@ -140,15 +145,40 @@ export const useGameStore = create<Store>((set, get) => {
     populationGains: readonly PopulationGain[] | undefined,
     selection?: Pick<Store, "selectedTile" | "selectedUnit">,
   ) {
-    const moves = observeMoves(before, next, action);
-    const combat = freshCombatEvents(before, next);
+    const follow = !before.story || !get().settings.storyBriefing || affectsHomeFront(before, next, action);
+    const moves = follow ? observeMoves(before, next, action) : [];
+    const combat = follow ? freshCombatEvents(before, next) : [];
     if (moves.length || combat.length)
       rememberCombatEvents(next, combat, moves);
-    const flights = recordPopulationFlights(before, next, populationGains);
+    const flights = follow ? recordPopulationFlights(before, next, populationGains) : [];
     const count = notices.length;
     collectNotices(next, before.events.at(-1)?.id ?? 0);
-    const structurePlan = playbackClients ? planStructurePlayback(before, next) : null;
-    const focusTile = observedActionTile(before, next, action, combat) ??
+    // Use the same acknowledgement and save queue as other world events.
+    if (next.story && before.story && next.story.reports.length > before.story.reports.length) {
+      const report = getCampaignView(next, 0);
+      if (report) notices.push({
+        title: `世界潮汐 · 第 ${next.round} 回合`,
+        message: `${report.world}\n\n${report.headline}\n${report.description}`,
+      });
+    }
+    if (next.story && next.round > before.round) {
+      const changes = next.cities.flatMap(city => {
+        const id = city.control?.recipient;
+        if (id == null || city.owner === null || (id !== 0 && city.owner !== 0) ||
+          before.cities.find(c => c.id === city.id)?.control?.recipient === id) return [];
+        const amount = getCityControl(next, city)?.tax;
+        return amount ? [`${city.name}仍属${next.players[city.owner].name}，每回合有 ${amount} 星转入${next.players[id].name}国库。`] : [];
+      });
+      if (changes.length) notices.push({
+        title: "地方税款改道",
+        message: changes.join("\n") + "\n\n点击城名查看控制度。驻军抵消优势、撤军或议和后，截税立即中止。",
+      });
+    }
+    // Unrelated orders still run individually. Only publish the resulting
+    // board on a checkpoint, before showing notices or changing players.
+    if (!follow && notices.length === count && before.currentPlayer === next.currentPlayer) return;
+    const structurePlan = playbackClients && follow ? planStructurePlayback(before, next) : null;
+    const focusTile = !follow ? null : observedActionTile(before, next, action, combat) ??
       moves.find(move => move.path.length > 0)?.path[0] ??
       flights[0]?.source.tileId ??
       structurePlan?.structures.keys().next().value ?? null;
@@ -229,7 +259,12 @@ export const useGameStore = create<Store>((set, get) => {
       historyPersisted = persistMatchHistory(matchHistory);
       cancel();
       const nation = getNation(game.players[0].civilization);
-      if (nation) notices.push({ ...nation.notices.opening, nationId: nation.id });
+      const campaign = getCampaignView(game, 0);
+      if (nation) notices.push(campaign ? {
+        title: campaign.title,
+        nationId: nation.id,
+        message: `${campaign.intro}\n\n${campaign.description}\n\n点击「故事」选择议案、查看五国局势或定位人物。第一章在第 ${campaign.deadline} 回合结束后截止。`,
+      } : { ...nation.notices.opening, nationId: nation.id });
       collectNotices(game, 0);
       const saved = persist(game, notices);
       set({

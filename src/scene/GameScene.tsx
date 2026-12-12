@@ -37,6 +37,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { bindBoardGestures, canHoverBoard, takeBoardTap } from "./boardGestures";
 import type { BoardEditorMode, BoardEditorPointer } from "./boardGestures";
 import type { City, GameEvent, GameState, Tile } from "../game/types";
+import { HEROES } from "../game/story/heroes";
 import { getCityCapacity, getCityIncome, getCityUnitCount, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible } from "../game";
 import { PlaybackContext, useBoardClock, usePlaybackClock } from "./playbackClock";
 import { ShotEffect, projectileName } from "./ShotEffect";
@@ -56,6 +57,7 @@ import {
   type CityNameplateDetails, type CityNameplateMotion,
 } from "./cityNameplate";
 import { cityMeterMotionMs, labelBounce, labelBounceMs, sampleCityNameplate } from "./labelMotion";
+import { cityControlMark, cityMarkWidth, drawCityControlMark, type CityControlMark } from "./cityControlMark";
 
 import {
   geometry,
@@ -85,7 +87,13 @@ export interface GameSceneProps {
   showCityDetails?: boolean;
   showResourceHints?: boolean;
   preview?: boolean;
-  editor?: { mode: BoardEditorMode; onPointer: BoardEditorPointer };
+  editor?: {
+    mode: BoardEditorMode;
+    onPointer: BoardEditorPointer;
+    focus?: { tile: number };
+    outline?: number[];
+    invalid?: number;
+  };
 }
 
 const mapCameraOffset = new THREE.Vector3(-13, 17, 13);
@@ -287,6 +295,24 @@ function CameraRig({
     // A new seed or explicit reset reframes the map; actions preserve the user's camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seed, n, resetKey, preview, isEditor, camera, gl]);
+  const editorFocus = editor?.focus;
+  useLayoutEffect(() => {
+    const controls = cameraControls.current;
+    if (!controls || !editorFocus) return;
+    const offset = (n - 1) / 2;
+    const { tile } = editorFocus;
+    automaticPan.current = null;
+    coastVelocity.current.set(0, 0, 0);
+    const destination = new THREE.Vector3(tile % n - offset, 0, Math.floor(tile / n) - offset);
+    camera.position.add(destination).sub(controls.target);
+    controls.target.copy(destination);
+    camera.zoom = Math.max(camera.zoom, Math.min(108, size.width / 6.5, size.height / 4.8));
+    camera.updateProjectionMatrix();
+    controls.update();
+    camera.updateMatrixWorld();
+    // Selection and brush moves must not interrupt free panning after a jump.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorFocus, n, camera]);
   useLayoutEffect(() => {
     const controls = cameraControls.current;
     if (controls) {
@@ -414,15 +440,21 @@ const labelPixelsPerTile = 246;
 const labelFontSize = { city: 36, health: boardNumberFontSize };
 const ignoreLabelRaycast = () => {};
 
+interface LabelDetails {
+  cityDetails?: CityNameplateDetails;
+  cityBackgroundOpacity?: number;
+  cityMark?: CityControlMark;
+  heroName?: string;
+}
+
 function paintLabel(
   texture: THREE.CanvasTexture,
   text: string,
   foreground: string,
   kind: LabelKind,
   style: typeof defaultLabelStyle,
-  cityDetails?: CityNameplateDetails,
+  { cityDetails, cityBackgroundOpacity = 0.28, cityMark, heroName }: LabelDetails,
   cityMotion?: CityNameplateMotion,
-  cityBackgroundOpacity = 0.28,
 ) {
   const canvas = texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
@@ -433,9 +465,11 @@ function paintLabel(
   ctx.textBaseline = "alphabetic";
   const metrics = ctx.measureText(text);
   const padding = kind === "city" ? 22 : kind === "health" ? 16 : 18;
-  const titleWidth = Math.ceil(metrics.width) + padding;
+  const nameWidth = heroName ? Math.ceil(ctx.measureText(heroName).width) + 14 : 0;
+  const markWidth = cityMarkWidth(cityMark, !!cityDetails);
+  const titleWidth = Math.ceil(metrics.width) + padding + nameWidth + markWidth;
   const titleHeight = size + (kind === "city" ? 8 : 16);
-  const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font);
+  const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font, cityMark);
   const width = Math.max(titleWidth, Math.ceil(detailRow?.width ?? 0));
   const height = titleHeight + (detailRow ? cityDetailHeight : 0);
   if (width !== canvas.width || height !== canvas.height) {
@@ -444,7 +478,20 @@ function paintLabel(
     canvas.width = width;
     canvas.height = height;
   } else ctx.clearRect(0, 0, width, height);
-  if (kind !== "health") {
+  if (heroName) {
+    ctx.beginPath();
+    ctx.roundRect(1.5, 1.5, width - 3, height - 3, 12);
+    ctx.fillStyle = "#122238ed";
+    ctx.fill();
+    ctx.strokeStyle = "#f4ca77";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#ffe3a2";
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(heroName, nameWidth / 2 + 2, height / 2 + 1);
+  } else if (kind !== "health") {
     ctx.fillStyle = kind === "city"
       ? detailRow ? "#10223e" : "#223755"
       : "#f5f0e3f2";
@@ -458,7 +505,7 @@ function paintLabel(
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  const x = canvas.width / 2;
+  const x = (canvas.width + nameWidth - markWidth) / 2;
   const y = (titleHeight + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
   if (kind === "health" || kind === "city") {
     ctx.lineJoin = "round";
@@ -468,6 +515,7 @@ function paintLabel(
   }
   ctx.fillStyle = foreground;
   ctx.fillText(text, x, y);
+  if (cityMark) drawCityControlMark(ctx, cityMark, x + metrics.width / 2 + 10, titleHeight, style.font, !!cityDetails);
   if (detailRow) drawCityDetails(ctx, detailRow, titleHeight, canvas.width, cityMotion);
   texture.needsUpdate = true;
 }
@@ -481,21 +529,23 @@ function Label({
   materialRef,
   cityDetails,
   cityBackgroundOpacity,
+  heroName,
+  cityMark,
   reducedMotion = false,
   minimumTextPixels,
   preserveLabelSize = false,
-}: {
+  hideUntilZoom,
+}: LabelDetails & {
   text: string;
   color: string;
   kind: LabelKind;
   position: [number, number, number];
   opacity?: number;
   materialRef?: Ref<THREE.SpriteMaterial>;
-  cityDetails?: CityNameplateDetails;
-  cityBackgroundOpacity?: number;
   reducedMotion?: boolean;
   minimumTextPixels?: number;
   preserveLabelSize?: boolean;
+  hideUntilZoom?: number;
 }) {
   const style = useContext(MapLabelStyle);
   const showDetails = !!cityDetails;
@@ -520,7 +570,7 @@ function Label({
   const labelScale = useRef(1 / pixelsPerUnit);
   function draw(details?: CityNameplateDetails, cityMotion?: CityNameplateMotion) {
     if (!sprite.current) return;
-    paintLabel(texture, text, color, kind, style, details, cityMotion, cityBackgroundOpacity);
+    paintLabel(texture, text, color, kind, style, { cityDetails: details, cityBackgroundOpacity, heroName, cityMark }, cityMotion);
     painted.current = details;
     sprite.current.scale.set(texture.image.width * labelScale.current, texture.image.height * labelScale.current, 1);
   }
@@ -544,9 +594,12 @@ function Label({
       sprite.current.position.y = originY;
       sprite.current.material.opacity = opacity;
     }
-  }, [texture, style, text, color, kind, showDetails, population, units, capacity, income, reducedMotion, clock, originY, opacity, cityBackgroundOpacity]);
+  }, [texture, style, text, color, kind, showDetails, population, units, capacity, income, reducedMotion, clock, originY, opacity, cityBackgroundOpacity, heroName,
+    cityMark?.status, cityMark?.flag, cityMark?.tax]);
   useFrame(({ camera, size }) => {
     if (minimumTextPixels && sprite.current && camera instanceof THREE.OrthographicCamera && size.height > 0 && camera.zoom > 0) {
+      // On small editor overviews only the capitals and current selection fit.
+      sprite.current.visible = !hideUntilZoom || camera.zoom >= hideUntilZoom;
       const worldPerPixel = (camera.top - camera.bottom) / (camera.zoom * size.height);
       // In overview let labels shrink with the board. Editor names remain readable.
       const minimum = minimumTextPixels * (preserveLabelSize ? 1 : Math.min(1, camera.zoom / 60));
@@ -848,13 +901,15 @@ const TileView = memo(function TileView({
           {showCityNames && city?.name && (
             <Label
               kind="city"
-              text={city.name}
-              color="#fff9e6"
+              text={editor && selected && !simple ? `${city.name} · ${city.level} 级` : city.name}
+              color={editor && selected ? "#ffdb85" : "#fff9e6"}
               cityBackgroundOpacity={visible ? .86 : .67}
               cityDetails={cityDetails}
+              cityMark={visible && !editor ? cityControlMark(game, city) : undefined}
               reducedMotion={reducedMotion}
-              minimumTextPixels={editor ? 8 : 13}
+              minimumTextPixels={!editor || (selected && !simple) ? 13 : 8}
               preserveLabelSize={editor}
+              hideUntilZoom={editor && !selected && city.capitalOf === null ? 7 : undefined}
               // Keep the plate centered just in front of the city.
               position={[-cityLabelOffset, 0.04, cityLabelOffset]}
             />
@@ -912,8 +967,9 @@ function UnitHealth({ record, reducedMotion }: { record: PresentedUnit; reducedM
       kind="health"
       minimumTextPixels={12}
       text={String(hp)}
+      heroName={unit.heroId && HEROES[unit.heroId].name.split("·")[0]}
       color={hp <= unit.maxHp * 0.4 ? "#ffc6ae" : "#fff9e8"}
-      position={unitHealthAnchor(unit.type)}
+      position={unitHealthAnchor(unit.type, unit.heroId)}
       reducedMotion={reducedMotion}
     />
   );
@@ -970,6 +1026,7 @@ function AnimatedUnit({
           pose={model}
           blinkKey={reducedMotion || cue.dying ? undefined : unit.id}
           type={unit.type}
+          heroId={unit.heroId}
           color={color}
           playerOwned={unit.owner === 0}
           actionsSpent={actionsSpent}
@@ -1570,6 +1627,7 @@ function World({
         {!view.simple && <TerrainInlays game={game} tileIds={view.ids} visible={visible} />}
         {!preview && <ShippingLanes game={game} explored={explored} />}
         <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />
+        {editor?.outline && <CityTerritoryOutline territory={editor.outline} explored={explored} size={game.options.size} />}
         {selectedCity && <CityTerritoryOutline territory={selectedCity.territory} explored={explored} size={game.options.size} />}
         {displayTiles.map((tile) => (
           <TileView
@@ -1581,7 +1639,7 @@ function World({
             selected={selectedTile === tile.id || swapTargetTile === tile.id}
             pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
             reachable={movable.has(tile.id)}
-            targeted={targetTiles.has(tile.id)}
+            targeted={targetTiles.has(tile.id) || editor?.invalid === tile.id}
             onClick={onTileClick}
             offset={offset}
             simple={view.simple}

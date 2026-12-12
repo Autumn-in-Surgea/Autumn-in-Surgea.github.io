@@ -12,7 +12,6 @@ import {
   MAP_SIZE_CHOICES,
   neighbors,
   opponentLimit,
-  OPENING_PROFILES,
   type Resource,
   type Terrain,
 } from "../../src/game";
@@ -23,7 +22,7 @@ import { DEFAULT_TERRAIN_VARIANT, getFactionPack, getNation } from "../../src/na
 import { deserializeGame, serializeGame, validateGameOptions } from "../../src/store/save";
 import { newGame } from "./helpers";
 
-const storyNames = ["中京", "大台", "春州", "长守", "漠海", "丰化", "千华"];
+const storyNames = ["衡宁", "大台", "春州", "长守", "漠海", "丰化", "千华"];
 const shape = (game: ReturnType<typeof newGame>) => ({
   terrain: game.tiles.map((tile) => [tile.terrain, tile.resource]),
   cities: game.cities.map((city) => [city.name, city.x, city.y]).sort(),
@@ -78,7 +77,7 @@ describe("three distinct world modes", () => {
     };
     expect(landLinks(1).flat().length / 2).toBeGreaterThanOrEqual(10);
     const expanded = landLinks(2);
-    for (const [mainCity, minimum] of [["中京", 30], ["千华", 4]] as const) {
+    for (const [mainCity, minimum] of [["衡宁", 30], ["千华", 4]] as const) {
       const connected = new Set([game.cities.findIndex(city => city.name === mainCity)]);
       for (const city of connected) for (const neighbor of expanded[city]) connected.add(neighbor);
       expect(connected.size).toBeGreaterThanOrEqual(minimum);
@@ -134,10 +133,10 @@ describe("three distinct world modes", () => {
     }
   });
 
-  it("gives each story capital a nearby neutral settlement on ordinary land", () => {
+  it("gives each story capital a nearby developed city on ordinary land", () => {
     const game = newGame({ scenario: "story" });
     const size = game.options.size;
-    const neutral = new Set(game.cities.filter(city => city.owner === null).map(city => city.y * size + city.x));
+    expect(game.cities.every(c => c.owner !== null && c.level >= 2)).toBe(true);
     for (const capital of game.cities.filter(city => city.capitalOf !== null)) {
       const frontier = [{ id: capital.y * size + capital.x, steps: 0 }];
       const visited = new Set([frontier[0].id]);
@@ -149,7 +148,7 @@ describe("three distinct world modes", () => {
           frontier.push({ id: tile.id, steps: steps + 1 });
         }
       }
-      expect(frontier.some(({ id }) => neutral.has(id)), capital.name).toBe(true);
+      expect(frontier.some(({ id, steps }) => steps > 0 && game.tiles[id].cityId), capital.name).toBe(true);
     }
   });
 
@@ -176,10 +175,7 @@ describe("three distinct world modes", () => {
     const game = newGame({ scenario: "story", civilization: "imperia" });
     const capital = game.cities.find(city => city.capitalOf === 0)!;
     const next = game.cities.find(city => city.name === "砾都")!;
-    const unit = game.units.find(piece => piece.owner === 0)!;
-    Object.assign(unit, { x: next.x, y: next.y, moved: false, attacked: false, capturedTurn: 0 });
-    const capture = applyAction(game, { type: "CAPTURE", unitId: unit.id });
-    expect(capture.ok).toBe(true);
+    expect(next.owner).toBe(capital.owner);
     function touches(state: typeof game) {
       const a = state.cities.find(city => city.id === capital.id)!;
       const b = state.cities.find(city => city.id === next.id)!;
@@ -189,7 +185,7 @@ describe("three distinct world modes", () => {
           Math.abs(one.x - two.x) + Math.abs(one.y - two.y) === 1;
       }));
     }
-    let state = capture.state;
+    let state = game;
     expect(touches(state)).toBe(false);
     for (const id of [capital.id, next.id]) {
       const city = state.cities.find(candidate => candidate.id === id)!;
@@ -269,28 +265,20 @@ describe("three distinct world modes", () => {
   });
 
   it.each(CIVILIZATIONS.map((civ) => civ.id))(
-    "selects %s in story without adding a different ruleset",
+    "selects %s without changing the balance or ownership of the story world",
     (civilization) => {
       const game = newGame({ scenario: "story", civilization });
       expect(game.players[0].civilization).toBe(civilization);
-      const profiles: Record<string, string> = {
-        imperia: "organization",
-        determia: "strategy",
-        nosta: "luxury",
-        ida: "hunting",
-        rina: "fishing",
-      };
-      for (const player of game.players) {
-        const profile = OPENING_PROFILES.find(
-          (candidate) => candidate.id === profiles[player.civilization],
-        )!;
-        expect(player.resources).toBe(profile.stars);
-        expect(player.technologies).toEqual(
-          profile.technology ? [profile.technology] : [],
-        );
-        expect(game.units.find((unit) => unit.owner === player.id)?.type).toBe(
-          profile.unit,
-        );
+      expect(game.story).toBeDefined();
+      expect(game.cities.filter(c => c.capitalOf !== null)).toHaveLength(5);
+      expect(new Set(game.players.map(p => p.score)).size).toBe(1);
+      const populations: Record<string, number> = { imperia: 23, determia: 3, nosta: 6, ida: 6, rina: 7 };
+      for (const p of game.players) {
+        expect(game.cities.filter(c => c.owner === p.id)).toHaveLength(populations[p.civilization]);
+        expect(p.technologies).toContain("strategy");
+        expect(game.units.find(u => u.owner === p.id)?.type).toBe(getNation(p.civilization)!.opening.unit);
+        expect(game.cities.find(c => c.capitalOf === p.id)?.name)
+          .toBe(p.civilization === "imperia" ? "衡宁" : getNation(p.civilization)!.capital);
       }
     },
   );

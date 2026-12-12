@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import type { UnitSkill } from "../game/types";
+import type { HeroId, UnitSkill } from "../game/types";
+import { HEROES } from "../game/story/heroes";
 import { useWindowMotion } from "./interfaceMotion";
 
 const traits: Record<UnitSkill, readonly [label: string, description: string]> = {
@@ -25,9 +26,10 @@ const traits: Record<UnitSkill, readonly [label: string, description: string]> =
   stomp: ["践踏", "移动时对相邻敌军造成伤害。"],
 };
 
-function UnitTraitDialog({ id, skill, anchor, dismiss }: {
+function UnitTraitDialog({ id, skill, heroId, anchor, dismiss }: {
   id: string;
   skill: UnitSkill;
+  heroId?: HeroId;
   anchor: HTMLButtonElement;
   dismiss: () => void;
 }) {
@@ -84,14 +86,15 @@ function UnitTraitDialog({ id, skill, anchor, dismiss }: {
             <X size={17} aria-hidden="true" />
           </button>
         </header>
-        <p id={`${id}-description`}>{traits[skill][1]}</p>
+        <p id={`${id}-description`}>{skill === "heal" && heroId === "eugene"
+          ? HEROES.eugene.description : traits[skill][1]}</p>
       </div>
     </dialog>,
     anchor.closest(".app") ?? document.body,
   );
 }
 
-export function UnitTraits({ skills }: { skills: readonly UnitSkill[] }) {
+export function UnitTraits({ skills, heroId }: { skills: readonly UnitSkill[]; heroId?: HeroId }) {
   const [active, setActive] = useState<{ skill: UnitSkill; anchor: HTMLButtonElement } | null>(null);
   const id = useId();
   if (!skills.length) return "无";
@@ -106,7 +109,7 @@ export function UnitTraits({ skills }: { skills: readonly UnitSkill[] }) {
           {traits[skill][0]}
         </button>
       ))}
-      {active && <UnitTraitDialog id={id} {...active} dismiss={() => setActive(null)} />}
+      {active && <UnitTraitDialog id={id} heroId={heroId} {...active} dismiss={() => setActive(null)} />}
     </span>
   );
 }

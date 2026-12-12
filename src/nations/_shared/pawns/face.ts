@@ -1,20 +1,29 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
+import type { HeroId } from "../../../game/types";
 import type { NationId } from "../../types";
+import { storyPalette } from "./storyPalette";
 
-// The sixth column stays white for the rest of each miniature. The two rows
+// The last column stays white for the rest of each miniature. The two rows
 // carry the same painting with open and closed lids, sharing the same UVs.
-const columns = 6;
 const faces = {
-  imperia:  { column: 0, iris: "#8464ff", light: "#f7adff", hair: "#342447", slope: -3 },
-  determia: { column: 1, iris: "#198ee5", light: "#74fff2", hair: "#675d81", slope: -8 },
-  nosta:    { column: 2, iris: "#46ae89", light: "#ffe793", hair: "#a55234", slope: 4 },
-  ida:      { column: 3, iris: "#f4553a", light: "#ffd744", hair: "#76243b", slope: 3 },
-  rina:     { column: 4, iris: "#059aaf", light: "#8affd8", hair: "#1c344a", slope: 0 },
+  imperia:  { iris: "#8464ff", light: "#f7adff", hair: "#342447", slope: -3 },
+  determia: { iris: "#198ee5", light: "#74fff2", hair: "#675d81", slope: -8 },
+  nosta:    { iris: "#46ae89", light: "#ffe793", hair: "#a55234", slope: 4 },
+  ida:      { iris: "#f4553a", light: "#ffd744", hair: "#76243b", slope: 3 },
+  rina:     { iris: "#059aaf", light: "#8affd8", hair: "#1c344a", slope: 0 },
 } satisfies Record<NationId, unknown>;
 
-export const blankUV = [(columns - .5) / columns, .75] as const;
-export function portraitUV(nation: NationId, x: number, y: number) {
-  return [(faces[nation].column + .5 + x / .44) / columns, .75 + y / .72] as const;
+const nations = Object.keys(faces) as NationId[];
+const characters = Object.keys(storyPalette) as HeroId[];
+const portraits = { ...faces, ...storyPalette };
+export function portraitLayout(nation: NationId, heroId?: HeroId) {
+  const columns = (heroId ? characters : nations).length + 1;
+  const column = heroId ? characters.indexOf(heroId) : nations.indexOf(nation);
+  return {
+    blankUV: [(columns - .5) / columns, .75] as const,
+    portraitUV: (x: number, y: number) =>
+      [(column + .5 + x / .44) / columns, .75 + y / .72] as const,
+  };
 }
 
 type Painter = CanvasRenderingContext2D;
@@ -39,13 +48,14 @@ function fill(c: Painter, color: string, points: string) {
 
 // Artwork in a 440 × 360 coordinate system. Eyelashes and irises keep a strong
 // outline at board zoom. Specular dots face the same light across both eyes.
-function paint(c: Painter, nation: NationId, blink: boolean) {
-  const look = faces[nation], lash = "#20182f";
+function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
+  const look = portraits[id], lash = "#20182f";
+  const mature = id === "batu" || id === "eugene";
   c.lineCap = "round";
   const flesh = c.createRadialGradient(220,221,61,220,217,192);
-  flesh.addColorStop(0,"#fff5df");
-  flesh.addColorStop(.65,"#ffdec6");
-  flesh.addColorStop(1,"#e6987f");
+  flesh.addColorStop(0,id === "batu" ? "#ce8951" : "#fff5df");
+  flesh.addColorStop(.65,id === "batu" ? "#aa603f" : "#ffdec6");
+  flesh.addColorStop(1,id === "batu" ? "#74342c" : "#e6987f");
   c.fillStyle = flesh;
   c.fillRect(0,0,440,360);
   for (const s of [-1,1]) {
@@ -53,6 +63,8 @@ function paint(c: Painter, nation: NationId, blink: boolean) {
     c.translate(220,184);
     c.scale(s,1);
 
+    c.save();
+    if (mature) c.globalAlpha = .15;
     const blush = c.createRadialGradient(124,76,0,124,76,47);
     blush.addColorStop(0,"#fd777a99");
     blush.addColorStop(1,"#ff878b00");
@@ -65,9 +77,31 @@ function paint(c: Painter, nation: NationId, blink: boolean) {
       c.lineTo(116+dx,73);
       c.stroke();
     }
+    c.restore();
+    if (id === "yuqian") {
+      oval(c,"#80517662",88,57,53,28);
+      stroke(c,"#975564",3,"M55 74 Q96 93 132 69");
+    }
+    if (mature) {
+      stroke(c,"#61302b8c",4,"M118 57 L144 65 M119 66 L135 74");
+      if (id === "batu") {
+        stroke(c,"#622a268c",4,"M20 -10 L11 -35 M32 -16 L31 -28 M37 65 Q24 74 31 90");
+        // The beard follows the jaw on the same UV surface as the eyes.
+        fill(c,"#52454bde","M-1 120 Q101 125 180 70 L180 168 H-1Z");
+        fill(c,"#b6a394","M-1 140 L9 125 L12 134 L30 122 L30 136 L64 120 L58 136 L89 123 L87 137 L132 115 V166 H-1Z");
+        fill(c,"#544249","M0 83 Q34 71 54 107 L23 93 L27 99 L0 90Z");
+        for (let i=0;i<7;i++) {
+          const x = 4 + i*17, y = 125 - i*i*.47;
+          stroke(c,"#e8d5bf88",3,`M${x} ${y} l-4 8`);
+        }
+      }
+    }
+    if (id === "myoukin") oval(c,"#69376d",137,65,4);
     c.translate(85,25);
+    if (mature || id === "yuqian") c.scale(1,id === "batu" ? .57 : .74);
     c.rotate(look.slope / 140);
-    stroke(c,look.hair,6,"M-32 -61 Q-8 -80 27 -65");
+    stroke(c,mature ? "#342032" : look.hair,mature ? 14 : 6,
+      id === "batu" ? "M-38 -53 Q-8 -74 29 -86" : "M-32 -61 Q-8 -80 27 -65");
     if (blink) {
       stroke(c,lash,10,"M-41 16 Q-1 -20 41 11 L50 6");
       c.restore();
@@ -91,37 +125,46 @@ function paint(c: Painter, nation: NationId, blink: boolean) {
     fill(c,"#fffde1","M-5 20 L-2 25 L4 27 L-2 29 L-5 35 L-7 29 L-13 27 L-7 25Z");
     c.restore();
 
-    fill(c,lash,"M-49 6 C-44 -38 -16 -54 25 -45 Q45 -42 56 -51 L48 -38 L63 -39 L49 -26 Q54 1 37 22 C48 -10 24 -33 -2 -32 Q-36 -32 -49 6Z");
+    if (mature || id === "yuqian")
+      fill(c,lash,"M-50 -3 Q-36 -44 1 -42 L53 -45 L47 -30 Q-33 -34 -50 -3Z");
+    else fill(c,lash,"M-49 6 C-44 -38 -16 -54 25 -45 Q45 -42 56 -51 L48 -38 L63 -39 L49 -26 Q54 1 37 22 C48 -10 24 -33 -2 -32 Q-36 -32 -49 6Z");
     stroke(c,"#723846",3,"M-20 43 Q9 53 28 39");
     c.restore();
   }
   // A reserved smile, a level line or an open grin reflect the five courts.
   c.translate(0,2);
-  if (nation === "ida") {
+  if (id === "ida" || id === "mira" || id === "linling") {
     fill(c,"#84394f","M193 276 Q220 281 247 276 Q243 304 220 303 Q199 302 193 276");
     oval(c,"#ff8590",220,295,14,6);
-  } else if (nation === "determia") {
+  } else if (id === "determia") {
     oval(c,"#843951",220,282,11,8);
     oval(c,"#f78c92",220,285,7,4);
+  } else if (id === "batu" || id === "yuqian") {
+    stroke(c,"#532639",6,"M197 285 Q219 276 243 285");
+  } else if (id === "sera" || id === "myoukin") {
+    stroke(c,"#813d52",5,"M207 282 H233");
   } else {
-    stroke(c,"#84394f",5,nation === "nosta" ? "M196 277 Q220 301 244 277" : "M197 279 Q220 296 243 279");
+    stroke(c,"#84394f",5,id === "nosta" ? "M196 277 Q220 301 244 277" : "M197 279 Q220 296 243 279");
   }
 }
 
-let textures: [CanvasTexture, CanvasTexture] | undefined;
-export function portraitTexture(blink = false) {
+// Allocate the extra sheet only when a named character is actually rendered.
+const sheets = new Map<boolean, [CanvasTexture, CanvasTexture]>();
+export function portraitTexture(blink = false, story = false) {
+  let textures = sheets.get(story);
   if (!textures) {
     const surface = document.createElement("canvas");
-    const width = 320;
-    surface.width = width * columns;
+    const width = story ? 224 : 320;
+    const ids = story ? characters : nations;
+    surface.width = width * (ids.length + 1);
     surface.height = width * 2;
     const context = surface.getContext("2d")!;
     context.fillStyle = "white";
     context.fillRect(0,0,surface.width,surface.height);
-    for (const id of Object.keys(faces) as NationId[]) {
+    for (const [column,id] of ids.entries()) {
       for (const row of [0,1]) {
         context.save();
-        context.translate(faces[id].column*width, row*width);
+        context.translate(column*width, row*width);
         context.scale(width/440,width/360);
         paint(context,id,row === 1);
         context.restore();
@@ -133,6 +176,7 @@ export function portraitTexture(blink = false) {
     const closed = eyes.clone();
     closed.offset.y = -.5;
     textures = [eyes,closed];
+    sheets.set(story,textures);
   }
   return textures[blink ? 1 : 0];
 }

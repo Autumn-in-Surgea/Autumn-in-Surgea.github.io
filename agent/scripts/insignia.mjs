@@ -21,15 +21,13 @@ for (const [id, [paint, motif]] of Object.entries(motifs)) {
     <g fill="#fff7de">${motif}</g>`);
 }
 
-const crest = `<rect width="100" height="100" fill="#142f4d"/>
-  <circle cx="50" cy="50" r="41" fill="#1f4464" stroke="#dba457" stroke-width="2"/>
-  <path fill="#ffc667" d="M50 16A25 25 0 0 0 25 41H75A25 25 0 0 0 50 16Z"/>
-  <path fill="#142f4d" d="M50 22Q42 36 12 32L24 49H76L88 32Q58 36 50 22Z"/>
-  <path fill="#ffeed1" d="M50 29Q42 40 13 36L24 45H76L87 36Q58 40 50 29ZM29 48H37V62H29ZM63 48H71V62H63ZM46 48H54V61H46ZM24 65H76L81 71H19Z"/>
-  <path fill="none" stroke="#ffcb75" stroke-width="4" stroke-linecap="round" d="M31 78Q40 82 50 78T69 78"/>`;
+// The author's rounded icon already has its outside corners removed.
+// Keep it edge-to-edge except on Android's explicitly maskable surface.
+const app = sharp("设定/logo-transparent.png");
 for (const [key, size] of [["app",192],["app",512],["app-maskable",512],["apple-touch",180],["favicon",32]]) {
-  const body = key === "app-maskable"
-    ? `<rect width="100" height="100" fill="#142f4d"/><g transform="translate(6 6)scale(.88)">${crest}</g>`
-    : crest;
-  await bake(`public/icons/surgea-harbour-${key}-${size}.png`,size,body);
+  const image = key === "app-maskable"
+    ? sharp({ create: { width: size, height: size, channels: 3, background: "#292653" } })
+      .composite([{ input: await app.clone().resize(334,334).png().toBuffer(), gravity: "centre" }])
+    : app.clone().resize(size,size);
+  await image.png().toFile(`public/icons/surgea-maple-${key}-${size}.png`);
 }

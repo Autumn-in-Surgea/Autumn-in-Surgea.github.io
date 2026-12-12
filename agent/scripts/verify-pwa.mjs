@@ -26,6 +26,12 @@ for (const match of worker.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g
   entries.set(match[1], match[2]);
 }
 assert.ok(entries.has("index.html"), "HTML must be available on an offline cold start");
+const faces = [...entries.keys()].filter(name => /^portraits\/[a-z]+-face\.webp$/.test(name));
+assert.equal(faces.length, 11, "The offline roster must include all 11 story portraits");
+for (const face of faces) {
+  const sheet = face.replace("-face.webp", ".webp");
+  assert.ok(entries.has(sheet), `Missing offline character sheet: ${sheet}`);
+}
 assert.ok([...entries.keys()].some((file) => /^assets\/ai\.worker-.+\.js$/.test(file)), "AI worker is missing from offline cache");
 assert.ok(
   [...entries.keys()].some((file) => /^assets\/resource-han-rounded-40-.+\.woff2$/.test(file)),
@@ -34,7 +40,7 @@ assert.ok(
 assert.ok(entries.has("licenses/resource-han-rounded-OFL.txt"), "Missing bundled font license");
 for (const entry of await readdir(root, { recursive: true })) {
   const file = entry.split(path.sep).join("/");
-  if (!/\.(js|css|html|png|jpg|svg|ico|json|webmanifest|woff2?|wasm|mp3|wav|ogg)$/.test(file)) continue;
+  if (!/\.(js|css|html|png|jpg|webp|svg|ico|json|webmanifest|woff2?|wasm|mp3|wav|ogg)$/.test(file)) continue;
   // A service worker and its importScripts dependencies use the browser's SW script cache.
   if (file === "sw.js" || /^workbox-[^/]+\.js$/.test(file)) continue;
   assert.ok(entries.has(file), `Build asset missing from precache: ${file}`);

@@ -1,54 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Download, Layers, Maximize, Redo2, Undo2, Upload } from "lucide-react";
+import { BUILDINGS } from "../game/data/config";
+import type { GameState } from "../game/types";
 import {
-  ArrowLeft, ClipboardPen, Download, Hand, Maximize, Move, Paintbrush,
-  Redo2, Undo2, Upload,
-} from "lucide-react";
-import type { GameState, Terrain } from "../game/types";
-import {
-  createEditorDraft, getBrushTiles, moveEditorCity, paintEditorTiles, renameEditorCity,
+  createEditorDraft, deserializeDraft, getBrushTiles, getEditorBuildingError, getEditorCityAt,
+  moveEditorCity, paintEditorBuildings, paintEditorTerritory, paintEditorTiles, renameEditorCity,
+  serializeDraft, setEditorCityLevel, setEditorCityOwner, setEditorCityRadius,
 } from "../game/map/editorDraft";
-import { STORY_SIZE } from "../game/map/story";
-import { representativeTerrain } from "../nations/models";
-import GameScene from "../scene/GameScene";
-import type { GameSceneProps } from "../scene/GameScene";
-import { deserializeGame } from "../store/save";
+import GameScene, { type GameSceneProps } from "../scene/GameScene";
+import { MAX_SAVE_BYTES } from "../store/save";
+import { buildingTool, MapEditorPanel, terrainNames, type EditorBrush, type Tool } from "./MapEditorPanel";
 import "../styles/map-editor.css";
 
 type EditorInput = NonNullable<GameSceneProps["editor"]>;
-type Tool = EditorInput["mode"];
 type Stroke =
   | { kind: "paint"; before: GameState; lastTile: number }
   | { kind: "city"; source: number };
 
 const draftKey = "surgea.map-editor.v1";
-const draftFormat = "surgea-map-draft-v1";
-const terrainChoices = [
-  ["plain", "平原"], ["forest", "森林"], ["mountain", "山地"], ["shallow", "浅水"], ["deep", "深海"],
-] satisfies [Terrain, string][];
-const tools = [
-  { mode: "pan", label: "平移", Icon: Hand },
-  { mode: "paint", label: "笔刷", Icon: Paintbrush },
-  { mode: "city", label: "移动城市", Icon: Move },
-] as const;
 const noOrders: string[] = [];
 const ignoreBoardTap = () => {};
-
-function serializeDraft(game: GameState) {
-  return JSON.stringify({ format: draftFormat, game });
-}
-
-function deserializeDraft(raw: string) {
-  if (raw.length > 8_000_000) throw new Error("地图文件过大。");
-  const data = JSON.parse(raw);
-  if (data?.format !== draftFormat) throw new Error("请选择地图编辑器导出的 JSON 文件。");
-  const game = deserializeGame(JSON.stringify({ format: "autumn-v2", game: data.game }));
-  if (game.options.scenario !== "story" || game.options.size !== STORY_SIZE || game.units.length ||
-    game.cities.some(city => !city.name.trim()) ||
-    new Set(game.cities.map(city => city.name)).size !== game.cities.length) {
-    throw new Error("地图草稿不完整。");
-  }
-  return game;
-}
+const defaultCity = (s: GameState) => s.cities.find(c => c.capitalOf === 0) ?? s.cities[0];
 
 function loadDraft() {
   try {
@@ -57,7 +29,7 @@ function loadDraft() {
   } catch {
     // A damaged draft can still be replaced by a newly edited blueprint.
   }
-  return createEditorDraft();
+  return createEditorDraft("story");
 }
 
 function sweptBrushTiles(size: number, from: number, to: number, radius: number) {
@@ -74,24 +46,43 @@ function sweptBrushTiles(size: number, from: number, to: number, radius: number)
   return [...painted];
 }
 
+const brushDefaults: EditorBrush = {
+  terrain: "plain", radius: 0, extent: 1, district: "claim", construction: "place", building: "farm",
+};
+
+function brushHint(mode: Tool, brush: EditorBrush) {
+  switch (mode) {
+    case "pan": return "点选城市或辖区 · 拖动平移 · 滚轮或双指缩放";
+    case "city": return "拖动城心迁址，辖区随行，脱离辖区的建筑会清除";
+    case "district": return brush.district === "radius" ? "设置半径，检查虚线范围后应用" : "拖动涂刷 · 右键或双指平移地图";
+    case "building": return "点按或拖动编辑 · 右键或双指平移地图";
+    case "paint": return "拖动涂刷地形，不适宜的建筑、资源和道路会清除";
+  }
+}
+
 export function MapEditor({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState(loadDraft);
   const current = useRef(draft);
   const gesture = useRef<Stroke | null>(null);
   const [mode, setMode] = useState<Tool>("pan");
-  const [terrain, setTerrain] = useState<Terrain>("plain");
-  const [radius, setRadius] = useState(0);
+  const [brush, setBrush] = useState<EditorBrush>(brushDefaults);
   const [hover, setHover] = useState<number | null>(null);
-  const [cityId, setCityId] = useState("");
-  const [name, setName] = useState("");
+  const [cityId, setCityId] = useState(() => defaultCity(draft).id);
+  const [focus, setFocus] = useState<EditorInput["focus"]>();
   const [resetKey, setResetKey] = useState(0);
   const [feedback, setFeedback] = useState("");
   const [undo, setUndo] = useState<GameState[]>([]);
   const [redo, setRedo] = useState<GameState[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
-  const selectedCity = draft.cities.find(city => city.id === cityId);
+  const city = draft.cities.find(c => c.id === cityId);
   const size = draft.options.size;
-  const cityOptions = useMemo(() => [...draft.cities].sort((a, b) => a.name.localeCompare(b.name, "zh-Hans")), [draft.cities]);
+  const cities = useMemo(() => [...draft.cities].sort((a, b) =>
+    a.name.localeCompare(b.name, "zh-Hans")), [draft.cities]);
+  const radius = mode === "building" ? 0 : brush.radius;
+  const radial = mode === "district" && brush.district === "radius";
+  const projected = useMemo(() => radial && city?.owner != null
+    ? setEditorCityRadius(draft, city.id, brush.extent) : undefined, [radial, draft, city, brush.extent]);
+  const outline = projected?.cities.find(c => c.id === cityId)?.territory ?? city?.territory;
 
   const publish = useCallback((next: GameState) => {
     if (next === current.current) return;
@@ -104,7 +95,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
       localStorage.setItem(draftKey, serializeDraft(next));
       setFeedback(message);
     } catch {
-      setFeedback("本机保存失败，可导出地图文件。");
+      setFeedback("本机保存失败，请导出地图文件。");
     }
   }, []);
 
@@ -123,67 +114,110 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
     if (active?.kind === "paint") publish(active.before);
   }, [publish]);
 
-  const selectCity = useCallback((id: string) => {
-    setCityId(id);
-    setName(current.current.cities.find(city => city.id === id)?.name ?? "");
-  }, []);
+  const selectCity = useCallback((id: string, locate = false) => {
+    const target = current.current.cities.find(c => c.id === id);
+    if (!target) return;
+    setCityId(target.id);
+    setFeedback("");
+    if (locate) setFocus({ tile: target.y * size + target.x });
+  }, [size]);
+
+  const paint = useCallback((ids: number[]) => {
+    const state = current.current;
+    if (mode === "paint") publish(paintEditorTiles(state, ids, brush.terrain));
+    if (mode === "district") publish(paintEditorTerritory(state, cityId, ids, brush.district === "claim"));
+    if (mode === "building") publish(paintEditorBuildings(state, cityId, ids, buildingTool(brush)));
+  }, [brush, cityId, mode, publish]);
 
   const onPointer = useCallback<EditorInput["onPointer"]>((phase, tileId) => {
     if (phase === "cancel") {
       cancel();
       return;
     }
-    if (mode === "pan") return;
+    const state = current.current;
+    if (mode === "pan" || radial) {
+      if (phase === "end" && tileId !== null) {
+        const hit = getEditorCityAt(state, tileId);
+        if (hit) selectCity(hit.id);
+      }
+      return;
+    }
     setHover(tileId);
-    if (mode === "paint") {
-      if (phase === "start" && tileId !== null) {
-        gesture.current = { kind: "paint", before: current.current, lastTile: tileId };
-        publish(paintEditorTiles(current.current, getBrushTiles(size, tileId, radius), terrain));
+    if (phase === "move" && !gesture.current) setFeedback("");
+    if (phase === "start" && tileId !== null) {
+      setFeedback("");
+      const center = state.tiles[tileId].cityId;
+      if (mode === "city") {
+        const hit = getEditorCityAt(state, tileId);
+        if (hit) selectCity(hit.id);
+        if (center) gesture.current = { kind: "city", source: tileId };
         return;
       }
-      const active = gesture.current;
-      if (active?.kind !== "paint") return;
+      if (mode !== "paint" && center && center !== cityId) {
+        selectCity(center);
+        setHover(null);
+        return;
+      }
+      if (mode !== "paint" && state.cities.find(c => c.id === cityId)?.owner == null) {
+        setFeedback("请先为这座城市指定归属。");
+        return;
+      }
+      gesture.current = { kind: "paint", before: state, lastTile: tileId };
+      paint(getBrushTiles(size, tileId, radius));
+      return;
+    }
+    const active = gesture.current;
+    if (!active) return;
+    if (active.kind === "paint") {
       if (tileId !== null && active.lastTile !== tileId) {
-        const area = sweptBrushTiles(size, active.lastTile, tileId, radius);
-        publish(paintEditorTiles(current.current, area, terrain));
+        paint(sweptBrushTiles(size, active.lastTile, tileId, radius));
         active.lastTile = tileId;
       }
       if (phase === "end") {
         gesture.current = null;
-        commit(active.before, current.current);
+        const next = current.current;
+        if (active.before !== next) {
+          commit(active.before, next);
+          setHover(null);
+        } else if (mode === "building") {
+          setFeedback(getEditorBuildingError(state, cityId, active.lastTile, buildingTool(brush)) ??
+            "所选地块未发生变化。");
+        } else if (mode === "district") setFeedback(brush.district === "claim"
+          ? "无法划入城心、灯塔或本城已有地块。" : "只能擦除本城辖地，城心保留。");
       }
       return;
     }
-    if (phase === "start") {
-      const id = tileId === null ? null : current.current.tiles[tileId]?.cityId;
-      if (!id || tileId === null) return;
-      selectCity(id);
-      gesture.current = { kind: "city", source: tileId };
-      setFeedback("");
-      return;
-    }
-    const active = gesture.current;
-    if (active?.kind !== "city") return;
     if (phase === "end") {
       gesture.current = null;
       setHover(null);
-      const before = current.current;
       if (tileId === null || active.source === tileId) return;
-      const next = moveEditorCity(before, active.source, tileId);
-      if (next === before) setFeedback("请选择未被占用的陆地。");
-      else commit(before, next);
+      const next = moveEditorCity(state, active.source, tileId);
+      if (next === state) setFeedback("请选择未被占用的陆地。");
+      else commit(state, next, "城市已迁移，可撤销。");
     }
-  }, [cancel, commit, mode, publish, radius, selectCity, size, terrain]);
+  }, [brush, cancel, cityId, commit, mode, paint, radial, radius, selectCity, size]);
 
-  const editor = useMemo<EditorInput>(() => ({ mode, onPointer }), [mode, onPointer]);
+  const hoverError = mode === "building" && hover !== null ?
+    getEditorBuildingError(draft, cityId, hover, buildingTool(brush)) : null;
+  const editor = useMemo<EditorInput>(() => ({
+    mode: mode === "pan" || radial ? "pan" : mode === "city" ? "city" : "paint",
+    onPointer, focus, outline: mode === "paint" ? undefined : outline,
+    invalid: hoverError && hover !== null ? hover : undefined,
+  }), [mode, radial, onPointer, focus, outline, hoverError, hover]);
   const highlights = useMemo(() => {
-    if (hover === null) return [];
-    if (mode === "paint") return getBrushTiles(size, hover, radius).filter(id =>
-      !draft.tiles[id].cityId && !draft.tiles[id].lighthouse,
-    );
-    if (mode === "city" && gesture.current?.kind === "city") return [hover];
-    return [];
-  }, [draft.tiles, hover, mode, radius, size]);
+    if (mode === "building" && city) {
+      const tool = buildingTool(brush);
+      const sites = tool === "road" || tool === "removeRoad" || city.territory.length > 150 ? [] :
+        city.territory.filter(id => !getEditorBuildingError(draft, city.id, id, tool) &&
+          (tool === "removeBuilding" ? !!draft.tiles[id].building : draft.tiles[id].building !== tool));
+      if (hover !== null && !sites.includes(hover)) sites.push(hover);
+      return sites;
+    }
+    if (hover === null || radial) return [];
+    if (mode === "city") return gesture.current?.kind === "city" ? [hover] : [];
+    return getBrushTiles(size, hover, radius).filter(id => !draft.tiles[id].cityId && !draft.tiles[id].lighthouse &&
+      (mode === "paint" || (city?.owner != null && (brush.district === "claim" || city.territory.includes(id)))));
+  }, [brush, city, draft, hover, mode, radial, radius, size]);
 
   const restore = useCallback((direction: "undo" | "redo") => {
     const stack = direction === "undo" ? undo : redo;
@@ -199,37 +233,9 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
       setUndo([...undo, before]);
     }
     publish(next);
-    selectCity(cityId);
-    save(next);
-  }, [cancel, cityId, publish, redo, save, selectCity, undo]);
-
-  useEffect(() => {
-    function handleKey(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z" ||
-        (event.target instanceof Element && event.target.closest("input,select,textarea"))) return;
-      event.preventDefault();
-      restore(event.shiftKey ? "redo" : "undo");
-    }
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [restore]);
-
-  function changeTool(tool: Tool) {
-    cancel();
-    setMode(tool);
-    setFeedback("");
-  }
-
-  function rename() {
-    const before = current.current;
-    const next = renameEditorCity(before, cityId, name);
-    if (next === before) {
-      if (name.trim() !== selectedCity?.name) setFeedback("请输入有效且未使用的城名。");
-      return;
-    }
-    commit(before, next);
-    selectCity(cityId);
-  }
+    if (!next.cities.some(c => c.id === cityId)) setCityId(defaultCity(next).id);
+    save(next, direction === "undo" ? "已撤销上一步。" : "已重做。");
+  }, [cancel, cityId, publish, redo, save, undo]);
 
   function exportFile() {
     const url = URL.createObjectURL(new Blob([serializeDraft(current.current)], { type: "application/json" }));
@@ -242,19 +248,51 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) ||
+        (event.target instanceof Element && event.target.closest("input,select,textarea"))) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      restore(event.shiftKey || key === "y" ? "redo" : "undo");
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [restore]);
+
+  function overview() {
+    setFocus(undefined);
+    setResetKey(value => value + 1);
+  }
+
+  function replaceDraft(next: GameState, title: string) {
+    cancel();
+    commit(current.current, next, `已载入${title}，可撤销。`);
+    setCityId(defaultCity(next).id);
+    setMode("pan");
+    overview();
+  }
+
   async function importFile(file: File) {
     try {
-      if (file.size > 8_000_000) throw new Error("地图文件过大。");
-      const imported = deserializeDraft(await file.text());
-      cancel();
-      commit(current.current, imported, "地图已载入。");
-      selectCity("");
-      setResetKey(value => value + 1);
+      if (file.size > MAX_SAVE_BYTES) throw new Error("地图文件过大。");
+      replaceDraft(deserializeDraft(await file.text()), "地图草稿");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "地图无法载入。");
     }
   }
 
+  function apply(next: GameState, message: string) {
+    cancel();
+    if (current.current !== next) commit(current.current, next, message);
+    else setFeedback("当前设置未发生变化。");
+  }
+
+  const tile = hover === null ? undefined : draft.tiles[hover];
+  const hint = tile && mode !== "city" ?
+    [`(${tile.x}, ${tile.y})`, terrainNames[tile.terrain], getEditorCityAt(draft, tile.id)?.name,
+      tile.building && BUILDINGS[tile.building].name, tile.road && "道路", hoverError].filter(Boolean).join(" · ") : "";
   return (
     <main className="map-editor" aria-label="地图编辑器">
       <header className="map-editor-header">
@@ -266,85 +304,56 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
           <span className="map-editor-count">{size} × {size} · {draft.cities.length} 城</span>
         </div>
         <div className="map-editor-files">
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            hidden
+          <label className="map-editor-template">
+            <Layers size={17} aria-hidden />
+            <select aria-label="载入底图" value="" onChange={e => {
+              const template = e.target.value === "story" ? "story" : "preview";
+              replaceDraft(createEditorDraft(template), template === "story" ? "故事版图" : "六城迁址方案");
+            }}>
+              <option value="" disabled>载入底图</option>
+              <option value="story">故事版图</option>
+              <option value="preview">六城迁址方案</option>
+            </select>
+          </label>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden
             onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void importFile(file);
-            }}
-          />
-          <button type="button" aria-label="导入地图" onClick={() => fileInput.current?.click()}>
-            <Upload aria-hidden size={17} /> <span>导入地图</span>
+            }} />
+          <button type="button" title="导入地图" aria-label="导入地图" onClick={() => fileInput.current?.click()}>
+            <Upload aria-hidden size={17} /><span>导入地图</span>
           </button>
-          <button type="button" aria-label="导出地图" onClick={exportFile}>
-            <Download aria-hidden size={17} /> <span>导出地图</span>
+          <button type="button" title="导出地图" aria-label="导出地图" onClick={exportFile}>
+            <Download aria-hidden size={17} /><span>导出地图</span>
           </button>
         </div>
       </header>
-      <div className="map-editor-board" data-tool={mode}>
-        <GameScene
-          game={draft}
-          preview
-          editor={editor}
-          selectedTile={mode === "city" && selectedCity ? selectedCity.y * size + selectedCity.x : null}
-          selectedUnit={null}
-          reachable={highlights}
-          attackTargets={noOrders}
-          onTileClick={ignoreBoardTap}
-          resetKey={resetKey}
-          reducedMotion
-          showResourceHints={false}
-        />
+      <div className="map-editor-board" data-tool={editor.mode}>
+        <GameScene game={draft} preview editor={editor}
+          selectedTile={mode !== "paint" && city ? city.y * size + city.x : null}
+          selectedUnit={null} reachable={highlights} attackTargets={noOrders}
+          onTileClick={ignoreBoardTap} resetKey={resetKey} reducedMotion showResourceHints={false} />
+        <div className="map-editor-history">
+          <button type="button" aria-label="撤销" title="撤销 (Ctrl + Z)" disabled={!undo.length} onClick={() => restore("undo")}><Undo2 aria-hidden size={19} /></button>
+          <button type="button" aria-label="重做" title="重做 (Ctrl + Shift + Z)" disabled={!redo.length} onClick={() => restore("redo")}><Redo2 aria-hidden size={19} /></button>
+          <button type="button" aria-label="全图" title="全图" onClick={overview}><Maximize aria-hidden size={18} /></button>
+        </div>
+        <p className="map-editor-feedback" role="status">{feedback || hint || brushHint(mode, brush)}</p>
       </div>
-      <footer className="map-editor-footer">
-        <div className="map-editor-toolbar" role="toolbar" aria-label="地图工具">
-          {tools.map(({ mode: tool, label, Icon }) => (
-            <button type="button" key={tool} aria-pressed={mode === tool} onClick={() => changeTool(tool)}>
-              <Icon aria-hidden size={19} /> {label}
-            </button>
-          ))}
-          <div className="map-editor-history">
-            <button type="button" aria-label="撤销" title="撤销" disabled={!undo.length} onClick={() => restore("undo")}><Undo2 aria-hidden size={19} /></button>
-            <button type="button" aria-label="重做" title="重做" disabled={!redo.length} onClick={() => restore("redo")}><Redo2 aria-hidden size={19} /></button>
-            <button type="button" aria-label="全图" title="全图" onClick={() => setResetKey(value => value + 1)}><Maximize aria-hidden size={18} /></button>
-          </div>
-        </div>
-        <div className="map-editor-options">
-          {mode === "paint" && (
-            <div className="map-editor-palette" role="group" aria-label="地形">
-              {terrainChoices.map(([value, label]) => (
-                <button type="button" key={value} aria-pressed={terrain === value} onClick={() => setTerrain(value)}>
-                  <i aria-hidden style={{ background: representativeTerrain.shells[value].color }} /> {label}
-                </button>
-              ))}
-              <label className="map-editor-size">
-                笔刷大小
-                <select aria-label="笔刷大小" value={radius} onChange={event => setRadius(Number(event.target.value))}>
-                  {[0, 1, 2, 3].map(value => <option key={value} value={value}>{value * 2 + 1} 格</option>)}
-                </select>
-              </label>
-            </div>
-          )}
-          {mode === "city" && (
-            <form className="map-editor-cities" onSubmit={event => { event.preventDefault(); rename(); }}>
-              <select aria-label="选择城市" value={cityId} onChange={event => selectCity(event.target.value)}>
-                <option value="">选择城市</option>
-                {cityOptions.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
-              </select>
-              <input aria-label="城市名称" maxLength={20} placeholder="城市名称" value={name} disabled={!selectedCity} onChange={event => setName(event.target.value)} />
-              <button type="submit" disabled={!selectedCity || !name.trim() || name.trim() === selectedCity.name}>
-                <ClipboardPen aria-hidden size={17} /> 改名
-              </button>
-            </form>
-          )}
-          <p className="map-editor-feedback" role="status">{feedback ||
-            (mode === "paint" ? "拖动涂刷地形" : mode === "city" ? "拖动城市调整位置" : "拖动平移 · 滚轮或双指缩放")}</p>
-        </div>
-      </footer>
+      <MapEditorPanel draft={draft} city={city} cities={cities} mode={mode} brush={brush} projected={projected}
+        onTool={tool => { cancel(); setMode(tool); setFeedback(""); }}
+        onBrush={patch => { cancel(); setBrush({ ...brush, ...patch }); setFeedback(""); }}
+        onCity={id => selectCity(id, true)}
+        onOwner={owner => apply(setEditorCityOwner(draft, cityId, owner), "归属已更新，可撤销。")}
+        onLevel={level => apply(setEditorCityLevel(draft, cityId, level), "城市等级已更新。")}
+        onRename={name => {
+          const next = renameEditorCity(draft, cityId, name);
+          if (next === draft) setFeedback("请输入有效且未使用的城名。");
+          else apply(next, "城名已更新。");
+        }}
+        onRadius={() => projected && apply(projected, "辖区已更新，可撤销。")} />
+      <footer className="map-editor-footer">草稿自动保存在本机，不影响游戏或存档。</footer>
     </main>
   );
 }

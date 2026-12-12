@@ -18,7 +18,7 @@ function plinth(f: Figure, radius: number) {
 }
 
 function cavalry(f: Figure, type: "knight" | "rider") {
-  const heavy = type === "knight", winter = heavy && f.nation === "nosta";
+  const heavy = type === "knight", winter = f.heroId === "tangxu" || (heavy && f.nation === "nosta");
   const coat = winter ? pearl : heavy ? "#493046" : "#b95533";
   const mane = winter ? "#c49057" : ink;
 
@@ -35,7 +35,7 @@ function cavalry(f: Figure, type: "knight" | "rider") {
     [.518,.099,.126,0,-.29],[.562,.096,.113,0,-.287],
     [.593,.078,.088,0,-.274],[.607,.047,.058,0,-.267]],14);
   f.bead(winter ? "#f2c697" : "#d58657",0,.468,-.374,.166,.098,.148);
-  f.loft(enamel,[[.47,.083,.078,0,-.364],[.491,.087,.085,0,-.349]],14);
+  f.loft(f.heroId ? f.colors.shade : enamel,[[.47,.083,.078,0,-.364],[.491,.087,.085,0,-.349]],14);
   f.loft(heavy ? silver : pearl,[[.538,.026,.034,0,-.379],[.587,.043,.07,0,-.317],
     [.608,.027,.053,0,-.283]],10);
   f.bead(gilt,0,.578,-.384,.034);
@@ -55,17 +55,18 @@ function cavalry(f: Figure, type: "knight" | "rider") {
     f.bead(mane,s*.041,.455,-.435,.017,.016,.015);
     f.bead(gilt,s*.091,.481,-.349,.031,.042,.046);
     f.rod(f.colors.shade,[s*.091,.481,-.349],[s*.128,.503,-.014],.016);
-    f.block(enamel,s*.107,.395,.051,.064,.141,.258);
+    f.block(f.heroId ? f.colors.shade : enamel,s*.107,.395,.051,.064,.141,.258);
     f.block(gilt,s*.119,.335,.051,.048,.028,.258);
     f.block(ink,s*.136,.369,.04,.074,.147,.083);
     f.bead(ink,s*.141,.314,.009,.095,.083,.142);
     f.bead(gilt,s*.179,.369,.031,.014,.029,.039);
-    if (winter) {
+    if (winter && heavy) {
       f.loft(gilt,[[.526,.027,.039,s*.085,-.251],[.593,.03,.05,s*.117,-.233],
         [.701,.006,.005,s*.146,-.16]],6);
     }
   }
   f.at([0,.293,.061],() => {
+    if (f.heroId) return soldier(f,type,handles,true);
     if (heavy) saber(f,true);
     else {
       f.rod(wood,[-.121,.21,-.089],[-.306,.466,-.112],.092);
@@ -137,6 +138,11 @@ function armoredCar(f: Figure) {
 }
 
 export function groundUnit(f: Figure, type: UnitType) {
+  if (f.heroId) {
+    plinth(f, f.heroId === "tangxu" ? .324 : .259);
+    if (f.heroId === "tangxu") return cavalry(f,"rider");
+    return soldier(f,type,handles);
+  }
   switch (type) {
     case "rider":
     case "knight":

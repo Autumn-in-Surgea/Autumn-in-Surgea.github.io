@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>西陆经略 · 故事人物图鉴</title>
+  <style>
+    @font-face {
+      font-family: "Resource Han Rounded";
+      src: url("/src/assets/fonts/resource-han-rounded-40.woff2") format("woff2");
+      font-weight: 400 700;
+    }
+    * { box-sizing: border-box }
+    :root {
+      color-scheme: dark;
+      --ivory: #fff8e6;
+      --gold: #dfc17d;
+      --title: "Songti SC", STSong, SimSun, "Resource Han Rounded", serif;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at top, #2a4162, #102238 80%);
+      min-height: 100svh;
+      color: var(--ivory);
+      font: 16px/1.45 "Resource Han Rounded", "PingFang SC", sans-serif;
+    }
+    main { max-width: 1550px; margin: auto; padding: 3rem 2.4rem 1rem }
+    header, nav, label, .country, footer { display: flex; align-items: center }
+    header, footer { justify-content: space-between; flex-wrap: wrap; gap: 1rem }
+    header { padding: 0 .2rem 1.5rem; border-bottom: 1px solid #e0c08370; margin-bottom: 1.5rem }
+    .kicker { font: 600 13px/1.5 Georgia, serif; letter-spacing: .32em; color: var(--gold) }
+    h1, h2 { margin: 0; letter-spacing: .04em; font-family: var(--title) }
+    h1 { margin-top: 3px; font-size: clamp(26px, 2.65vw, 46px); line-height: 1.35 }
+    h1 i { font: 400 .59em/1 Georgia, serif; color: var(--gold); vertical-align: 13%; margin: 0 .55em }
+    nav { gap: 1rem; flex-wrap: wrap; align-self: end }
+    aside { display: none }
+    label { gap: .25em; color: var(--ivory); cursor: pointer }
+    input { accent-color: var(--gold); width: 1em; height: 1em; margin: 0 .2em 0 0; font: inherit }
+    select { font: inherit; border-radius: 9px; padding: .42em .8em; background: #172942; color: inherit; border: 1px solid #d9bc79a3 }
+    section { --gap: clamp(10px,1.25vw,20px); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap) }
+    a {
+      flex: 0 0 calc((100% - 5 * var(--gap))/6);
+      min-width: 0;
+      display: block;
+      border: 1px solid #d9b87469;
+      background: radial-gradient(ellipse at 51% 41%, #466183, #203850 65%, #182d47);
+      text-decoration: none;
+      color: inherit;
+      border-radius: 16px;
+      padding: .85rem 0 1.25rem;
+      text-align: center;
+    }
+    a:hover, a:focus-visible { border-color: var(--gold); background: radial-gradient(ellipse at 50% 41%, #597593, #253f5d 65%, #1c3353) }
+    .country { padding: 0 1em; font-size: clamp(12px,1vw,16px); gap: .45em; color: #f1e5cc }
+    .country img { width: 1.72em; height: 1.72em }
+    .country b { margin-left: auto; font: 500 14px Georgia, serif; letter-spacing: .08em; color: var(--gold) }
+    .figure { width: 100%; aspect-ratio: 1; display: block; filter: drop-shadow(0 7px 5px #0004) }
+    h2 { font-size: clamp(21px,1.7vw,29px); line-height: 1.4 }
+    p { margin: .15em 0 0; color: var(--gold); font-size: clamp(13px,1.04vw,16px) }
+    footer { margin: 1.65rem 0 0; border-top: 1px solid #e0c08370; padding: 1rem 0; color: #c2cdd9; font-size: 14px }
+    @media (max-width: 1080px) {
+      a { flex-basis: calc((100% - 3 * var(--gap))/4) }
+      main { padding: 1.5rem }
+    }
+    @media (max-width: 710px) {
+      a { flex-basis: calc((100% - var(--gap))/2) }
+      main { padding: 1.5rem .9rem }
+      nav { gap: .8rem; font-size: 14px }
+      h2 { font-size: 20px }
+      .kicker { font-size: 11px }
+    }
+    @media print {
+      body { print-color-adjust: exact }
+      main { padding-block: 2.4rem }
+      nav, footer { display: none }
+      aside { display: flex; gap: 14px }
+      aside img { width: 46px; height: 46px }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <div class="kicker">AUTUMN IN SURGEA</div>
+        <h1>西陆经略<i>✦</i>故事人物图鉴</h1>
+      </div>
+      <nav aria-label="预览">
+        <label for="view">视角</label>
+        <select id="view">
+          <option value="portrait">兵人肖像</option>
+          <option value="left">棋盘朝左</option>
+          <option value="right">棋盘朝右</option>
+        </select>
+        <label><input type="checkbox" id="afloat">登船</label>
+        <label><input type="checkbox" id="blink">闭眼</label>
+      </nav>
+      <aside aria-hidden="true"></aside>
+    </header>
+    <section id="roster" aria-label="故事人物"></section>
+    <footer><span>点选人物可保存透明底兵人肖像。</span><span>西陆经略　·　故事模式</span></footer>
+  </main>
+  <script type="module" src="./story-figures.ts"></script>
+</body>
+</html>

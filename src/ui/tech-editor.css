@@ -1,0 +1,106 @@
+.menu-page .tech-balance:has(.draft-tools) { gap: 4px; padding-block: 3px 5px; }
+.draft-tools, .draft-bar, .draft-links, .draft-history, .tech-name-editor form > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.draft-tools select, .draft-tools button, .draft-bar button, .tech-name-editor button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+.draft-tools button { flex: none; }
+.draft-tools select { width: 142px; }
+.draft-tools select, .draft-tools button, .draft-links button {
+  background: var(--menu-field);
+  border: 1px solid var(--menu-edge);
+}
+.draft-tools button:hover, .draft-bar button:hover:not(:disabled) { background: var(--menu-hover); }
+.draft-bar {
+  margin-top: 5px;
+  padding: 6px 9px;
+  border: 1px solid var(--menu-edge);
+  border-radius: 10px;
+  background: var(--menu-panel);
+  min-height: 66px;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0,1fr) auto;
+}
+.draft-empty { grid-column: span 2; }
+.draft-name { max-width: min(27vw,240px); }
+.draft-name strong { font-size: 17px; }
+.draft-name svg { color: var(--menu-brass); }
+.draft-history { gap: 0; }
+.draft-links {
+  gap: 6px;
+  font-size: var(--font-size-small);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin-inline-start: 3px;
+}
+.draft-links button { flex: none; max-width: 230px; }
+.draft-links button.draft-add { background: transparent; border-style: dashed; color: var(--menu-brass); }
+.draft-links .draft-add { order: -1; }
+.draft-links span { color: var(--menu-brass); }
+.menu-page .radial-tech.draft-point { width: 76px; height: 52px; gap: 3px; }
+.draft-point :is(strong,small) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-point small { font-size: 12px; opacity: .82; }
+.menu-page .tech-center.draft-center { border-color: var(--menu-brass); gap: 3px; }
+.menu-page .radial-tech.draft-point[aria-pressed=false]:disabled { opacity: .5; }
+@container (max-width: 550px) {
+  .draft-tools { flex: 1; gap: 4px; }
+  .draft-tools select { width: 0; flex: 1; }
+  .draft-tools button, .draft-tools select { gap: 2px; padding: 4px 6px; }
+  .tech-balance:has(.draft-tools) .tech-zoom-controls button { min-width: 35px; min-height: 38px; }
+  .draft-bar { grid-template-columns: minmax(0,1fr) auto; gap: 0; padding: 2px 5px; }
+  .draft-name { max-width: 100%; justify-self: start; }
+  .draft-empty { grid-column: 1; font-size: 13px; }
+  .draft-history { grid-column: 2; grid-row: 1; }
+  .draft-links { grid-column: span 2; padding: 0 0 4px; }
+  .draft-bar button { min-height: 36px; }
+}
+@container (max-width: 365px) {
+  .draft-tools button { font-size: 13px; padding-inline: 4px; }
+  .draft-tools select { font-size: 13px; padding-inline: 3px; }
+  .draft-tools svg { width: 13px; }
+  .draft-tools button[aria-label^="添加"] svg { display: none; }
+  .draft-tools button[aria-label^="添加"]::before { content: "+"; font-size: 11px; }
+  .tech-balance:has(.draft-tools) .tech-zoom-controls button { min-width: 30px; padding: 0; }
+}
+@media (max-height: 420px) {
+  .draft-bar { min-height: 46px; padding-block: 2px; }
+  .menu-page .tech-balance:has(.draft-tools) { padding: 0; }
+  .draft-bar button, .draft-tools :is(button,select) { min-height: 33px; }
+}
+
+.tech-name-editor {
+  margin: auto;
+  padding: 20px;
+  width: min(360px, 92vw);
+  border: 1px solid var(--menu-edge);
+  background: var(--menu-panel);
+  color: var(--menu-ink);
+  border-radius: 10px;
+}
+.tech-name-editor::backdrop { background: #08162775; }
+.tech-name-editor form, .tech-name-editor label { display: grid; gap: 15px; }
+.tech-name-editor h3 { font-weight: 700; font-size: 20px; }
+.tech-name-editor label { gap: 6px; color: var(--menu-muted); }
+.tech-name-editor :is(select,input) {
+  width: 100%;
+  border-radius: 5px;
+  border: 1px solid var(--menu-edge);
+  padding: 9px;
+  background: var(--menu-field);
+  color: var(--menu-ink);
+}
+.tech-name-editor form > div { justify-content: flex-end; }
+.tech-name-editor .draft-remove { margin-right: auto; color: light-dark(#953e33, #ffb7a5); }

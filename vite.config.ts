@@ -32,13 +32,13 @@ export default defineConfig({
             purpose: "any",
           },
           {
-            src: "icons/surgea-harbour-app-512.png",
+            src: "icons/surgea-maple-app-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "any",
           },
           {
-            src: "icons/surgea-harbour-app-maskable-512.png",
+            src: "icons/surgea-maple-app-maskable-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -49,7 +49,7 @@ export default defineConfig({
         // Include worker chunks as well as UI chunks. No gameplay request needs a server.
         globPatterns: [
           "licenses/*-OFL.txt",
-          "**/*.{js,css,html,png,jpg,svg,ico,json,webmanifest,woff,woff2,wasm,mp3,wav,ogg}",
+          "**/*.{js,css,html,png,jpg,webp,svg,ico,json,webmanifest,woff,woff2,wasm,mp3,wav,ogg}",
         ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: "index.html",
@@ -60,12 +60,16 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
-  test: { environment: "node", include: ["agent/tests/**/*.test.ts"] },
+  // Keep the full-board AI simulations and mesh raycasts from saturating
+  // the same cores. Leave the individual test timeouts intact.
+  test: { environment: "node", include: ["agent/tests/**/*.test.ts"], minWorkers: 1, maxWorkers: 3 },
   build: {
     rollupOptions: {
       output: {
         // Keep the engine, WebGL renderer and UI runtime independently cacheable.
         manualChunks(id) {
+          if (id.includes("/src/game/")) return "engine";
+          if (id.includes("/src/nations/_shared/pawns/")) return "figures";
           if (!id.includes("/node_modules/")) return;
           if (id.endsWith("/three/build/three.core.js")) return "three-core";
           if (id.includes("/three/")) return "three-renderer";

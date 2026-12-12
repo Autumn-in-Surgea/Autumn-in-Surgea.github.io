@@ -62,3 +62,22 @@ export function observedActionTile(
   }
   return null;
 }
+
+/** Story maps are fully surveyed. The short replay follows attacks on our
+ * units (including collateral damage), incursions and changes to our cities.
+ * The full replay is still available in settings. */
+export function affectsHomeFront(before: GameState, after: GameState, action: Action): boolean {
+  if (before.currentPlayer === 0 || after.status === "finished") return true;
+  if (action.type === "END_TURN") return after.currentPlayer === 0;
+  if ("targetPlayer" in action && action.targetPlayer === 0) return true;
+  if ("cityId" in action && before.cities.some(c => c.id === action.cityId && c.owner === 0)) return true;
+  if (action.type === "MOVE" && before.tiles[action.to].owner === 0) return true;
+  if ("unitId" in action) {
+    const unit = before.units.find(u => u.id === action.unitId);
+    if (unit && tileAt(before, unit).owner === 0) return true;
+  }
+  if ("targetId" in action && before.units.some(u => u.id === action.targetId && u.owner === 0)) return true;
+  const lastId = before.events.at(-1)?.id ?? 0;
+  return after.events.some(e => e.id > lastId && e.combat &&
+    before.units.some(u => u.id === e.combat!.targetId && u.owner === 0));
+}

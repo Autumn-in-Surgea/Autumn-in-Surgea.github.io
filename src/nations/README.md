@@ -32,6 +32,7 @@
 
 从仓库根目录运行 `npm run dev`，浏览器工具直接渲染当前模型。
 
+- [故事兵人图集](http://127.0.0.1:5173/agent/scripts/story-figures.html) 按人物 ID 展示专属兵人和登船造型。角色配色、头部及服装见 `_shared/pawns/storyPalette.ts`、`storyHead.ts` 和 `storyCostume.ts`。[原画与输出方式](../../agent/docs/STORY_ART.md)
 - [兵人图集](http://127.0.0.1:5173/agent/scripts/figure-atlas.html) 可以切换兵种。更新选国页时，选择「各国初始兵种」，点选各国兵人，将 256 × 256 的透明 PNG 保存为对应目录下的 `portrait.png`。
 - [设施图集](http://127.0.0.1:5173/agent/scripts/building-atlas.html) 对照五国 20 类设施，可切换三档、远景与单色。按[棋盘识别标准](../../agent/docs/VISUAL_STYLE.md#棋盘识别标准)核对共用造型与国别细节。
 - [城市图集](http://127.0.0.1:5173/agent/scripts/city-atlas.html) 并排展示五国村落与各级城市，可切换四种街区、首都旗与城墙并保存 PNG。

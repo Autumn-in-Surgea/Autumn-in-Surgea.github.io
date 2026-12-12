@@ -1,5 +1,9 @@
 import type { NationId } from "../nations/registry";
 import type { BridgeAxis } from "./map/bridgeBanks";
+import type { CampaignState } from "./story/campaign";
+import type { HEROES } from "./story/heroes";
+
+export type HeroId = keyof typeof HEROES;
 
 export type CivilizationId = NationId | "neutral";
 export type Terrain = "plain" | "forest" | "mountain" | "shallow" | "deep";
@@ -154,6 +158,8 @@ export interface Player {
   };
 }
 export interface City extends Position {
+  /** Only campaigns distinguish sovereignty from local tax collection. */
+  control?: { value: number; recipient: number | null };
   id: string;
   name: string;
   owner: number | null;
@@ -179,6 +185,8 @@ export interface City extends Position {
 }
 export interface Unit extends Position {
   id: string;
+  /** A unique story character keeps their identity when boarding or landing. */
+  heroId?: HeroId;
   owner: number;
   type: UnitType;
   hp: number;
@@ -243,6 +251,8 @@ export interface GameEvent {
 }
 export interface GameState {
   version: 2;
+  /** Absent from random maps and from story saves predating the campaign. */
+  story?: CampaignState;
   options: GameOptions;
   tiles: Tile[];
   cities: City[];
@@ -256,6 +266,7 @@ export interface GameState {
   nextId: number;
 }
 export type Action =
+  | { type: "STORY_CHOICE"; choiceId: string }
   | { type: "MOVE"; unitId: string; to: number }
   | { type: "ATTACK"; unitId: string; targetId: string }
   | { type: "REACTIVATE"; unitId: string }

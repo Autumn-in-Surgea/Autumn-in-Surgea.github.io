@@ -8,7 +8,7 @@ const section = Array.from({length: 12}, (_,j) => {
   return { across: Math.sin(a), out: Math.cos(a) };
 });
 
-function lock(f: Figure, path: Strand[], turn = 0) {
+export function lock(f: Figure, path: Strand[], turn = 0) {
   const u = Math.cos(turn), v = Math.sin(turn);
   const rows = path.map(([x,y,z,w,d]) => section.map(({across, out}): Point => [
     x + u*w*across + v*d*out, y, z + v*w*across - u*d*out,
@@ -24,14 +24,25 @@ function lock(f: Figure, path: Strand[], turn = 0) {
 
 // The centreline sweeps across the forehead. A rounded ridge just below
 // the hat leads into a flatter, curved point clear of the upper lashes.
-function fringe(f: Figure, start: number, mid: number, tip: number, width: number, end: number, lift = 0) {
+export function fringe(f: Figure, start: number, mid: number, tip: number, width: number, end: number, lift = 0) {
   const profile: Strand[] = [];
+  if (f.heroId) {
+    const curve = .04*(Math.abs(start)/.19)**2;
+    profile.push(
+      [start*.18,.235,-.026,width*.3,.012,-.21],
+      [start*.39,.228,-.064+curve*.66,width*.54,.017,.04],
+      [start*.63,.21,-.106+curve,width*.73,.026,.22],
+      [start*.86,.185,-.139+curve-lift*.5,width*.9,.03,.08],
+      [start,.156,-.159+curve-lift,width,.029,.02],
+    );
+  }
   for (const [t,w,d,offset,shine] of [
     [0,.8,.019,.014,-.28],[.22,1,.029,.002,-.18],
     [.38,1,.032,-.001,.04],[.46,.97,.032,-.002,.48],
     [.54,.93,.03,-.003,.09],[.69,.8,.026,-.004,.02],
     [.83,.56,.02,-.007,-.03],[.94,.26,.012,-.009,-.14],[1,.025,.002,-.012,-.27],
   ]) {
+    if (f.heroId && !t) continue;
     const x = start*(1-t)**2 + 2*mid*t*(1-t) + tip*t*t;
     const y = .156 + (end-.156)*t;
     const z = -.172 + .044*(Math.abs(x)/.19)**3 + offset - lift;
@@ -42,13 +53,13 @@ function fringe(f: Figure, start: number, mid: number, tip: number, width: numbe
 
 // A swept bob underneath the hat. Broad continuous side bands round the
 // silhouette. A few raised, curling locks meet the same shell at the temples.
-function bob(f: Figure, fall: number) {
+export function bob(f: Figure, fall: number) {
   const { root, hair } = f.colors;
   f.loft(root, [
     [fall+.032,.112,.065,0,.068],[-.112,.192,.11,0,.07],[-.046,.218,.138,0,.06],
     [.042,.223,.152,0,.042],[.093,.207,.149,0,.029],[.155,.158,.13,0,.026],
   ],22);
-  f.loft(hair, [
+  if (!f.heroId) f.loft(hair, [
     [.09,.18,.168,0,-.009],[.121,.203,.183],[.159,.188,.162],[.197,.145,.143],
   ],20);
   for (const s of sides) {
@@ -72,6 +83,7 @@ function bob(f: Figure, fall: number) {
       if (s>0) rows.reverse();
       f.hairPanel(rows,(r,j) => gloss[s>0 ? rows.length-1-r : r] - .54*((j-3)/3)**4);
     }
+    if (f.heroId) continue;
     const x = .238*s;
     if (f.nation === "imperia") {
       // The ribbon clasps a tucked roll at the nape.
@@ -107,7 +119,7 @@ function bob(f: Figure, fall: number) {
 
 // Two nested cheek locks. Short cuts kick out below the ear, longer cuts
 // curve back in along the jaw. The inner wisp leaves the cheek visible.
-function temple(f: Figure, s: number, short: boolean) {
+export function temple(f: Figure, s: number, short: boolean) {
   const long = f.nation === "rina";
   const end = long ? -.184 : short ? -.109 : -.14;
   const endX = long ? .151 : short ? .202 : .163;

@@ -6,6 +6,7 @@ import { Matrix4, Vector3 } from "three";
 import { validateAction } from "../game/rules/engine";
 import { UNITS, VETERAN_KILLS_REQUIRED } from "../game/data/config";
 import type { GameState, Unit } from "../game/types";
+import { HEROES } from "../game/story/heroes";
 import { terrainHeight } from "./models";
 import { factionForOwner } from "../nations/registry";
 import { MODEL_SETS } from "./factionModels";
@@ -67,7 +68,7 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     // Keep action badges above the carving, including units garrisoning a tall city.
     return [
       unit.x - offset + garrisonShift,
-      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type) + 0.34, roofClearance.get(tileId) ?? 0),
+      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type,unit.heroId) + 0.34, roofClearance.get(tileId) ?? 0),
       unit.y - offset + garrisonShift,
     ];
   }
@@ -120,7 +121,8 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     const append = (action: "promote" | "examine" | "reactivate") => {
       const badge: MapBadge = {
         action, tileId, unitId: unit.id,
-        unitName: UNITS[unit.type].name, position: unitPosition(tileId, unit),
+        unitName: unit.heroId ? HEROES[unit.heroId].name : UNITS[unit.type].name,
+        position: unitPosition(tileId, unit),
       };
       unitBadges.push(badge);
       const group = groups.get(tileId);

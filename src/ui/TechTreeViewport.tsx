@@ -2,8 +2,17 @@ import { useLayoutEffect, useRef } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 
-const treeSize = 720;
 type Point = { x: number; y: number };
+
+interface TechTreeViewportProps {
+  balance: ReactNode;
+  children: ReactNode;
+  treeSize?: number;
+  description?: string;
+  minInitialScale?: number;
+  /** Node position as percentages of the square canvas. */
+  focusPoint?: Point;
+}
 
 function midpoint(points: Point[]): Point {
   if (points.length === 1) return points[0];
@@ -14,17 +23,17 @@ function span([a, b]: Point[]) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function fitScale(view: HTMLElement) {
+function fitScale(view: HTMLElement, treeSize: number) {
   return Math.min(1, view.clientWidth / treeSize, view.clientHeight / treeSize);
 }
 
-function setScale(view: HTMLElement, scale: number) {
+function setScale(view: HTMLElement, treeSize: number, scale: number) {
   view.style.setProperty("--tech-scale", String(scale));
   view.style.setProperty("--tech-extent", `${treeSize * scale}px`);
 }
 
-function showCentered(view: HTMLElement, scale: number) {
-  setScale(view, scale);
+function showCentered(view: HTMLElement, treeSize: number, scale: number) {
+  setScale(view, treeSize, scale);
   view.scrollLeft = (view.scrollWidth - view.clientWidth) / 2;
   view.scrollTop = (view.scrollHeight - view.clientHeight) / 2;
 }
@@ -34,35 +43,39 @@ function center(view: HTMLElement) {
 }
 
 // Keep the same point on the tree under the moving pinch midpoint (or cursor).
-function zoomAt(view: HTMLElement, factor: number, from: Point, to: Point) {
+function zoomAt(view: HTMLElement, treeSize: number, factor: number, from: Point, to: Point) {
   const oldScale = Number(view.style.getPropertyValue("--tech-scale")) || 1;
   const width = view.clientWidth, height = view.clientHeight;
-  const fit = Math.min(1, width / treeSize, height / treeSize);
+  const fit = fitScale(view, treeSize);
   const scale = Math.min(2.4, Math.max(fit, oldScale * factor));
   const ratio = scale / oldScale;
   const oldExtent = treeSize * oldScale, extent = treeSize * scale;
   const x = view.scrollLeft + from.x - Math.max(oldExtent, width) / 2;
   const y = view.scrollTop + from.y - Math.max(oldExtent, height) / 2;
-  if (scale !== oldScale) setScale(view, scale);
+  if (scale !== oldScale) setScale(view, treeSize, scale);
   view.scrollLeft = Math.max(extent, width) / 2 + x * ratio - to.x;
   view.scrollTop = Math.max(extent, height) / 2 + y * ratio - to.y;
 }
 
-export function TechTreeViewport({ balance, children }: { balance: ReactNode; children: ReactNode }) {
+export function TechTreeViewport({
+  balance, children, treeSize = 720, minInitialScale = .88, focusPoint,
+  description = "选择节点查看详情，使用下方的研究按钮确认。",
+}: TechTreeViewportProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const dragged = useRef(false);
+  const lastScale = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const view = viewport.current!;
-    let previousFit = fitScale(view);
+    let previousFit = fitScale(view, treeSize);
     // Start on the five main branches at a readable size on a narrow screen.
-    showCentered(view, Math.max(0.88, previousFit));
+    showCentered(view, treeSize, Math.max(previousFit, lastScale.current ?? minInitialScale));
     const resize = new ResizeObserver(() => {
-      const fit = fitScale(view);
+      const fit = fitScale(view, treeSize);
       if (fit === previousFit) return;
       const current = Number(view.style.getPropertyValue("--tech-scale"));
-      showCentered(view, current <= previousFit ? fit : Math.max(fit, current));
+      showCentered(view, treeSize, current <= previousFit ? fit : Math.max(fit, current));
       previousFit = fit;
     });
     resize.observe(view);
@@ -71,14 +84,32 @@ export function TechTreeViewport({ balance, children }: { balance: ReactNode; ch
       const rect = view.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientHeight : 1;
-      zoomAt(view, Math.exp(-event.deltaY * unit * 0.002), anchor, anchor);
+      zoomAt(view, treeSize, Math.exp(-event.deltaY * unit * 0.002), anchor, anchor);
     }
     view.addEventListener("wheel", wheel, { passive: false });
     return () => {
+      const current = Number(view.style.getPropertyValue("--tech-scale"));
+      // Keep full-tree mode after an edit that adds or removes a ring.
+      lastScale.current = current <= previousFit ? 0 : current;
       view.removeEventListener("wheel", wheel);
       resize.disconnect();
     };
-  }, []);
+  }, [treeSize, minInitialScale]);
+
+  useLayoutEffect(() => {
+    if (!focusPoint) return;
+    const view = viewport.current!;
+    const scale = Number(view.style.getPropertyValue("--tech-scale"));
+    const extent = treeSize * scale;
+    // The tree is centered even when one dimension fits without scrolling.
+    const x = Math.max(view.clientWidth, extent) / 2 + (focusPoint.x / 100 - .5) * extent;
+    const y = Math.max(view.clientHeight, extent) / 2 + (focusPoint.y / 100 - .5) * extent;
+    const margin = 52 * scale;
+    if (x - margin >= view.scrollLeft && x + margin <= view.scrollLeft + view.clientWidth &&
+        y - margin >= view.scrollTop && y + margin <= view.scrollTop + view.clientHeight) return;
+    view.scrollLeft = x - view.clientWidth / 2;
+    view.scrollTop = y - view.clientHeight / 2;
+  }, [focusPoint, treeSize]);
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -115,7 +146,7 @@ export function TechTreeViewport({ balance, children }: { balance: ReactNode; ch
       const point = midpoint(points);
       return { x: point.x - rect.left, y: point.y - rect.top };
     };
-    zoomAt(view, span(after) / Math.max(1, span(before)), localMidpoint(before), localMidpoint(after));
+    zoomAt(view, treeSize, span(after) / Math.max(1, span(before)), localMidpoint(before), localMidpoint(after));
   }
 
   function release(event: PointerEvent<HTMLDivElement>) {
@@ -124,8 +155,8 @@ export function TechTreeViewport({ balance, children }: { balance: ReactNode; ch
 
   function changeZoom(factor?: number) {
     const view = viewport.current!;
-    if (factor) zoomAt(view, factor, center(view), center(view));
-    else showCentered(view, fitScale(view));
+    if (factor) zoomAt(view, treeSize, factor, center(view), center(view));
+    else showCentered(view, treeSize, fitScale(view, treeSize));
   }
 
   return <>
@@ -138,6 +169,7 @@ export function TechTreeViewport({ balance, children }: { balance: ReactNode; ch
       </div>
     </div>
     <div ref={viewport} className="tech-viewport" tabIndex={0} role="region" aria-label="可平移缩放的科技树"
+      aria-description={description}
       onPointerDownCapture={pointerDown} onPointerMove={pointerMove}
       onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
       onClickCapture={event => {

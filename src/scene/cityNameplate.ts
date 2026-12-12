@@ -1,4 +1,5 @@
 import { cityMeter, cityMeterColors } from "../ui/cityMeter";
+import { drawCityTax, type CityControlMark } from "./cityControlMark";
 
 export interface CityNameplateDetails {
   population: number;
@@ -17,15 +18,17 @@ export const cityDetailHeight = 67;
 export const boardNumberFontSize = 31;
 const padding = 10;
 
-export function measureCityDetails(ctx: CanvasRenderingContext2D, details: CityNameplateDetails, font: string) {
+export function measureCityDetails(ctx: CanvasRenderingContext2D, details: CityNameplateDetails, font: string, mark?: CityControlMark) {
   const { population, units, capacity, income } = details;
   const incomeText = `+${income}`;
   const meter = cityMeter(population, units, capacity);
   const meterWidth = Math.min(204, Math.max(142, capacity * 17.5));
   const detailFont = `600 ${boardNumberFontSize}px ${font}`;
   ctx.font = detailFont;
-  const width = Math.max(meterWidth, ctx.measureText(incomeText).width) + padding * 2;
-  return { incomeText, meterWidth, detailFont, meter, width };
+  const tax = mark?.flag ? { flag: mark.flag, text: `税${mark.tax}` } : undefined;
+  const taxWidth = tax ? ctx.measureText(tax.text).width + 64 : 0;
+  const width = Math.max(meterWidth, ctx.measureText(incomeText).width + taxWidth) + padding * 2;
+  return { incomeText, meterWidth, detailFont, meter, width, tax, taxWidth };
 }
 
 export function drawCityDetails(
@@ -41,8 +44,9 @@ export function drawCityDetails(
   ctx.font = row.detailFont;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  if (row.tax) drawCityTax(ctx, row.tax.flag, width - padding - 52, titleHeight + 49, row.tax.text);
   ctx.fillStyle = "#ecd9a2";
-  ctx.translate(width / 2, titleHeight + 49 - incomeBounce * 4);
+  ctx.translate((width - row.taxWidth) / 2, titleHeight + 49 - incomeBounce * 4);
   ctx.scale(1 + incomeBounce * 0.09, 1 + incomeBounce * 0.13);
   ctx.fillText(row.incomeText, 0, 0);
   ctx.restore();

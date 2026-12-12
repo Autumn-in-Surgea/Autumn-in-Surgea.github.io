@@ -1,3 +1,4 @@
+import { getCampaignAiAction, getCampaignProject } from "../story/campaign";
 import { UNITS, VETERAN_KILLS_REQUIRED } from "../data/config";
 import { distance } from "../map/generate";
 import {
@@ -29,6 +30,10 @@ export interface AiTurnResult { state: GameState; actions: Action[]; diagnostics
 
 export function chooseAiAction(s: GameState): Action {
   if (s.status !== "playing") return { type: "END_TURN" };
+  if (s.story) {
+    const decision = getCampaignAiAction(s, getSpendableStars(s, s.currentPlayer));
+    if (decision) return decision;
+  }
   const knowledge = observe(s), profile = AI_PROFILES[s.options.difficulty];
   return chooseEconomic(s, knowledge, buildThreatMap(s, knowledge, profile.coordinated), profile)
     ?? { type: "END_TURN" };
@@ -90,6 +95,22 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         throw new Error("AI 未能完成城市升级。");
     }
   };
+  const decide = () => {
+    if (!s.story || !active()) return;
+    const decision = getCampaignAiAction(s, getSpendableStars(s, player));
+    if (decision) perform(decision, "diplomacy");
+  };
+  decide();
+  if (s.story && active()) {
+    const project = getCampaignProject(k.view, canApplyAction);
+    if (project) perform(project, "economy");
+  }
+  // A conquest must remain resolvable if the last powers have a treaty.
+  if (s.story && s.options.mode === "conquest") {
+    const rivals = s.players.filter(p => p.id !== player && !p.eliminated);
+    if (rivals.length && rivals.every(p => s.players[player].peaceWith.includes(p.id)))
+      perform({ type: "BREAK_PEACE", targetPlayer: rivals[0].id }, "diplomacy");
+  }
   for (const targetPlayer of s.players[player].peaceOffers) {
     const enemyPower = k.enemies.filter((e) => e.owner === targetPlayer).reduce((n, u) => n + u.hp, 0);
     const ownPower = k.own.reduce((n, u) => n + u.hp, 0);
@@ -217,6 +238,13 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     if (special(unitId)) continue;
     u = k.units.get(unitId);
     if (!u) continue;
+    // Keep specialists on their assignments while their post is safe.
+    if (u.heroId && !u.carried && ["myoukin", "oriha", "sera", "eirin", "yuqian"].includes(u.heroId)
+      && s.tiles[u.y * s.options.size + u.x].owner === player
+      && !k.enemies.some(e => distance(e, u!) <= 2)) {
+      special(unitId);
+      continue;
+    }
     if (focus && !k.units.has(focus)) focus = profile.coordinated ? chooseFocus(k) : undefined;
     let attack = chooseAttack(s, k, u, profile.coordinated, focus);
     const guard = guards.get(unitId);
@@ -266,6 +294,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     const action = chooseEconomic(s, k, threats, profile);
     if (!action || !perform(action, "economy")) break;
   }
+  decide();
   diagnostics.truncated = diagnostics.actionCount >= diagnostics.budget;
   diagnostics.simulations = simulations.used;
   settleRewards();

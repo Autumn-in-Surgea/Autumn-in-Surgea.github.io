@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { Download, RefreshCw, WifiOff, Check } from "lucide-react";
-import { applyPwaUpdate, getPwaState, installPwa, subscribePwa } from "./register";
+import { applyPwaUpdate, checkForPwaUpdate, getPwaState, installPwa, subscribePwa } from "./register";
 import "./pwa.css";
 
 interface Props {
@@ -14,6 +14,15 @@ export function PwaControls({ canUpdate = true, beforeUpdate }: Props) {
   const [instructions, setInstructions] = useState(false);
   const [error, setError] = useState("");
   if (!pwa.supported) return null;
+  const checking = pwa.check === "checking" || pwa.check === "downloading";
+  const status = pwa.needRefresh ? "新版已就绪"
+    : !pwa.online ? "当前离线"
+    : !pwa.offlineReady ? "准备离线文件…"
+    : pwa.check === "checking" ? "正在检查…"
+    : pwa.check === "downloading" ? "正在下载新版…"
+    : pwa.check === "current" ? "已是最新版本"
+    : pwa.check === "failed" ? "检查失败，请重试"
+    : "可离线使用";
 
   async function update() {
     setWorking(true);
@@ -32,14 +41,23 @@ export function PwaControls({ canUpdate = true, beforeUpdate }: Props) {
   }
 
   return (
-    <div className="pwa-controls" aria-label="安装与离线使用">
+    <div className="pwa-controls" role="group" aria-label="安装与更新">
       <span className="pwa-status" role="status">
-        {!pwa.online ? <WifiOff size={14} /> : pwa.offlineReady ? <Check size={14} /> : null}
-        {pwa.offlineReady ? (!pwa.online ? "离线运行" : "可离线使用") : "准备离线文件…"}
-        {pwa.installed && " · 已安装"}
+        {!pwa.online ? <WifiOff size={14} /> : pwa.offlineReady && !checking && pwa.check !== "failed" ? <Check size={14} /> : null}
+        {status}{pwa.installed && " · 已安装"}
       </span>
-      {!pwa.installed && (
+      <button type="button" className="pwa-button" aria-busy={checking}
+        disabled={!pwa.online || !pwa.offlineReady || working || checking || pwa.needRefresh}
+        onClick={checkForPwaUpdate}>
+        <RefreshCw size={15} aria-hidden="true" />检查更新
+      </button>
+      {pwa.needRefresh ? (
+        <button type="button" className="pwa-button pwa-apply" disabled={!canUpdate || working} onClick={update}>
+          <Download size={15} aria-hidden="true" />更新并重启
+        </button>
+      ) : !pwa.installed && (
         <button
+          type="button"
           className="pwa-button"
           disabled={!pwa.offlineReady || working}
           onClick={async () => {
@@ -55,12 +73,7 @@ export function PwaControls({ canUpdate = true, beforeUpdate }: Props) {
           <Download size={15} />安装游戏
         </button>
       )}
-      {pwa.needRefresh && (
-        <button className="pwa-button" disabled={!canUpdate || working} onClick={update}>
-          <RefreshCw size={15} />更新并重启
-        </button>
-      )}
-      {instructions && !pwa.installed && (
+      {instructions && !pwa.installed && !pwa.needRefresh && (
         <p className="pwa-message">浏览器菜单 → 安装应用。iPhone / iPad：分享 → 添加到主屏幕。</p>
       )}
       {(error || pwa.error) && <p className="pwa-message" role="alert">{error || pwa.error}</p>}

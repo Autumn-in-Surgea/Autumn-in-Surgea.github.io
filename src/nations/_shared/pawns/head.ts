@@ -5,6 +5,7 @@ import { nosta } from "../../nosta/headwear";
 import { ida } from "../../ida/headwear";
 import { rina } from "../../rina/headwear";
 import { hair } from "./hair";
+import { storyHead } from "./storyHead";
 import { enamel, gilt, sides, type Figure, type Point } from "./sculpt";
 
 const milliners = { imperia, determia, nosta, ida, rina };
@@ -64,6 +65,7 @@ export function head(f: Figure, type: UnitType) {
   const turn = f.facing === "left" ? 1 : f.facing === "right" ? -1 : 0;
   f.rigid([0,.397,-.004], () => f.at([0,.18,.014], () => f.at([0,0,0], () => {
     porcelain(f);
+    if (f.heroId) return storyHead(f, f.heroId, type === "raft" || type === "dinghy");
     hair(f);
     accessories(f,type);
     f.at([0,.141,.008],() => milliners[f.nation](f),[0,0,0],1.145);

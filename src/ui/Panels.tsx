@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import {
   ArrowRight,
+  BookOpen,
   Check,
   LockKeyhole,
   Volume2,
   Activity,
+  FastForward,
   HelpCircle,
   Home,
   ScanLine,
@@ -26,6 +28,10 @@ import {
   getEmbassyCost,
 } from "../game";
 import type { Action, GameState, TechDefinition } from "../game/types";
+import { getCampaignView } from "../game/story/campaign";
+import { getCityControl, getDivertedIncome } from "../game/story/control";
+import { getDistricts } from "./StoryControl";
+import { getHeroDiscount, getHeroIncome } from "../game/story/heroes";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { Modal, Cost, ResourceIcon } from "./Common";
@@ -43,6 +49,14 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
 }) {
   const player = game.players[0];
   const income = getIncome(game, 0);
+  const campaign = getCampaignView(game, 0);
+  const districts = campaign && getDistricts(game, 0);
+  const diverted = campaign ? getDivertedIncome(game, 0) : 0;
+  const sources = diverted > 0 ? game.cities.flatMap(city => {
+    const control = getCityControl(game, city);
+    return control?.recipient === 0 && control.tax > 0 ? [`${city.name} +${control.tax}`] : [];
+  }) : [];
+  const heroIncome = getHeroIncome(game, 0);
   const upkeep = getActiveUpkeep(game, 0);
   const pending = getPendingUpkeep(game, 0);
   const spendable = getSpendableStars(game, 0);
@@ -55,40 +69,67 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
       <dl className="star-budget">
         <div className="setting-row"><dt>星星余额</dt><dd><AnimatedNumber value={player.resources} /></dd></div>
         <div className="setting-row"><dt>每回合收入</dt><dd><AnimatedNumber value={income} prefix="+" /></dd></div>
-        <div className="setting-row"><dt>现役维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
+        {campaign && districts && <>
+          <div className="setting-row story-budget">
+            <dt>其中 · 城市实收
+              <small>{districts.isolated + districts.unsettled === 0 ? "全境稳固。" :
+                  `${districts.isolated} 城失联，${districts.unsettled} 城动摇。`}
+                {districts.loss > 0 && `少收 ${districts.loss} 星${districts.seized > 0 ? `，其中敌国截走 ${districts.seized} 星` : ""}。`}
+              </small>
+            </dt>
+            <dd><AnimatedNumber value={districts.income} prefix="+" /></dd>
+          </div>
+          <div className="setting-row story-budget">
+            <dt>其中 · 截取敌国税款{sources.length > 0 && <small>{sources.join("、")}</small>}</dt>
+            <dd><AnimatedNumber value={diverted} prefix={diverted ? "+" : undefined} /></dd>
+          </div>
+          <div className="setting-row story-budget">
+            <dt>其中 · 国情与事件<small>{campaign.breakdown.join("、")}</small></dt>
+            <dd data-deficit={campaign.income < 0}><AnimatedNumber value={campaign.income} prefix={campaign.income > 0 ? "+" : undefined} /></dd>
+          </div>
+          <div className="setting-row story-budget">
+            <dt>其中 · 人物能力</dt>
+            <dd><AnimatedNumber value={heroIncome} prefix={heroIncome ? "+" : undefined} /></dd>
+          </div>
+        </>}
+        {game.options.quickMode === false && (
+          <div className="setting-row"><dt>现役维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
+        )}
         <div className="setting-row"><dt>当前净收入</dt><dd data-deficit={netIncome < 0}><AnimatedNumber value={netIncome} prefix={netIncome > 0 ? "+" : undefined} /></dd></div>
         <div className="setting-row"><dt><strong>可支配星星</strong></dt><dd><strong><AnimatedNumber value={spendable} /></strong></dd></div>
       </dl>
-      <button type="button" className="setting-row" role="switch" aria-checked={overspending}
-        aria-labelledby="overspend-label" aria-describedby="overspend-help"
-        disabled={busy || game.currentPlayer !== 0 || !!validateAction(game, toggle)}
-        onClick={() => onCommand(toggle)}>
-        <Gem size={20} aria-hidden="true" />
-        <span><strong id="overspend-label">超支</strong></span>
-        <small id="overspend-help">允许动用维护费</small>
-        <i className={`toggle ${overspending ? "on" : ""}`} aria-hidden="true" />
-      </button>
-      <section className="upkeep-forecast" aria-label="交付后收支预估">
-        <dl className="star-budget">
-          <div className="setting-row">
-            <dt>训练与改装新增维护费</dt>
-            <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
-          </div>
-          <div className="setting-row">
-            <dt><strong>全部交付后预计净收入</strong></dt>
-            <dd data-deficit={projected < 0}>
-              <AnimatedNumber value={projected} prefix={projected > 0 ? "+" : undefined} suffix=" 星/回合" />
-            </dd>
-          </div>
-        </dl>
-        <p>按当前收入估算。交付前不扣新增维护费。</p>
-        {projected < 0 && (
-          <p className="upkeep-warning" role="status">
-            <TriangleAlert size={17} aria-hidden="true" />
-            <span>预计每回合赤字 <AnimatedNumber value={-projected} /> 星。回合结束时，付不起维护费的单位将停用。</span>
-          </p>
-        )}
-      </section>
+      {game.options.quickMode === false && <>
+        <button type="button" className="setting-row" role="switch" aria-checked={overspending}
+          aria-labelledby="overspend-label" aria-describedby="overspend-help"
+          disabled={busy || game.currentPlayer !== 0 || !!validateAction(game, toggle)}
+          onClick={() => onCommand(toggle)}>
+          <Gem size={20} aria-hidden="true" />
+          <span><strong id="overspend-label">超支</strong></span>
+          <small id="overspend-help">允许动用维护费</small>
+          <i className={`toggle ${overspending ? "on" : ""}`} aria-hidden="true" />
+        </button>
+        <section className="upkeep-forecast" aria-label="交付后收支预估">
+          <dl className="star-budget">
+            <div className="setting-row">
+              <dt>训练与改装新增维护费</dt>
+              <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
+            </div>
+            <div className="setting-row">
+              <dt><strong>全部交付后预计净收入</strong></dt>
+              <dd data-deficit={projected < 0}>
+                <AnimatedNumber value={projected} prefix={projected > 0 ? "+" : undefined} suffix=" 星/回合" />
+              </dd>
+            </div>
+          </dl>
+          <p>按当前收入估算。交付前不扣新增维护费。</p>
+          {projected < 0 && (
+            <p className="upkeep-warning" role="status">
+              <TriangleAlert size={17} aria-hidden="true" />
+              <span>预计每回合赤字 <AnimatedNumber value={-projected} /> 星。回合结束时，付不起维护费的单位将停用。</span>
+            </p>
+          )}
+        </section>
+      </>}
     </Modal>
   );
 }
@@ -134,6 +175,7 @@ export function TechPanel({
   });
   const inspected = TECHNOLOGIES.find(tech => tech.id === inspectedId);
   const researched = !!inspected && player.technologies.includes(inspected.id);
+  const discount = inspected && !researched ? getHeroDiscount(game, 0, inspected.tier) : 0;
   const connected = (tech: TechDefinition) => tech.tier === 1 ||
     tech.prerequisites.some(id => player.technologies.includes(id)) ||
     TECHNOLOGIES.some(child => child.prerequisites.includes(tech.id) && player.technologies.includes(child.id));
@@ -144,9 +186,9 @@ export function TechPanel({
     .map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name)
     .filter(Boolean)
     .join("、");
-  const inspectedHint = researched ? "已研究"
-    : inspected && !connected(inspected) && prerequisites ? `先研究${prerequisites}`
-    : cannotResearch ?? "再点一次研究";
+  const locked = !!inspected && !researched && !connected(inspected);
+  const hint = locked && prerequisites ? `先研究${prerequisites}` : cannotResearch;
+  const canResearch = !!inspected && !researched && !locked && !cannotResearch;
 
   return (
     <Modal title="科技树" onClose={onClose} wide menuSurface>
@@ -206,14 +248,7 @@ export function TechPanel({
               style={{ left: `${x}%`, top: `${y}%` }}
               aria-pressed={selected}
               aria-controls={selected ? "tech-details" : undefined}
-              onKeyDown={event => {
-                if (event.repeat && event.key === "Enter") event.preventDefault();
-              }}
               onClick={event => {
-                if (selected && !done && !cannotResearch) {
-                  onCommand({ type: "RESEARCH", techId: tech.id });
-                  return;
-                }
                 inspectedButton.current = event.currentTarget;
                 setInspectedId(tech.id);
               }}
@@ -234,15 +269,37 @@ export function TechPanel({
       </TechTreeViewport>
       <div className="tech-information">
         {inspected ? (
-          <section className="tech-details" id="tech-details" aria-labelledby="tech-details-title" aria-live="polite">
-            <h3 id="tech-details-title">{inspected.name}</h3>
-            {!researched && <Cost value={getTechCost(game, 0, inspected.id)} />}
+          <section className="tech-details" id="tech-details" aria-labelledby="tech-details-title" aria-live="polite" aria-atomic="true">
+            <div className="tech-details-copy" id="tech-details-copy" key={inspected.id}>
+              <header>
+                <h3 id="tech-details-title">{inspected.name}</h3>
+                {!researched && <Cost value={getTechCost(game, 0, inspected.id)} />}
+              </header>
+              <p className="tech-details-description">{inspected.description}</p>
+              {(!!discount || hint) && <p className="tech-details-hint">
+                {!!discount && <span>人物减免 {discount} 星</span>}
+                {hint && <span>{hint}</span>}
+              </p>}
+            </div>
+            <button type="button" className="primary tech-research" aria-describedby="tech-details-copy"
+              disabled={!canResearch}
+              onKeyDown={event => {
+                if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+              }}
+              onClick={() => {
+                if (!canResearch) return;
+                // Keep keyboard focus inside the dialog as this button becomes disabled.
+                inspectedButton.current?.focus({ preventScroll: true });
+                onCommand({ type: "RESEARCH", techId: inspected.id });
+              }}>
+              {researched ? <><Check size={18} aria-hidden="true" />已研究</>
+                : locked ? <><LockKeyhole size={16} aria-hidden="true" />未解锁</>
+                : <><BookOpen size={18} aria-hidden="true" />研究</>}
+            </button>
             <button type="button" className="tech-details-close" aria-label="关闭科技简介" onClick={() => {
               setInspectedId(null);
               inspectedButton.current?.focus({ preventScroll: true });
             }}><X size={18} aria-hidden="true" /></button>
-            <p className="tech-details-description">{inspected.description}</p>
-            <p className="tech-details-hint">{inspectedHint}</p>
           </section>
         ) : (
           <div className="tech-legend">
@@ -373,6 +430,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             { key: "showResources", icon: Gem, title: "资源显示" },
             { key: "sound", icon: Volume2, title: "音效" },
             { key: "reducedMotion", icon: Activity, title: "减少动画" },
+            { key: "storyBriefing", icon: FastForward, title: "精简对手回放" },
             { key: "showHints", icon: HelpCircle, title: "操作提示" },
           ] as const
         ).map(({ key, icon: Icon, title }) => (
@@ -380,12 +438,17 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             key={key}
             className="setting-row"
             role="switch"
+            aria-label={title}
+            aria-describedby={key === "storyBriefing" ? "story-briefing-help" : undefined}
             aria-checked={settings[key]}
             onClick={() => updateSettings({ [key]: !settings[key] })}
           >
             <Icon size={20} aria-hidden="true" />
             <span>
               <strong>{title}</strong>
+              {key === "storyBriefing" && (
+                <small id="story-briefing-help">仅在故事模式中生效。只回放影响我方的对手行动。</small>
+              )}
             </span>
             <i className={`toggle ${settings[key] ? "on" : ""}`} aria-hidden="true" />
           </button>

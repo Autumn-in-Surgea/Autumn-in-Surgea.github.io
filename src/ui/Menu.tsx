@@ -6,6 +6,9 @@ import {
   Play,
   History,
   MapPinned,
+  Network,
+  Wrench,
+  X,
   Settings2,
   Info,
   Shuffle,
@@ -15,7 +18,7 @@ import {
 } from "lucide-react";
 import { GAME_EDITION, GAME_ICON_192, GAME_NAME_EN, GAME_NAME_ZH } from "../branding";
 import {
-  DEFAULT_OPTIONS, MAP_SIZE_CHOICES, OPENING_PROFILES,
+  createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, OPENING_PROFILES,
   TECHNOLOGIES, UNITS, opponentLimit,
 } from "../game";
 import { NATIONS } from "../nations/registry";
@@ -26,6 +29,8 @@ import type { CivilizationId, GameOptions, MapSettings, Tile } from "../game/typ
 import { hasSavedGame, useGameStore } from "../store/gameStore";
 import { AnimatedNumber, useNumberMotion } from "./AnimatedNumber";
 import { Modal } from "./Common";
+import { StoryOpening } from "./StoryOpening";
+import { TechEditor } from "./TechEditor";
 import { PwaControls } from "../pwa/PwaControls";
 import "../styles/title-screen.css";
 
@@ -60,6 +65,8 @@ export function MainMenu({
   onAbout: () => void;
 }) {
   const [setup, setSetup] = useState(false);
+  const tools = useRef<HTMLDialogElement>(null);
+  const [techEditor, setTechEditor] = useState(false);
   const { game, load, resume, busy, save } = useGameStore();
   return (
     <>
@@ -91,9 +98,9 @@ export function MainMenu({
               <History aria-hidden="true" size={21} />
               <span>对局历史</span>
             </button>
-            <button onClick={onEditor}>
-              <MapPinned aria-hidden="true" size={21} />
-              <span>地图编辑器</span>
+            <button onClick={() => tools.current?.showModal()} aria-haspopup="dialog">
+              <Wrench aria-hidden="true" size={21} />
+              <span>工具</span>
             </button>
             <button onClick={onSettings}>
               <Settings2 aria-hidden="true" size={21} />
@@ -110,6 +117,22 @@ export function MainMenu({
           <span className="edition">{GAME_EDITION}</span>
         </footer>
       </main>
+      <dialog className="menu-tools" ref={tools} aria-label="工具"
+        onClick={event => { if (event.target === event.currentTarget) tools.current?.close(); }}>
+        <div>
+          <header>
+            <h2>工具</h2>
+            <button type="button" aria-label="关闭工具" onClick={() => tools.current?.close()}><X size={20} /></button>
+          </header>
+          <button type="button" onClick={() => { tools.current?.close(); onEditor(); }}>
+            <MapPinned size={21} />地图编辑器<ArrowRight size={18} />
+          </button>
+          <button type="button" onClick={() => { tools.current?.close(); setTechEditor(true); }}>
+            <Network size={21} />科技树编辑器<ArrowRight size={18} />
+          </button>
+        </div>
+      </dialog>
+      {techEditor && <TechEditor onClose={() => setTechEditor(false)} />}
       {setup && <NewGame onClose={() => setSetup(false)} />}
     </>
   );
@@ -167,15 +190,16 @@ function NewGame({ onClose }: { onClose: () => void }) {
     },
   }), [scenario, civilization, size, mapType, seed, aiCount, landRatio, forestRatio, mountainRatio,
     resourceDensity, villageDensity, noiseScale, previewSpawnMode]);
+  // Use the actual opening so previews include capitals, developed cities, and deployed characters.
+  const storyPreview = useMemo(() => story ? createGame(previewOptions) : null, [story, previewOptions]);
   const displayedOptions = useDeferredValue(previewOptions);
   const preview = useMemo(() => {
-    if (displayedOptions.scenario === "fair") return null;
+    if (displayedOptions.scenario !== "free") return null;
     try {
       const map = generateMap(displayedOptions);
       return {
         tiles: map.tiles,
         starts: map.starts.map(id => map.tiles[id]),
-        cities: map.storyCities,
       };
     } catch {
       return null;
@@ -310,7 +334,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
               </button>
             )}
           </div>
-          {nation && (
+          {storyPreview ? <StoryOpening game={storyPreview} /> : nation && (
             <dl className="nation-opening" aria-label="开局配置">
               <div>
                 <dt><img src={nation.images.emblem} width="30" height="30" alt="" />科技</dt>
@@ -322,8 +346,8 @@ function NewGame({ onClose }: { onClose: () => void }) {
             </dl>
           )}
         </section>
-        <div className="setup-grid">
-          <label>
+        <div className="setup-grid" data-story={story}>
+          <label hidden={story}>
             <span>地图大小</span>
             <select
               ref={sizeControl}
@@ -346,7 +370,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </label>
-          <label>
+          <label hidden={story}>
             <span>地图类型</span>
             <select
               aria-label="地图类型"
@@ -384,7 +408,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </label>
-          <label>
+          <label hidden={story}>
             <span>AI 对手</span>
             <select
               ref={countControl}
@@ -443,7 +467,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
               <option value="score">完美 · 30 回合</option>
             </select>
           </label>
-          <label>
+          <label hidden={story}>
             <span>随机种子</span>
             <div className="seed-input">
               <input
@@ -532,12 +556,11 @@ function NewGame({ onClose }: { onClose: () => void }) {
             </div>
           </details>
         )}
-        {(free || (story && preview)) && (
-          <section className={`setup-geography${free ? " setup-geography-free" : ""}`}>
-            <h3>{free ? "地图生成" : "地图预览"}</h3>
+        {free && (
+          <section className="setup-geography setup-geography-free">
+            <h3>地图生成</h3>
             <div className="setup-geography-body">
-              {free && (
-                <div className="generation-settings">
+              <div className="generation-settings">
                   {(
                     [
                       ["landRatio", "陆地比例", 0.05, 1, 0.01],
@@ -587,8 +610,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
                       <option value="custom">手动设置</option>
                     </select>
                   </label>
-                </div>
-              )}
+              </div>
               {preview && (
                 <div className="setup-map-column">
                   {manualSpawns && (
@@ -619,14 +641,12 @@ function NewGame({ onClose }: { onClose: () => void }) {
                     tiles={preview.tiles}
                     size={displayedOptions.size}
                     starts={manualSpawns && previewIsCurrent ? options.mapSettings.customSpawns : preview.starts}
-                    cities={preview.cities}
                     editable={manualSpawns && previewIsCurrent}
                     onSelect={setSpawn}
                   />
                   <span className="setup-map-label">
-                    {displayedOptions.scenario === "story" ? "固定地图" : mapLabels[displayedOptions.mapType]} ·{" "}
+                    {mapLabels[displayedOptions.mapType]} ·{" "}
                     <AnimatedNumber value={displayedOptions.size} /> × <AnimatedNumber value={displayedOptions.size} />
-                    {preview.cities && <> · {preview.cities.length} 座城市 · 全图视野</>}
                   </span>
                 </div>
               )}
@@ -642,14 +662,12 @@ function MapPreview({
   tiles,
   size,
   starts,
-  cities,
   editable,
   onSelect,
 }: {
   tiles: Tile[];
   size: number;
   starts: { x: number; y: number }[];
-  cities?: { tileId: number; name: string; capitalOfCivilization?: CivilizationId }[];
   editable: boolean;
   onSelect: (x: number, y: number) => void;
 }) {
@@ -663,48 +681,8 @@ function MapPreview({
       ctx.fillStyle = getTerrainAssets(t.terrainVariant).shells[t.terrain].color;
       ctx.fillRect(t.x * w, t.y * w, Math.ceil(w), Math.ceil(w));
     }
-    if (cities) {
-      for (const city of cities) {
-        if (city.capitalOfCivilization) continue;
-        const tile = tiles[city.tileId];
-        ctx.fillStyle = "#f9ebbd";
-        ctx.strokeStyle = "#35443e";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc((tile.x + 0.5) * w, (tile.y + 0.5) * w, 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
     starts.forEach((p, i) => {
       if (!p) return;
-      if (cities) {
-        const capital = cities.find(city => city.tileId === p.y * size + p.x);
-        if (!capital) return;
-        const x = (p.x + 0.5) * w, y = (p.y + 0.5) * w;
-        ctx.fillStyle = i === 0 ? "#f8df93" : "#273d53";
-        ctx.strokeStyle = "#fff0c7";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x, y - 4.5);
-        ctx.lineTo(x + 4.5, y);
-        ctx.lineTo(x, y + 4.5);
-        ctx.lineTo(x - 4.5, y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.font = '700 12px "Resource Han Rounded", sans-serif';
-        ctx.textBaseline = "middle";
-        ctx.textAlign = x > 440 ? "right" : "left";
-        const textX = x + (x > 440 ? -7 : 7);
-        ctx.strokeStyle = "#243047";
-        ctx.lineWidth = 2.4;
-        ctx.lineJoin = "round";
-        ctx.strokeText(capital.name, textX, y);
-        ctx.fillStyle = "#fff4d8";
-        ctx.fillText(capital.name, textX, y);
-        return;
-      }
       ctx.fillStyle = i === 0 ? "#f7f0ce" : "#343b37";
       ctx.beginPath();
       ctx.arc(
@@ -721,7 +699,7 @@ function MapPreview({
       ctx.font = "bold 11px sans-serif";
       ctx.fillText(String(i + 1), (p.x + 0.5) * w, (p.y + 0.5) * w);
     });
-  }, [tiles, size, starts, cities]);
+  }, [tiles, size, starts]);
   return (
     <canvas
       className={`setup-map ${editable ? "editable" : ""}`}
@@ -754,7 +732,7 @@ export function About({ onClose }: { onClose: () => void }) {
           of Polytopia 的公开资料。
         </p>
         <p>
-          故事模式使用固定地图和世界观名称。自由模式支持地图参数和手动出生点。公平模式使用标准地图，可选择与故事模式相同的五个国家。
+          故事模式从西陆五国既有的疆域开局。调度人物、完成任务，参与影响各国的潮汐事件。自由模式支持地图参数和手动出生点。公平模式使用标准地图，可选择与故事模式相同的五个国家。
         </p>
         <p>代码、界面和几何模型独立制作。此项目不是官方产品。</p>
         <a

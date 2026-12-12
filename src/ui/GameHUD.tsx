@@ -2,13 +2,14 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Settings2, Trophy, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
-import type { Action, GameState } from "../game/types";
+import type { Action, GameState, HeroId } from "../game/types";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { ResourceIcon } from "./Common";
 import { HudAction, SelectionControls } from "./SelectionControls";
+import { StoryTracker } from "./StoryPanel";
 import "../styles/game-hud.css";
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
   onDiplomacy: () => void;
   onSettings: () => void;
   onStars: () => void;
+  onStory: (hero?: HeroId) => void;
   onNextUnit: () => void;
   hasDestinations: boolean;
   target: string | null;
@@ -27,7 +29,7 @@ interface Props {
 
 export function GameHUD({
   selectionRequest, upgradePending, game, onCommand, onTech, onDiplomacy,
-  onSettings, onStars, onNextUnit, hasDestinations, target,
+  onSettings, onStars, onStory, onNextUnit, hasDestinations, target,
 }: Props) {
   const {
     selectedTile, selectedUnit, busy, playbackStep, eventNotice, aiError,
@@ -100,7 +102,7 @@ export function GameHUD({
               {game.options.mode === "score" && <span>/{game.options.maxRounds}</span>}
             </div>
           </button>
-          {game.options.quickMode === false ? (
+          {game.options.quickMode === false || game.story ? (
             <button className="hud-stat hud-stars" type="button" aria-haspopup="dialog"
               aria-label={`星星明细，${starsLabel}`} title="星星明细" data-overspend={!!game.players[0].allowOverspend}
               onClick={onStars}>{stars}</button>
@@ -116,6 +118,7 @@ export function GameHUD({
             <Trophy size={17} aria-hidden="true" /><strong data-wide-count={score >= 10000}><AnimatedNumber value={score} /></strong>
           </div>
         </div>
+        {game.story && <StoryTracker game={game} open={() => onStory()} />}
       </header>
       <footer className="hud-command-bar" aria-label="对局操作">
         <div className="hud-drawer-stack">
@@ -141,6 +144,7 @@ export function GameHUD({
                   target={selection.target}
                   hasDestinations={hasDestinations}
                   onSelectCity={() => select(selection.tileId)}
+                  onHero={onStory}
                   busy={locked || !active}
                   onCommand={onCommand}
                 />

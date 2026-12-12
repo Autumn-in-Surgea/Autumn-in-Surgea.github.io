@@ -155,8 +155,13 @@ export function bindBoardGestures(
       }
       panPointer = null;
     }
-    if (editor || event.type !== "pointerup" || event.button !== 0 || state.contacts.size ||
+    if (event.type !== "pointerup" || event.button !== 0 || state.contacts.size ||
       state.dragged || !withinTapRadius(event, initial)) return;
+    if (editor) {
+      // A short tap can inspect a district without changing the pan tool.
+      if (editor.mode() === "pan") editor.onPointer("end", editor.pick(event));
+      return;
+    }
 
     const rect = canvas.getBoundingClientRect();
     if (event.clientX >= rect.left && event.clientX < rect.right &&

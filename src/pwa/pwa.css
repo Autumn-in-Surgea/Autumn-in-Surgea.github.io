@@ -9,9 +9,23 @@
 }
 .pwa-status,
 .pwa-button {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.pwa-button.pwa-apply {
+  font-weight: 700;
+  border-color: var(--jade);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .pwa-button[aria-busy="true"] svg { animation: pwa-check 1.1s linear infinite; }
+}
+@keyframes pwa-check { to { transform: rotate(1turn); } }
+@media (max-width: 540px) {
+  .pwa-controls { gap: 6px 8px; }
+  .pwa-status { flex-basis: 100%; }
+  .pwa-button { padding-inline: 9px; }
 }
 .pwa-status {
   color: var(--jade);
@@ -24,7 +38,7 @@
   background: var(--paper);
 }
 .pwa-button:not(:disabled):hover {
-  background: #e8e2d3;
+  background: var(--menu-hover);
 }
 .pwa-message {
   width: 100%;

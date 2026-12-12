@@ -82,7 +82,7 @@ export const RIDGES: readonly Path[] = [
 ];
 
 export const RIVERS: readonly Path[] = [
-  // From Zhongjing's divide to the sea, immediately north of Datai.
+  // From Hengning's divide to the sea, immediately north of Datai.
   [[19, 28], [21, 28], [21, 29], [25, 29], [25, 30], [28, 30], [28, 29], [32, 29],
    [32, 30], [35, 30], [35, 29], [40, 29]],
   // North River beside Fenghua.
@@ -103,7 +103,7 @@ export interface StoryCity {
 
 type CityAnchor = readonly [x: number, y: number, name: string, capital?: NationId];
 
-// Region labels are geographic. Opening ownership is declared only at the five capitals.
+// Region labels are geographic. The campaign assigns provinces separately in story/opening.ts.
 const districts: Readonly<Record<string, readonly CityAnchor[]>> = {
   "西北盆地": [
     [16, 16, "定衡", "determia"],
@@ -124,7 +124,7 @@ const districts: Readonly<Record<string, readonly CityAnchor[]>> = {
   ],
   "帝国中原": [
     [29, 31, "望川"],
-    [18, 28, "中京", "imperia"],
+    [18, 28, "衡宁", "imperia"],
     [22, 31, "砾都"],
     [25, 32, "扬浦"],
     [28, 34, "岑阳"],

@@ -1,5 +1,5 @@
 import { isWater, neighbors } from "../map/generate";
-import type { GameState, Player, Tile } from "../types";
+import type { GameState, Player, Position, Tile } from "../types";
 
 const maximumSeaSteps = 5;
 type MapState = Pick<GameState, "tiles" | "options">;
@@ -10,6 +10,7 @@ export function portRoutes(
   origin: Tile,
   player: Player,
   explored: ReadonlySet<number>,
+  blocked?: ReadonlySet<number>,
 ): number[][] {
   const canSailDeep = player.technologies.includes("sailing");
   const friendlyOwner = (owner: number | null) =>
@@ -21,7 +22,7 @@ export function portRoutes(
     const { steps, diagonals } = origins.get(tile.id)!;
     if (steps === maximumSeaSteps) continue;
     for (const next of neighbors(tiles, options.size, tile)) {
-      if (!explored.has(next.id) || !isWater(next) || !friendlyOwner(next.owner) ||
+      if (blocked?.has(next.id) || !explored.has(next.id) || !isWater(next) || !friendlyOwner(next.owner) ||
         (next.terrain === "deep" && !canSailDeep)) continue;
       const nextDiagonals = diagonals + Number(tile.x !== next.x && tile.y !== next.y);
       const reached = origins.get(next.id);
@@ -40,4 +41,44 @@ export function portRoutes(
     }
     return path.reverse();
   });
+}
+
+/** Travel and civilian infrastructure use the same possible paths. For
+ * administration only, occupying a junction can obstruct that route. */
+export function capitalNetwork(s: GameState, p: Player, capital: Position, blocked?: ReadonlySet<number>) {
+  const network = new Set<number>(),
+    queue = [capital.y * s.options.size + capital.x];
+  let explored: Set<number> | undefined;
+  if (blocked?.has(queue[0])) return network;
+  network.add(queue[0]);
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i],
+      tile = s.tiles[id];
+    for (const n of neighbors(s.tiles, s.options.size, tile)) {
+      if (
+        network.has(n.id) || blocked?.has(n.id) ||
+        (n.owner !== null && n.owner !== p.id && !p.peaceWith.includes(n.owner))
+      )
+        continue;
+      if (
+        n.road ||
+        n.cityId ||
+        n.building === "bridge" ||
+        n.building === "port"
+      ) {
+        network.add(n.id);
+        queue.push(n.id);
+      }
+    }
+    if (tile.building === "port") {
+      explored ??= new Set(p.explored);
+      for (const route of portRoutes(s, tile, p, explored, blocked)) {
+        const destination = route[route.length - 1];
+        if (network.has(destination)) continue;
+        network.add(destination);
+        queue.push(destination);
+      }
+    }
+  }
+  return network;
 }

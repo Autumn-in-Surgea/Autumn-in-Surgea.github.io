@@ -1,11 +1,12 @@
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
-  getCityCapacity, getCityUnitCount, getEmbassyCost, getTechCost, getTrainingCost,
+  getEmbassyCost, getTechCost, getTrainingCost,
   getUnitTrainingRounds, getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { City, GameState, Tile } from "../types";
 import { observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { recruitmentOpen } from "./development";
 
 interface Project {
   tech: string;
@@ -24,6 +25,7 @@ interface ResearchBudget {
   horizon: number;
   coastal: boolean;
   armyShortage: boolean;
+  reserve: number;
 }
 
 const harvestTech = { fruit: "organization", animal: "hunting", fish: "fishing" } as const;
@@ -49,8 +51,8 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
       const b = BUILDINGS[id];
       if (!b.terrain.includes(plot.terrain) || (b.resource && b.resource !== resource)) continue;
       if (b.unique && city.territory.some((tileId) => s.tiles[tileId].building === id)) continue;
-      // Do not count both harvesting an animal and replacing it with timber.
-      if (id === "lumberHut" && harvest) continue;
+      // Harvesting leaves the forest available for a second, paid lumber
+      // project. A crop, by contrast, can only be used by a farm.
       const producer = id in processors ? processors[id as keyof typeof processors] : null;
       const population = producer ? adjacent.filter((t) => t.building === producer).length * (id === "forge" ? 2 : 1) : b.population;
       if (!population) continue;
@@ -101,46 +103,67 @@ function researchPaths(known: ReadonlySet<string>, costs: ReadonlyMap<string, nu
   return paths;
 }
 
+/** Share the same attainable upgrades between research, civic development
+ * and recruitment. Otherwise a cheap first harvest looks unimportant until
+ * the second one has already been purchased. */
+export function growthForecast(
+  s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number, City>, plots: readonly Tile[], budget: ResearchBudget,
+) {
+  const known = new Set(s.players[k.player].technologies);
+  const spendingLimit = Math.min(64, budget.available + Math.max(0, budget.netIncome) * budget.horizon);
+  const sites = growthSites(s, k, cityByTile, plots);
+  const baseline = sites.map(site => nextUpgrade(site, known, spendingLimit));
+  const nextByCity = new Map(sites.map((site, i) => [site.city.id, baseline[i].cost]));
+  return { known, spendingLimit, sites, baseline, nextByCity };
+}
+
 export function estimateResearch(
   s: GameState, k: Knowledge, threats: ThreatMap, cityByTile: ReadonlyMap<number, City>,
   plots: readonly Tile[], budget: ResearchBudget, baseValues: Readonly<Record<string, number>>,
+  forecast: ReturnType<typeof growthForecast>,
 ) {
   const scores = new Map<string, number>();
-  const p = s.players[k.player], known = new Set(p.technologies);
+  const p = s.players[k.player];
+  const { known, spendingLimit, sites, baseline } = forecast;
   const costs = new Map(TECHNOLOGIES.map((tech) => [tech.id, getTechCost(s, p.id, tech.id)]));
   const paths = researchPaths(known, costs);
   if (!paths.size) return scores;
-  const canRecruit = k.ownCities.some((city) => !city.training &&
-    (k.occupants.get(city.y * s.options.size + city.x)?.owner ?? p.id) === p.id &&
-    getCityUnitCount(k.view, city) < getCityCapacity(city));
+  const canRecruit = k.ownCities.some(city => recruitmentOpen(s, k, city));
   const needDefense = [...threats.cityPressure.values()].some((value) => value > 3);
   const nearScoreEnd = s.options.mode === "score" && s.options.maxRounds - s.round < 3;
   const unitsByType = new Map<string, number>();
   for (const unit of k.own) if (!unit.upkeep)
     unitsByType.set(unit.type, (unitsByType.get(unit.type) ?? 0) + 1);
   const net = Math.max(0, budget.netIncome);
-  const spendingLimit = Math.min(64, budget.available + net * budget.horizon);
-  const sites = growthSites(s, k, cityByTile, plots);
-  const baseline = sites.map((site) => nextUpgrade(site, known, spendingLimit));
   const turnsToFund = (cost: number) => cost <= budget.available ? 0
     : net > 0 ? Math.ceil((cost - budget.available) / net) : Infinity;
+  // Save for an actual upgrade to the army while the empire is still
+  // small enough to afford the prerequisites. Otherwise a succession of
+  // cheap recruits consumes the research budget as city prices climb.
+  const modernize = k.own.length >= 3 && net >= 3 && canRecruit &&
+    budget.armyShortage && !["chivalry","smithery","mathematics"].some(id => known.has(id));
+  const heavy = k.enemies.some(e => UNITS[e.type].defense >= 3 || e.maxHp >= 30);
+  const light = k.enemies.filter(e => e.hp <= 10 && UNITS[e.type].defense < 3).length;
 
   for (const [target, path] of paths) {
     const [first] = path.steps;
     if (nearScoreEnd) {
       if (path.steps.length === 1)
-        scores.set(first, TECHNOLOGIES.find((tech) => tech.id === first)!.tier * 8);
+        scores.set(first, 36 + TECHNOLOGIES.find((tech) => tech.id === first)!.tier * 18);
       continue;
     }
     const researchDelay = turnsToFund(path.cost);
     if (researchDelay >= budget.horizon) continue;
     const techs = new Set([...known, ...path.steps]);
     const returns: number[] = [];
+    let breakthrough = false;
     sites.forEach((site, index) => {
       if (!site.projects.some((project) => !known.has(project.tech) && techs.has(project.tech))) return;
       const next = nextUpgrade(site, techs, spendingLimit);
       const previous = baseline[index];
       const funding = turnsToFund(path.cost + next.cost);
+      // Unlocking the first workshop can double disposable income.
+      if (site.city.level === 1 && !Number.isFinite(previous.cost) && funding <= 3) breakthrough = true;
       if (Number.isFinite(next.cost) && next.cost < previous.cost && funding + 1 < budget.horizon) {
         // Level 2 usually grants an extra star for the Workshop. Discount it
         // when the city is threatened and estimate later levels at 1 star.
@@ -186,10 +209,12 @@ export function estimateResearch(
       const navy = def.skills.includes("water");
       if ((navy && (!budget.coastal || !k.own.some((u) => u.type === "raft" && !u.navalTraining))) ||
         (!navy && (!canRecruit || !def.trainable))) continue;
-      if (s.options.quickMode === false && getUnitUpkeep(s, { type: def.id }) > net) continue;
+      const extra = getUnitUpkeep(s, { type: def.id }) - (navy ? getUnitUpkeep(s, { type: "raft" }) : 0);
+      if (s.options.quickMode === false && (extra > net || (!needDefense && extra > net - budget.reserve))) continue;
       const beforeReady = turnsToFund(path.cost + getTrainingCost(s, p.id, def.id)) + getUnitTrainingRounds(s, def.id);
       if (beforeReady >= budget.horizon) continue;
       const role = baseValues[def.tech] ?? 15;
+      if (!role) continue;
       const duplicate = unitsByType.get(def.id) ?? 0;
       const demand = budget.armyShortage || needDefense ? 10 : 0;
       unitValue = Math.max(unitValue, (role + 10 + demand) / (1 + duplicate * 0.55) - beforeReady * 4);
@@ -201,10 +226,25 @@ export function estimateResearch(
     if ((target === "organization" || target === "climbing") && plots.some((plot) =>
       plot.terrain === (target === "organization" ? "plain" : "mountain")))
       utility += 5; // Prospect based on terrain, never check hidden crops or ore.
-    let score = Math.max(utility, incomeValue, unitValue) - costs.get(first)! * 0.45 -
+    const firstWorkshop = breakthrough ? (net <= 2 ? 78 : 62) : 0;
+    let score = Math.max(utility, incomeValue, unitValue, firstWorkshop) - costs.get(first)! * 0.45 -
       (path.steps.length - 1) * 5 - researchDelay * 2;
+    if (modernize && (target === "chivalry" || target === "smithery" || target === "mathematics")) {
+      const type = target === "chivalry" ? "knight" : target === "smithery" ? "swordsman" : "catapult";
+      const upkeep = getUnitUpkeep(s, { type });
+      const funding = turnsToFund(path.cost + getTrainingCost(s,p.id,type));
+      const ready = funding + getUnitTrainingRounds(s,type);
+      if (ready < budget.horizon && net - upkeep >= budget.reserve) {
+        const fit = type === "knight" ? Math.min(15, light * 5) :
+          type === "catapult" ? (heavy ? 16 : -12) : (unitsByType.get("defender") ? 1 : 7);
+        score = Math.max(score, 85 + fit - funding * 4 - path.steps.length * 4);
+      }
+    }
     if (needDefense && turnsToFund(path.cost + 3) > 0) score -= 20;
-    if (k.own.length < 2) score -= 12;
+    if (!k.own.length) score -= 22;
+    // No production, units or immediate geographic benefit. Cash for next
+    // turn is worth more than an irrelevant, barely affordable technology.
+    if (score < 12 && budget.available - path.cost < Math.max(6, net * 2)) continue;
     scores.set(first, Math.max(scores.get(first) ?? 0, score));
   }
   return scores;

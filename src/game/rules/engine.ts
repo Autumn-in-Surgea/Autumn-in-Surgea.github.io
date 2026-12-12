@@ -138,7 +138,25 @@ export function getUnitUpkeep(
   unit: Pick<Unit, "type">,
 ): number {
   if (s.options.quickMode !== false) return 0;
-  return unit.type === "warrior" ? 1 : unitProductionTier(unit.type);
+  // Research tier already determines the wait. Fielding a specialist in
+  // place of a militia unit should not multiply the recurring expense.
+  return UNITS[unit.type].trainable || NAVAL_UPGRADES.some(type => unit.type === type) ? 1 : 0;
+}
+
+/** Increase in the recurring bill once all existing orders have arrived.
+ * This is a forecast, never a second deduction from spendable stars. */
+export function getPendingUpkeep(s: GameState, playerId: number): number {
+  if (s.options.quickMode !== false) return 0;
+  let extra = 0;
+  for (const city of s.cities) {
+    if (city.owner === playerId && city.training)
+      extra += getUnitUpkeep(s, { type: city.training.unitType });
+  }
+  for (const unit of s.units) {
+    if (unit.owner === playerId && unit.navalTraining)
+      extra += getUnitUpkeep(s, { type: unit.navalTraining.unitType }) - getUnitUpkeep(s, unit);
+  }
+  return extra;
 }
 
 export function getActiveUpkeep(s: GameState, playerId: number): number {
@@ -269,6 +287,10 @@ export function getCityIncome(s: GameState, cityId: string): number {
             c.incomeBonus +
             Math.min(0, c.population),
         );
+  // Hard adds one star to a productive original capital. Keeping this in
+  // the income calculation also covers forecasts, replay and worker turns.
+  if (base > 0 && s.options.difficulty === "hard" && c.capitalOf === c.owner && s.players[c.owner].isAI)
+    base++;
   for (const id of c.territory) {
     const t = s.tiles[id];
     if (t.building === "market" && t.owner === c.owner)

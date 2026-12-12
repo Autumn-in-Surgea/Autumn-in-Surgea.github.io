@@ -34,6 +34,9 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
     .sort((a, b) => (threats.cityPressure.get(b.id)! + (b.capitalOf === k.player ? 5 : 0)) -
       (threats.cityPressure.get(a.id)! + (a.capitalOf === k.player ? 5 : 0)));
   for (const city of endangered) {
+    // A unit cannot be delivered through a garrison. Keep the centre free
+    // unless a visible opponent could step in before the reinforcement.
+    if (reserveForDelivery(s,k,city)) continue;
     const candidates = k.own.filter((u) => !u.upkeep && !orders.has(u.id) && !UNITS[u.type].skills.includes("water") &&
       UNITS[u.type].defense >= 1 && !UNITS[u.type].skills.includes("infiltrate") &&
       // A unit already besieging an enemy settlement must keep its capture.
@@ -45,6 +48,16 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
     for (const u of candidates.slice(0, count)) orders.set(u.id, city);
   }
   return orders;
+}
+
+export function reserveForDelivery(s: GameState, k: Knowledge, city: City): boolean {
+  if (!city.training || city.training.readyRound > s.round + 1) return false;
+  return !k.enemies.some(e => {
+    if (e.upkeep === "suspended" || UNITS[e.type].skills.includes("infiltrate")) return false;
+    const from = s.tiles[e.y * s.options.size + e.x];
+    const speed = UNITS[e.type].movement;
+    return distance(e, city) <= (from.road || from.cityId || from.building === "bridge" ? speed * 2 : speed);
+  });
 }
 
 /** Navigation includes a future embark/disembark leg. Ground soldiers can
@@ -103,23 +116,35 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
         const id = c.y * s.options.size + c.x;
         const rival = c.owner !== null;
         let cost = rival ? 2 : 0;
-        if (s.options.difficulty === "normal") {
-          const planningTurns = AI_PROFILES.normal.economicHorizon;
+        if (s.options.difficulty !== "easy") {
+          const planningTurns = AI_PROFILES[s.options.difficulty].economicHorizon;
           const horizon = s.options.mode === "score" ? Math.min(planningTurns, Math.max(1, s.options.maxRounds - s.round)) : planningTurns;
           const incomeValue = Math.min(5, captureIncome(s, k, c) - 1) * horizon / planningTurns;
           const occupant = k.occupants.get(id);
           // Estimate the resistance from the current garrison, and avoid
           // directing a whole army to the town a friendly unit is securing.
-          const contest = occupant?.owner === k.player ? 3 : occupant ? Math.min(3, UNITS[occupant.type].defense) : 0;
+          // A friendly scout will capture the village next turn. Do not send
+          // the rest of the opening army there. A contested siege needs help.
+          if (occupant?.owner === k.player && !k.enemies.some(e => distance(e, c) <= 3)) continue;
+          const contest = occupant?.owner === k.player ? 1 : occupant ? Math.min(2, UNITS[occupant.type].defense) : 0;
           cost += contest - incomeValue;
+          if (rival && c.capitalOf === c.owner) cost -= 1.5;
         }
         goal(id, cost);
       }
     }
     // Keeping frontier goals even after seeing an unreachable city prevents
     // an isolated island or mountain barrier from stopping exploration.
-    for (const id of frontierTiles(s, k)) goal(id, 7);
-    for (const id of k.known) if (s.tiles[id].ruin) goal(id, 3);
+    const exploring = s.options.difficulty !== "easy";
+    for (const id of frontierTiles(s, k)) {
+      const tile = s.tiles[id];
+      // Prefer outward corners and mountain lookouts to walking in circles
+      // along the same coast. Only count coordinates outside our knowledge.
+      const coverage = exploring ? neighbors(s.tiles, s.options.size, tile)
+        .filter(t => !k.known.has(t.id)).length : 0;
+      goal(id, exploring ? 6 - coverage * .35 - (tile.terrain === "mountain" ? 1 : 0) : 7);
+    }
+    for (const id of k.known) if (s.tiles[id].ruin && (!exploring || !k.occupants.has(id))) goal(id, 2);
   }
   while (heap.entries.length) {
     const [id, cost] = heap.pop()!;

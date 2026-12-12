@@ -1,156 +1,71 @@
 import { Miniature } from "./miniature";
+type Point = [number,number,number];
 
-type Point = [number, number, number];
-
-// Broad planes carry the back, silver flank and belly even at board scale.
-function trout(m: Miniature, x: number, z: number, size: number, heading: number, golden: boolean) {
-  const cos = Math.cos(heading), sin = Math.sin(heading);
-  function point([a, b, c]: Point): Point {
-    return [x + size * (a * cos + c * sin), 0.009 + size * b, z + size * (-a * sin + c * cos)];
+function koi(m: Miniature, x:number, z:number, s:number, angle:number, simple:boolean) {
+  const sin=Math.sin(angle),cos=Math.cos(angle);
+  const point=(u:number,y:number,v:number):Point=>[x+s*(u*cos+v*sin),y*s,z+s*(v*cos-u*sin)];
+  function part(shape:Parameters<Miniature["part"]>[0], ink:string, u:number,y:number,v:number,
+    w:number,h:number,d:number,turn=0,tilt=0) {
+    m.part(shape,ink,...point(u,y,v),w*s,h*s,d*s,0,angle+turn,tilt);
   }
-  function face(color: string, ...corners: Point[]) {
-    m.face(color, corners.map(point));
-  }
-
-  // Sections run from the narrow tail wrist to the wedge-shaped nose.
-  const sections: [number, number, number, number][] = [
-    [-0.115, 0.083, 0.017, 0.016], [-0.056, 0.082, 0.043, 0.037],
-    [0.033, 0.081, 0.057, 0.051], [0.098, 0.078, 0.046, 0.046],
-    [0.146, 0.077, 0.032, 0.033], [0.18, 0.073, 0.009, 0.013],
-  ];
-  const rings = sections.map(([a, mid, h, w]): Point[] => [
-    [a, mid + h, 0], [a, mid + h * 0.36, w * 0.95],
-    [a, mid - h * 0.26, w], [a, mid - h, 0],
-    [a, mid - h * 0.26, -w], [a, mid + h * 0.36, -w * 0.95],
-  ]);
-  const flank = golden
-    ? ["#687562", "#ae996e", "#c9baa0", "#c9baa0", "#a28f64", "#5e786f"]
-    : ["#405e62", "#8aa5a3", "#bdc3b8", "#bdc3b8", "#769493", "#4e6e74"];
-  for (let i = 1; i < rings.length; i++) {
-    for (let j = 0; j < flank.length; j++) {
-      const next = (j + 1) % flank.length;
-      face(flank[j], rings[i-1][j], rings[i-1][next], rings[i][next], rings[i][j]);
+  const silk="#edfaff", dorsal="#166397", orange="#ff7841";
+  part("crown",silk,0,.064,0,.257,.113,.134);
+  part("crown",dorsal,.008,.093,0,.223,.073,.12);
+  part("gem",orange,-.006,.12,0,.097,.044,.035);
+  for(const side of [-1,1]){
+    part("gem",orange,.156,.057,side*.026,.141,.079,.065,-side*.52);
+    part("gem","#183255",-.081,.086,side*.048,.037,.037,.021);
+    if (simple) continue;
+    part("gem","#fffbee",-.087,.091,side*.057,.012,.012,.011);
+    part("crown","#f4bc5d",-.048,.073,side*.057,.014,.059,.019);
+    part("gem",orange,.014,.047,side*.073,.099,.036,.057,-side*.49);
+    part("gem",silk,.022,.052,side*.082,.052,.02,.027,-side*.49);
+    for (const d of [0,1,2]) part("gem","#ffd46d",.167,.086,side*(.023+d*.012),.065,.015,.014,-side*(.37+d*.146));
+    for (const d of [0,1,2]) part("gem","#66c1d6",-.024+d*.034,.099,side*.051,.016,.043,.022,0,.33);
+    // A tapered, broken wake alongside the fish.
+    for(let i=0;i<6;i++){
+      const a = -.67+i*.378;
+      part("gem",silk,.15*Math.sin(a),.009,.107*side*Math.cos(a),.082,.006,.017,side*a*.72);
     }
   }
-  face("#6a8b82", ...rings[0].slice().reverse());
-  face("#a0ae99", ...rings[rings.length - 1]);
-
-  // The two copper lobes have separate tips and meet at the caudal wrist.
-  const wrist: Point = [-0.109, 0.082, 0];
-  const notch: Point = [-0.17, 0.079, 0];
-  for (const side of [-1, 1]) {
-    const root: Point = [-0.121, 0.082, side * 0.012];
-    const top: Point = [-0.198, 0.145, 0];
-    const bottom: Point = [-0.195, 0.031, 0];
-    const tailFaces: Point[][] = [[root, top, wrist], [root, notch, top], [root, bottom, notch], [root, wrist, bottom]];
-    for (const corners of tailFaces) face(golden ? "#aa7d5f" : "#936551", ...(side === 1 ? corners : corners.reverse()));
-    const eye = point([0.125, 0.09, side * 0.037]);
-    m.part("gem", "#314842", ...eye, 0.02*size, 0.021*size, 0.008*size, 0, heading);
-  }
-  // A narrow gill plate follows the sloping cheek on both sides of the head.
-  for (const side of [-1, 1]) {
-    const gill: Point[] = [[0.09,0.128,side*0.004],[0.085,0.102,side*0.039],
-      [0.094,0.093,side*0.047],[0.097,0.116,side*0.018]];
-    face("#c1ac83", ...gill);
-    face("#c1ac83", ...gill.reverse());
-  }
-
-  // A folded enamel fin has a raised spine, a swept tip and two distinct
-  // planes under the fixed camera. Small fins balance the tail on either flank.
-  const finRoot: Point = [-0.069, 0.108, 0], finFront: Point = [0.027, 0.127, 0];
-  const peak: Point = [-0.034, 0.175, 0], back: Point = [-0.053, 0.162, 0];
-  for (const side of [-1, 1]) {
-    const ridge: Point = [-0.023, 0.138, side*0.008];
-    const fan = [[finRoot, back, ridge], [back, peak, ridge], [peak, finFront, ridge], [finRoot, ridge, finFront]];
-    for (const [i, corners] of fan.entries()) {
-      face(i === 2 ? "#b69372" : "#947257", ...(side < 0 ? corners.reverse() : corners));
-    }
-    const shoulder: Point = [0.067, 0.083, side*0.047];
-    const tip: Point = [0.013, 0.055, side*0.091], root: Point = [0.088, 0.077, side*0.04];
-    const fold: Point = [0.051, 0.079, side*0.066];
-    for (const [i, corners] of [[shoulder, tip, fold], [fold, tip, root]].entries()) {
-      const exterior = side < 0 ? corners.reverse() : corners;
-      face(i ? "#9b775b" : "#bba080", ...exterior);
-      face("#92705b", ...exterior.slice().reverse());
-    }
+  if(!simple) {
+    part("crown","#247baa",.096,.07,0,.115,.069,.079);
+    part("gem","#ffb249",-.126,.064,0,.019,.023,.059);
+    for(const d of [0,1]) part("gem","#d4faff",-.159-d*.024,.021+d*.017,d*.043,.024,.03,.024);
   }
 }
-
-export function fishShoal() {
+export function fishShoal(simple=false) {
   const m = new Miniature();
-  trout(m, -0.117, -0.079, 0.7, 0.57, false);
-  trout(m, 0.097, -0.133, 0.56, 0.3, true);
-  trout(m, 0.082, 0.085, 0.65, 0.63, false);
-  trout(m, -0.10, 0.139, 0.50, 0.77, true);
+  koi(m,-.105,-.117,.87,.18,simple);
+  koi(m,.11,.124,1,-.16,simple);
+  koi(m,-.17,.168,.58,.32,simple);
   return m.finish();
 }
 
-function star(m: Miniature, x: number, z: number, size: number, heading: number, coral: boolean) {
-  const cos = Math.cos(heading), sin = Math.sin(heading);
-  function place([a, y, b]: Point): Point {
-    return [x + size * (a * cos + b * sin), y * size, z + size * (-a * sin + b * cos)];
-  }
-  const [side, dark, base, light, tip, dots] = coral
-    ? ["#764539", "#93584b", "#a86953", "#ba7b62", "#c4896d", "#dac09a"]
-    : ["#6e4851", "#85535d", "#995f6b", "#ac7480", "#ba8890", "#cfadaf"];
-  const hub = place([0, 0.103, 0]);
-  const lengths = [0.35, 0.315, 0.34, 0.327, 0.36];
-  const angles = [0.16, 1.38, 2.67, 3.93, 5.16];
-  const bend = [0.063, -0.052, 0.068, 0.037, -0.059];
-  function radial(angle: number, r: number, y: number, offset = 0): Point {
-    return place([r*Math.cos(angle) - offset*Math.sin(angle), y, r*Math.sin(angle) + offset*Math.cos(angle)]);
-  }
-  // Positive yaw in the board plane is clockwise when viewed from above.
-  function top(color: string, a: Point, b: Point, c: Point) {
-    const up = (b[2] - a[2])*(c[0] - a[0]) - (b[0] - a[0])*(c[2] - a[2]);
-    m.face(color, up >= 0 ? [a,b,c] : [a,c,b]);
-  }
-  function edge(a: Point, b: Point) {
-    m.face(side, [a, b, [b[0],0.012*size,b[2]], [a[0],0.012*size,a[2]]]);
-  }
-
-  const valleys = angles.map((angle,i) => radial((angle + (angles[i+1] ?? angles[0] + 2*Math.PI))/2, 0.108, 0.044));
-  for (let i = 0; i < angles.length; i++) {
-    const angle = angles[i], length = lengths[i];
-    let left = valleys[(i + 4) % 5], right = valleys[i], spine = radial(angle,0.084,0.096);
-    top(light, hub, left, spine);
-    top(base, hub, spine, right);
-    for (const [u, half, h] of [[0.46,0.056,0.078],[0.73,0.036,0.06],[0.92,0.021,0.038]]) {
-      const shift = bend[i]*u*u;
-      const l = radial(angle,length*u,0.025,shift-half);
-      const r = radial(angle,length*u,0.026,shift+half);
-      const crest = radial(angle,length*u,h,shift);
-      top(dark, left, spine, crest);
-      top(base, left, crest, l);
-      top(tip, spine, right, r);
-      top(light, spine, r, crest);
-      edge(left, l);
-      edge(r, right);
-      left = l; right = r; spine = crest;
-    }
-    const end = radial(angle,length,0.022,bend[i]);
-    top(base, left, spine, end);
-    top(tip, spine, right, end);
-    edge(left,end); edge(end,right);
-    if (coral) for (const [u, y, w] of [[0.31,0.092,0.048],[0.56,0.074,0.041]]) {
-      m.part("gem", dots, ...radial(angle,length*u,y,bend[i]*u*u), w*size,w*size*0.56,w*size,0,angle+heading);
-    }
-  }
-  // Five grooves meet around a shallow central rosette.
-  const inner = angles.map(angle => radial(angle, 0.042, 0.111));
-  const outer = angles.map((angle,i) => radial(angle, 0.077, 0.092, bend[i]*0.025));
-  const centre = place([0, 0.118, 0]);
-  for (let i = 0; i < angles.length; i++) {
-    const next = (i+1) % angles.length;
-    top(dots, centre, inner[i], inner[next]);
-    top(dark, inner[i], outer[i], inner[next]);
-    top(light, inner[next], outer[i], outer[next]);
-  }
-}
-
-export function seaStar() {
+export function seaStar(simple=false) {
   const m = new Miniature();
-  star(m, -0.107, -0.053, 0.69, 0.18, true);
-  star(m, 0.161, 0.141, 0.45, -0.31, false);
+  for (const [x,z,s] of [[-.12,-.07,1],[.15,.149,.68]]) {
+    for (let i = 0; i < 5; i++) {
+      const angle = i*Math.PI*.4+.28*s, dx = Math.sin(angle)*s, dz = Math.cos(angle)*s;
+      m.part("gem","#ff6042",x+.094*dx,.03,z+.094*dz,.119*s,.059*s,.242*s,.14,angle);
+      m.part("gem","#ffbd53",x+.091*dx,.056,z+.091*dz,.05*s,.031*s,.126*s,.12,angle);
+      if (!simple) {
+        m.part("gem","#ce382e",x+.091*dx,.016,z+.091*dz,.133*s,.027*s,.257*s,.06,angle);
+        for (let j=0;j<4;j++) {
+          const d = .064+.03*j;
+          m.part("gem","#fff8c7",x+d*dx,.076-.006*j,z+d*dz,.022*s,.017*s,.022*s);
+        }
+        m.part("gem","#ff8f27",x+.172*dx,.041,z+.172*dz,.044*s,.024*s,.092*s,-.19,angle);
+      }
+    }
+    m.part("crown","#ff8448",x,.041,z,.211*s,.087,.211*s);
+    if (!simple) m.part("crystal","#ffd04d",x,.077,z,.081*s,.021,.081*s);
+  }
+  if (!simple) {
+    for (const [x,z,s] of [[.144,-.139,.047],[.093,-.172,.027],[-.118,.187,.031],[-.156,.151,.022]]) {
+      m.part("crown","#b3eced",x,.01,z,s,s*.58,s);
+      m.part("gem","#ffffff",x-.007,.023,z,.012,.007,.013);
+    }
+  }
   return m.finish();
 }

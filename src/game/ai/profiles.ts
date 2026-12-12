@@ -1,7 +1,18 @@
 import type { GameState } from "../types";
 import { getCityCapacity } from "../rules/engine";
 
-/** Difficulty changes information processing, never resources or the rules. */
+// Both competitive levels use the same planner and observation limits.
+// The hard capital stipend belongs to the normal city income settlement.
+const competitive = {
+  coordinated: true,
+  threatWeight: 1.25,
+  moveNoise: 0.24,
+  armyPerCity: 2.7,
+  simulationCandidates: 5,
+  simulationLimit: 84,
+  economicHorizon: 8,
+} as const;
+
 export const AI_PROFILES = {
   easy: {
     coordinated: false,
@@ -12,15 +23,8 @@ export const AI_PROFILES = {
     simulationLimit: 0,
     economicHorizon: 4,
   },
-  normal: {
-    coordinated: true,
-    threatWeight: 1.25,
-    moveNoise: 0.35,
-    armyPerCity: 2.7,
-    simulationCandidates: 3,
-    simulationLimit: 72,
-    economicHorizon: 8,
-  },
+  normal: competitive,
+  hard: competitive,
 } as const;
 export type AiProfile = (typeof AI_PROFILES)[keyof typeof AI_PROFILES];
 

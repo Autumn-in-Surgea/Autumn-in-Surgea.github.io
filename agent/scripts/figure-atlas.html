@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>西陆经略 · 五国兵人</title>
+  <style>
+    body { max-width: 1100px; margin: 3rem auto; padding: 0 1rem; background: #162640; color: #fff4d7; font: 16px/1.5 system-ui,sans-serif }
+    h1 { font: bold 1.66rem serif }
+    section { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; margin: 24px 0 }
+    a { text-align: center; color: inherit }
+    img { display: block; width: 100%; background: radial-gradient(ellipse at 50% 40%, #53637c, #253451); border-radius: 16px; margin-bottom: .5rem }
+    label { display: inline-block; margin: .25rem 1rem .25rem 0 }
+    select { padding: .4rem .8rem; font: inherit }
+    @media (max-width: 700px) { section { grid-template-columns: repeat(2,minmax(0,1fr)) } }
+  </style>
+  <h1>西陆经略 · 五国兵人</h1>
+  <label>预览兵种 <select id="role"><option value="">各国初始兵种</option></select></label>
+  <label>视角 <select id="view">
+    <option value="portrait">开局肖像</option>
+    <option value="left">棋盘朝左</option>
+    <option value="right">棋盘朝右</option>
+  </select></label>
+  <label><input id="blink" type="checkbox"> 闭眼</label>
+  <section id="roster"></section>
+  <p>点选兵人，下载 256 × 256 透明 PNG。更新开局肖像时，选择「各国初始兵种」和「开局肖像」，保留睁眼表情，将下载的图片放到对应国家目录下并命名为 <code>portrait.png</code>。</p>
+  <script type="module" src="./figure-atlas.ts"></script>
+</html>

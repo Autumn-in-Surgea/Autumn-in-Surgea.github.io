@@ -1,18 +1,19 @@
 import emblem from "./logo.png";
-import { DEFAULT_TERRAIN_VARIANT, type NationPack } from "../types";
+import portrait from "./portrait.png";
+import { type NationPack } from "../types";
 
 export const nation = {
   id: "nosta",
   name: "诺斯塔",
   english: "Nosta",
   capital: "丰化",
-  color: "#b99a48",
-  boardColor: "#f3d449",
-  lightColor: "#e5d6a4",
+  color: "#ffbc21",
+  boardColor: "#ffbc21",
+  lightColor: "#ffe2a0",
   description: "北方枯金的自治国度。",
-  images: { emblem },
+  images: { emblem, portrait },
   modelSet: "nosta",
-  terrainVariant: DEFAULT_TERRAIN_VARIANT,
+  terrainVariant: "nosta" as const,
   opening: {
     technologies: [],
     unit: "warrior",

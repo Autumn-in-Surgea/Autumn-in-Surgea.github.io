@@ -1,18 +1,19 @@
 import emblem from "./logo.png";
-import { DEFAULT_TERRAIN_VARIANT, type NationPack } from "../types";
+import portrait from "./portrait.png";
+import { type NationPack } from "../types";
 
 export const nation = {
   id: "imperia",
   name: "帝国",
   english: "Imperia",
   capital: "中京",
-  color: "#94735b",
-  boardColor: "#e99054",
-  lightColor: "#d8c7b0",
+  color: "#6442dc",
+  boardColor: "#6442dc",
+  lightColor: "#d9d0ff",
   description: "中央大陆的旧日秩序。",
-  images: { emblem },
+  images: { emblem, portrait },
   modelSet: "imperia",
-  terrainVariant: DEFAULT_TERRAIN_VARIANT,
+  terrainVariant: "imperia" as const,
   opening: {
     technologies: ["organization"],
     unit: "warrior",

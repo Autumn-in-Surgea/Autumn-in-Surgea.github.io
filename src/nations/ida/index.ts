@@ -1,18 +1,19 @@
 import emblem from "./logo.png";
-import { DEFAULT_TERRAIN_VARIANT, type NationPack } from "../types";
+import portrait from "./portrait.png";
+import { type NationPack } from "../types";
 
 export const nation = {
   id: "ida",
   name: "艾达",
   english: "Ida",
   capital: "绯川",
-  color: "#b35e59",
-  boardColor: "#ef596f",
-  lightColor: "#e8b7ac",
+  color: "#f93654",
+  boardColor: "#f93654",
+  lightColor: "#ffcad0",
   description: "南方绯红的群岛文明。",
-  images: { emblem },
+  images: { emblem, portrait },
   modelSet: "ida",
-  terrainVariant: DEFAULT_TERRAIN_VARIANT,
+  terrainVariant: "ida" as const,
   opening: {
     technologies: ["hunting"],
     unit: "warrior",

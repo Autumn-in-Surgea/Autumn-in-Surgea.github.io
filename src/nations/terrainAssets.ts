@@ -10,15 +10,15 @@ export interface TerrainShell {
 }
 
 type TerrainInlay = { geometry: BufferGeometry; color: string };
-type TerrainDetail = (simple: boolean) => BufferGeometry;
+type TerrainDetail = (simple: boolean, layout?: number) => BufferGeometry;
 
 /** Regional sculpture and paint. Shells share the board's coordinates and surface height. */
 export interface TerrainAssets {
   shells: Readonly<Record<Terrain, TerrainShell>>;
   details: Readonly<Partial<Record<Terrain, TerrainDetail>>>;
   developed: typeof developedLandscape;
-  resource: (kind: Resource) => BufferGeometry;
-  mineSeams: (section: "remaining" | "extracted") => BufferGeometry;
+  resource: (kind: Resource, simple?: boolean) => BufferGeometry;
+  mineSeams: (section: "remaining" | "extracted", simple?: boolean) => BufferGeometry;
   ruin: () => BufferGeometry;
   lighthouse: () => BufferGeometry;
   inlays: Readonly<Record<"plain" | "shallow" | "deep", TerrainInlay | null>>;

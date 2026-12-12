@@ -100,7 +100,7 @@ export interface GameOptions {
   civilization: CivilizationId;
   size: number;
   aiCount: number;
-  difficulty: "easy" | "normal";
+  difficulty: "easy" | "normal" | "hard";
   mapType: "dryland" | "lakes" | "continents" | "archipelago" | "waterworld";
   seed: string;
   mode: "conquest" | "score";

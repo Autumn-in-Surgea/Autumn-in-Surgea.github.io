@@ -14,13 +14,13 @@ export interface NationModels {
   unit: typeof danubianModels.unit;
   weaponMuzzles?: typeof danubianModels.weaponMuzzles;
   labelHeight: typeof danubianModels.labelHeight;
-  city: (color: string, level: number, capital: boolean, walls: boolean, variant?: number) => ReturnType<typeof danubianModels.city>;
+  city: (color: string, level: number, capital: boolean, walls: boolean, variant?: number, simple?: boolean) => ReturnType<typeof danubianModels.city>;
   building: typeof danubianModels.building;
   structureVariantCount?: number;
 }
 export const MODEL_SETS = {
   // Free-mode custom countries borrow the imperial sculpt and paint their own enamel.
-  danubian: { ...danubianModels, unit: imperia.unit, weaponMuzzles: imperia.weaponMuzzles, labelHeight: imperia.labelHeight },
+  danubian: danubianModels,
   imperia,
   determia,
   nosta,

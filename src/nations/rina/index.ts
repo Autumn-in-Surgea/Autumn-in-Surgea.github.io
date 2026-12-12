@@ -1,18 +1,19 @@
 import emblem from "./logo.png";
-import { DEFAULT_TERRAIN_VARIANT, type NationPack } from "../types";
+import portrait from "./portrait.png";
+import { type NationPack } from "../types";
 
 export const nation = {
   id: "rina",
   name: "铃亚",
   english: "Rina",
   capital: "千华",
-  color: "#4f9185",
-  boardColor: "#4be0af",
-  lightColor: "#b4d6c6",
+  color: "#00c698",
+  boardColor: "#00c698",
+  lightColor: "#afeada",
   description: "东方山海间的青绿文明。",
-  images: { emblem },
+  images: { emblem, portrait },
   modelSet: "rina",
-  terrainVariant: DEFAULT_TERRAIN_VARIANT,
+  terrainVariant: "rina" as const,
   opening: {
     technologies: ["fishing"],
     unit: "warrior",

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>西陆经略 · 城市图集</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face { font-family: Han; src: url("../../src/assets/fonts/resource-han-rounded-40.woff2"); font-weight: 400 700 }
+    body { margin: 0 auto; max-width: 1580px; background: #edf2f3; color: #1c3954; font: 16px/1.5 Han,sans-serif }
+    form { display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; padding: 1rem 2rem }
+    a { color: #155889 } canvas { display: block; width: 100% }
+  </style>
+  <form>
+    <label>街区样式
+      <select id="variant">
+        <option value="0">一</option><option value="1">二</option><option value="2">三</option><option value="3">四</option>
+      </select>
+    </label>
+    <label><input id="capital" type="checkbox" checked> 首都旗</label>
+    <label><input id="walls" type="checkbox"> 城墙</label>
+    <a id="download" download="cities.png">保存图集</a>
+  </form>
+  <canvas aria-label="五国中立村落与一至六级城市"></canvas>
+  <script type="module" src="./city-atlas.ts"></script>
+</html>

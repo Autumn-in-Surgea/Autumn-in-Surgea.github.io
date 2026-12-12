@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import {
-  ArrowLeftRight, ArrowUpRight, Award, Binoculars, BriefcaseMedical, Compass, Crosshair, Eye, Flag,
+  ArrowLeftRight, ArrowUpRight, Award, Building2, Binoculars, BriefcaseMedical, Compass, Crosshair, Eye, Flag,
   Footprints, Hammer, Heart, PersonStanding, RotateCcw, Route, Shield, ShieldHalf, Shovel, Sprout, Swords,
   Target, Trash2, Trees, Truck, Users, Waves, Zap,
 } from "lucide-react";
@@ -24,7 +24,7 @@ import { cityMeter, cityMeterColors } from "./cityMeter";
 import "./selection-details.css";
 
 export function HudAction({
-  icon: Icon, label, onClick, badge, title, disabled, variant, className, ariaLabel, secondaryText,
+  icon: Icon, label, onClick, badge, title, disabled, variant, className, ariaLabel, secondaryText, upkeep,
 }: {
   icon: LucideIcon;
   label: string;
@@ -36,6 +36,7 @@ export function HudAction({
   className?: string;
   ariaLabel?: string;
   secondaryText?: string;
+  upkeep?: number;
 }) {
   return (
     <button
@@ -55,6 +56,7 @@ export function HudAction({
       )}
       <span className="hud-action-label">{label}</span>
       {secondaryText && <span className="hud-action-secondary"><AnimatedNumbersInText text={secondaryText} /></span>}
+      {!!upkeep && <span className="hud-action-upkeep">维护 <AnimatedNumber value={upkeep} /> 星/回合</span>}
     </button>
   );
 }
@@ -113,6 +115,7 @@ interface Command {
   note?: string;
   variant?: "accent";
   secondaryText?: string;
+  upkeep?: number;
 }
 
 function tileDevelopment(game: GameState, tile: Tile) {
@@ -210,8 +213,13 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
   return commands;
 }
 
-function orderTiming(rounds: number, cost: number) {
-  return cost < 0 ? `${rounds} 回合 · 返还 ${-cost} 星` : `${rounds} 回合`;
+function orderTerms(game: GameState, type: UnitType, rounds: number, cost: number) {
+  if (game.options.quickMode !== false) return {};
+  const timing = rounds === 0 ? "即时出场" : `需 ${rounds} 回合`;
+  return {
+    secondaryText: cost < 0 ? `${timing} · 返还 ${-cost} 星` : timing,
+    upkeep: getUnitUpkeep(game, { type }),
+  };
 }
 
 function navalCommands(game: GameState, unit: Unit): Command[] {
@@ -231,7 +239,7 @@ function navalCommands(game: GameState, unit: Unit): Command[] {
       label: def.name,
       icon: unitIcons[unitType],
       cost: cost > 0 ? cost : undefined,
-      secondaryText: game.options.quickMode === false ? orderTiming(getUnitTrainingRounds(game, unitType), cost) : undefined,
+      ...orderTerms(game, unitType, getUnitTrainingRounds(game, unitType), cost),
     });
   }
   return commands;
@@ -266,7 +274,7 @@ function cityCommands(game: GameState, city: City) {
       icon: unitIcons[def.id],
       cost: cost > 0 ? cost : undefined,
       note: def.description,
-      secondaryText: game.options.quickMode === false ? orderTiming(rounds, cost) : undefined,
+      ...orderTerms(game, def.id, rounds, cost),
     });
   }
   return commands;
@@ -394,7 +402,7 @@ function CombatSide({ unit, incoming, enemy = false }: {
 }
 
 export function SelectionControls({
-  game, tileId, unit, city, target, busy = false, showCityStats, onCommand,
+  game, tileId, unit, city, target, busy = false, showCityStats, onCommand, hasDestinations, onSelectCity,
 }: {
   game: GameState;
   tileId: number;
@@ -403,6 +411,8 @@ export function SelectionControls({
   target?: Unit | null;
   busy?: boolean;
   showCityStats: boolean;
+  hasDestinations: boolean;
+  onSelectCity: () => void;
   onCommand: (action: Action) => void;
 }) {
   const tile = game.tiles[tileId];
@@ -415,10 +425,10 @@ export function SelectionControls({
   const nation = faction && getNation(faction.civilization);
   const canAct = !busy && game.currentPlayer === 0 && game.status === "playing";
 
-  function commandButton({ action, label, icon, cost, note, variant, secondaryText }: Command) {
+  function commandButton({ action, label, icon, cost, note, variant, secondaryText, upkeep }: Command) {
     const reason = game.status !== "playing" ? "对局已结束。"
       : !canAct ? "等待己方回合。" : validateAction(game, action);
-    const ariaLabel = [label, cost ? `${cost} 星` : undefined, secondaryText]
+    const ariaLabel = [label, cost ? `${cost} 星` : undefined, secondaryText, upkeep && `交付后维护费每回合 ${upkeep} 星`]
       .filter(Boolean).join("，");
     return (
       <HudAction
@@ -430,6 +440,7 @@ export function SelectionControls({
         title={reason ?? note}
         variant={variant}
         secondaryText={secondaryText}
+        upkeep={commonUpkeep ? undefined : upkeep}
         disabled={reason !== null}
         onClick={() => onCommand(action)}
       />
@@ -463,16 +474,29 @@ export function SelectionControls({
   const refit = unitVisible?.owner === 0 ? unitVisible.navalTraining : undefined;
   const refitStatus = refit ? <>改装{UNITS[refit.unitType].name} · 剩余 <AnimatedNumber value={refit.readyRound - game.round} /> 回合</> : undefined;
   const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus ?? refitStatus;
+  // Keep the common rate in view while scrolling across the roster. If two
+  // orders differ, each button shows its own rate instead.
+  const rates = commands.flatMap(order => order.upkeep === undefined ? [] : [order.upkeep]);
+  const commonUpkeep = rates.every(rate => rate === rates[0]) ? rates[0] : undefined;
 
   return (
     <>
       <div className="hud-selection-actions" role="group" aria-label="所选对象操作">
+        {unitVisible && knownCity?.owner === 0 && !preview && (
+          <HudAction icon={Building2} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
+        )}
         {commands.map(commandButton)}
         {(!commands.length || actionStatus) && (
-          <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : "暂无可用操作")}</span>
+          <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "暂无可用操作")}</span>
         )}
       </div>
-      <div className="hud-selection-details" role="region" tabIndex={0} aria-label="所选对象详情">
+      {!!commonUpkeep && (
+        <div className="hud-order-fee">
+          <span>交付后每个单位的维护费</span>
+          <strong><AnimatedNumber value={commonUpkeep} /> 星/回合</strong>
+        </div>
+      )}
+      <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
         {nation ? <NationEmblem nation={nation} className="selection-nation-emblem" decorative={false} />
           : faction && (
             <span className="selection-faction-color" style={{ backgroundColor: faction.color }}
@@ -526,15 +550,19 @@ function selectionDetails(
         : ["晋升", <><AnimatedNumber value={Math.min(unit.kills, VETERAN_KILLS_REQUIRED)} />/{VETERAN_KILLS_REQUIRED} 击杀</>] as const;
     const upkeep = unit.owner === 0 ? getUnitUpkeep(game, unit) : 0;
     return (
-      <Details rows={[
-        ["特性", <UnitTraits skills={traits} />],
-        ...(promotion ? [promotion] : []),
-        ["攻击", def.attack],
-        ["防御", def.defense],
-        ["移动", getMovement(game, unit)],
-        ["射程", def.range],
-        ...(upkeep ? [["维护费", <AnimatedNumber value={unit.upkeep ? 0 : upkeep} suffix={unit.upkeep ? " 星" : " 星 / 回合"} />] as const] : []),
-      ]} />
+      <>
+        <Details rows={[
+          ["特性", <UnitTraits skills={traits} />],
+          ...(promotion ? [promotion] : []),
+        ]} />
+        <Details rows={[
+          ["攻击", def.attack],
+          ["防御", def.defense],
+          ["移动", getMovement(game, unit)],
+          ["射程", def.range],
+          ...(upkeep ? [["维护费", <AnimatedNumber value={unit.upkeep ? 0 : upkeep} suffix={unit.upkeep ? " 星" : " 星 / 回合"} />] as const] : []),
+        ]} />
+      </>
     );
   }
   if (city) {

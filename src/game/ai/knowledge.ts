@@ -29,7 +29,16 @@ export function observe(s: GameState): Knowledge {
     ownCities: s.cities.filter((c) => c.owner === p.id),
     occupants: new Map(units.map((u) => [u.y * s.options.size + u.x, u])),
     units: new Map(units.map((u) => [u.id, u])),
-    view: { ...s, units },
+    // Combat previews check both terrain technologies and the defender's
+    // sight. Assume the opponent can defend its ground and see our attacker.
+    // Never read a private tech tree or the opponent's exploration record.
+    view: {
+      ...s, units,
+      players: s.players.map(other => other.id === p.id ? p : {
+        ...other, visible: p.visible, explored: p.explored,
+        technologies: ["archery", "aquatism", "climbing"],
+      }),
+    },
   };
 }
 
@@ -81,7 +90,7 @@ export function buildThreatMap(s: GameState, k: Knowledge, detailed: boolean): T
       // players' exploration records are deliberately not consulted.
       const nextTurn = {
         ...k.view, currentPlayer: enemy.owner,
-        players: s.players.map((p) => p.id === enemy.owner ? {
+        players: k.view.players.map((p) => p.id === enemy.owner ? {
           ...p,
           explored: [...k.known],
           // Conservative, explicit mobility assumptions. An observed army

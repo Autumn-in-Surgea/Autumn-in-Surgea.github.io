@@ -1,10 +1,11 @@
-import { UNITS } from "../data/config";
+import { UNITS, VETERAN_KILLS_REQUIRED } from "../data/config";
 import { distance } from "../map/generate";
 import {
   applyAction, canApplyAction, getPendingUpgradeCity, getSpendableStars, getUnitTrainingRounds,
   getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { Action, GameState, Unit } from "../types";
+import { bestAssault } from "./assault";
 import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
 import { buildThreatMap, incomingDamage, observe } from "./knowledge";
 import { captureIncome, defensiveOrders, navigationField } from "./navigation";
@@ -50,7 +51,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   let k = observe(s), threats = buildThreatMap(s, k, profile.coordinated);
   let knownThreatPositions = new Map(k.enemies.map((e) => [e.id, `${e.x}:${e.y}:${e.type}`]));
   const simulations = {
-    used: 0, limit: Math.min(profile.simulationLimit, 12 + Math.ceil(k.own.length * 1.5)),
+    used: 0, limit: Math.min(profile.simulationLimit, 14 + k.own.length * 2),
   };
   const fields = new Map<string, Map<number, number>>();
   const sameTurn = () => s.status === "playing" && s.currentPlayer === player;
@@ -63,6 +64,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     s = result.state; actions.push(action); diagnostics.phases[phase]++;
     if (action.type === "CITY_REWARD") diagnostics.requiredRewardCount++;
     else diagnostics.actionCount++;
+    const previous = k;
     k = observe(s);
     // Deaths need no expensive rebuild: risk estimation looks up live units.
     // Newly discovered enemies must immediately change the remaining orders.
@@ -70,7 +72,10 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
       threats = buildThreatMap(s, k, profile.coordinated);
       knownThreatPositions = new Map(k.enemies.map((e) => [e.id, `${e.x}:${e.y}:${e.type}`]));
     }
-    if (action.type === "CAPTURE" || action.type === "RESEARCH") fields.clear();
+    if (action.type === "CAPTURE" || action.type === "RESEARCH" ||
+      (profile.coordinated && (k.cities.length !== previous.cities.length ||
+        (action.type === "MOVE" && (s.tiles[action.to].cityId || s.tiles[action.to].ruin)))))
+      fields.clear();
     return true;
   };
   const settleRewards = () => {
@@ -99,7 +104,51 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     const reactivation = chooseReactivation(s, k, profile);
     if (!reactivation || !perform(reactivation, "economy")) break;
   }
-  const guards = defensiveOrders(s, k, threats);
+  if (profile.coordinated && active()) {
+    // A new city raises the price of every technology. If the economy
+    // already wants to buy one this turn, lock in the current price first.
+    const claims = k.own.filter(u => u.capturedTurn !== null &&
+      canApplyAction(k.view, { type: "CAPTURE", unitId: u.id }));
+    if (claims.length && diagnostics.budget - diagnostics.actionCount > claims.length) {
+      const buy = chooseEconomic(s, k, threats, profile);
+      if (buy?.type === "RESEARCH") perform(buy, "economy");
+    }
+    for (const u of claims) perform({ type: "CAPTURE", unitId: u.id });
+    settleRewards();
+    for (const u of k.own) {
+      if (u.kills >= VETERAN_KILLS_REQUIRED && !u.veteran && canApplyAction(k.view, { type: "PROMOTE", unitId: u.id }))
+        perform({ type: "PROMOTE", unitId: u.id });
+    }
+  }
+  let guards = defensiveOrders(s, k, threats);
+  if (profile.coordinated && active() && k.enemies.length) {
+    // A conversion both clears the threat and recruits a friendly unit.
+    for (const u of k.own.filter(u => UNITS[u.type].skills.includes("convert"))) {
+      const target = k.enemies.filter(e => distance(u,e) <= 1)
+        .sort((a,b) => UNITS[b.type].cost + b.hp - UNITS[a.type].cost - a.hp)[0];
+      if (target && canApplyAction(k.view, { type: "CONVERT", unitId: u.id, targetId: target.id }))
+        perform({ type: "CONVERT", unitId: u.id, targetId: target.id });
+    }
+    for (let i = 0; active() && i < 4; i++) {
+      const plan = bestAssault(k, threats, guards, diagnostics.budget - diagnostics.actionCount);
+      if (!plan) break;
+      const before = actions.length;
+      for (const shot of plan.shots) {
+        const unitId = shot.attacker.id;
+        if (!active() || !k.units.has(plan.target)) break;
+        if (shot.move) {
+          const seen = k.enemies.length;
+          if (!perform({ type: "MOVE", unitId, to: shot.from })) break;
+          // Newly revealed blockers or reinforcements invalidate the line.
+          if (k.enemies.length !== seen || k.occupants.get(shot.from)?.id !== unitId) break;
+        }
+        if (!perform({ type: "ATTACK", unitId, targetId: plan.target })) break;
+      }
+      if (actions.length === before) break;
+    }
+    threats = buildThreatMap(s, k, true);
+    guards = defensiveOrders(s, k, threats);
+  }
   let focus = profile.coordinated ? chooseFocus(k) : undefined;
   const priority = (u: Unit) => {
     const c = k.cities.find((c) => c.x === u.x && c.y === u.y && c.owner !== player);
@@ -158,6 +207,8 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         const extraUpkeep = getUnitUpkeep(s, { type: unitType }) - previousUpkeep;
         const currentExtraUpkeep = rounds === 0 ? extraUpkeep : 0;
         if (UNITS[unitType].cost + currentExtraUpkeep > available || extraUpkeep > recurringRoom) continue;
+        if (profile.coordinated && extraUpkeep > 0 && recurringRoom <= extraUpkeep &&
+          !enemyShips.length && navy.some(n => n.type !== "raft" || n.navalTraining)) continue;
         const action = { type: "UPGRADE_NAVAL", unitId, unitType } as const;
         if (canApplyAction(k.view, action) && perform(action)) break;
       }
@@ -193,6 +244,14 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
       if (!attack || !perform(attack.action)) break;
       u = k.units.get(unitId);
       if (!u || !UNITS[u.type].skills.includes("persist")) break;
+    }
+    // A rider that dashed before attacking has a second move. Route it on
+    // the updated position, including any advance onto a captured square.
+    if (profile.coordinated && active() && u?.attacked && !u.escapeUsed && UNITS[u.type].skills.includes("escape")) {
+      const route = fields.get(key) ?? navigationField(s, k, u, guard);
+      const escape = chooseMove(s, k, threats, u, route, profile, simulations, guard);
+      if (escape) perform({ type: "MOVE", unitId, to: escape.to });
+      u = k.units.get(unitId);
     }
     u = k.units.get(unitId);
     if (u && !u.moved && !u.attacked && u.hp < u.maxHp &&

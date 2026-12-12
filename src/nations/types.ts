@@ -22,7 +22,7 @@ export interface NationPack {
   lightColor: string;
   description: string;
   capital: string;
-  images: { emblem: string };
+  images: { emblem: string; portrait: string };
   modelSet: ModelSetId;
   terrainVariant: string;
   opening: NationOpening;

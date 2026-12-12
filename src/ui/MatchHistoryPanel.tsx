@@ -5,7 +5,7 @@ import type { GameOptions } from "../game/types";
 import { getNation } from "../nations/registry";
 import { hasSavedGame, useGameStore } from "../store/gameStore";
 import { Modal } from "./Common";
-import { mapLabels, scenarioLabels } from "./Menu";
+import { difficultyOptions, mapLabels, scenarioLabels } from "./Menu";
 import "./match-history.css";
 
 const timestamp = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short" });
@@ -182,7 +182,7 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
                 </header>
                 <p className="match-history-settings">
                   <span>{mapLabels[options.mapType]} {options.size} × {options.size}</span>
-                  <span>{options.aiCount} 个 AI · {options.difficulty === "easy" ? "简单" : "普通"}</span>
+                  <span>{options.aiCount} 个 AI · {difficultyOptions[options.difficulty].name}</span>
                   <span>{options.mode === "score" ? `完美 · ${options.maxRounds} 回合` : "统治"}</span>
                   <span>快速模式 {options.quickMode === false ? "关" : "开"}</span>
                 </p>

@@ -1,27 +1,9 @@
+/** The ginkgo seal used on the title page. */
 export function AutumnMark({ className = "" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <path
-        d="M49 82V44M49 62L29 42M49 55L70 34M49 73L69 57"
-        stroke="#897055"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path d="M45 48C14 55 9 27 17 13C40 13 51 26 45 48Z" fill="#a9b1b1" />
-      <path d="M50 43C45 16 62 8 79 9C84 28 73 45 50 43Z" fill="#c6a353" />
-      <path d="M40 66C16 70 5 54 9 39C29 36 45 46 40 66Z" fill="#ae665d" />
-      <path d="M56 65C52 45 70 39 89 43C90 63 74 73 56 65Z" fill="#638b7a" />
-      <path
-        d="M33 85H65"
-        stroke="#897055"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+  return <svg viewBox="0 0 48 48" fill="none" className={className} aria-hidden="true">
+    <rect x="1" y="1" width="46" height="46" rx="5" fill="#b44731" />
+    <rect x="4" y="4" width="40" height="40" rx="3" stroke="#fff0d6" strokeWidth="1.4" />
+    <path d="M24 39C23 28 13 25 8 22Q8 15 14 16Q14 9 21 10L24 20L26 10Q34 8 35 16Q40 15 40 22C32 25 25 30 26 39Z" fill="#fff3dc"/>
+    <path d="M14 19L21 26M34 19L27 26" stroke="#b44731" strokeLinecap="round"/>
+  </svg>;
 }

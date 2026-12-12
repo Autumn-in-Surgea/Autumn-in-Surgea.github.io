@@ -5,12 +5,12 @@ import { boardColorForOwner } from "./factionModels";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
 const material = new THREE.MeshBasicMaterial({
-  vertexColors: true, transparent: true, depthWrite: false, depthTest: false,
+  vertexColors: true, transparent: true, depthWrite: false, depthTest: true,
   side: THREE.DoubleSide, toneMapped: false, forceSinglePass: true,
 });
 const ignoreRaycast = () => {};
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-const bands = [[-0.033, 0], [-0.019, 1], [0.019, 1], [0.033, 0]] as const;
+const bands = [[-.027, 0], [-.014, .95], [.014, .95], [.027, 0]] as const;
 
 /** A single draw for the known frontier, including the short seams at changes of elevation. */
 export function makeTerritoryBorders(tiles: Tile[], players: Player[], explored: ReadonlySet<number>, size: number) {

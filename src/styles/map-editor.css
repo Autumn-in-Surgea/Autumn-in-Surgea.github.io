@@ -104,7 +104,7 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background: #090e1b url("../assets/board-night-sky.jpg") center / cover no-repeat;
+  background: radial-gradient(ellipse at 50% 42%, #cfdfdf, #83a5bc);
 }
 
 .map-editor-board[data-tool="paint"] canvas { cursor: crosshair; }

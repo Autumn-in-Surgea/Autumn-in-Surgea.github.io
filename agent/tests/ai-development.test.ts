@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { applyAction, getIncome, runAiTurnDetailed } from "../../src/game";
+import { chooseAiAction } from "../../src/game/ai/ai";
+import { getMaintenanceBudget } from "../../src/game/ai/economy";
+import { observe } from "../../src/game/ai/knowledge";
+import type { GameState } from "../../src/game/types";
+import { addCity, addUnit, battlefield, newGame } from "./helpers";
+
+function surveyed(techs: string[], cash: number) {
+  const game = battlefield();
+  game.options.quickMode = false;
+  game.players[0].technologies = techs;
+  game.players[0].resources = cash;
+  game.players[0].unlockedMonuments = [];
+  return game;
+}
+
+function purchase(state: GameState) {
+  const action = chooseAiAction(state);
+  const result = applyAction(state, action);
+  expect(result.ok, JSON.stringify(action)).toBe(true);
+  return { action, state: result.state };
+}
+
+describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
+  it.each(["imperia", "ida", "rina"] as const)("turns the guaranteed %s pair into recurring income", civilization => {
+    const game = newGame({ civilization, difficulty, quickMode: false, mapType: "continents" });
+    const opening = runAiTurnDetailed(game);
+    const city = opening.state.cities.find(c => c.capitalOf === 0)!;
+    expect(city.level).toBeGreaterThanOrEqual(2);
+    expect(city.incomeBonus).toBe(1);
+    expect(opening.actions.filter(a => a.type === "HARVEST")).toHaveLength(2);
+    expect(getIncome(opening.state, 0)).toBeGreaterThanOrEqual(getIncome(game, 0) + 2);
+    expect(opening.state.units.every(u => !u.upkeep)).toBe(true);
+
+    const next = applyAction(opening.state, { type: "END_TURN" }).state;
+    expect(getMaintenanceBudget(next, observe(next))).toMatchObject({ recurringRoom: 3 });
+  });
+
+  it("preserves net income while saving for two harvests behind a technology", () => {
+    const game = surveyed([], 5);
+    game.options.difficulty = difficulty;
+    for (const id of [12, 14]) game.tiles[id].resource = "fruit";
+    addUnit(game, 0, "warrior", 2, 1);
+    expect(chooseAiAction(game)).toEqual({ type: "END_TURN" });
+    game.players[0].resources = 10;
+    const research = purchase(game);
+    expect(research.action).toEqual({ type: "RESEARCH", techId: "organization" });
+    const first = purchase(research.state);
+    const second = purchase(first.state);
+    expect(first.action.type).toBe("HARVEST");
+    expect(second.action.type).toBe("HARVEST");
+    expect(second.state.cities[0].level).toBe(2);
+  });
+
+  it("covers an empty city now when a delayed specialist would arrive after the enemy", () => {
+    const state = surveyed(["riding", "strategy", "archery", "smithery"], 12);
+    state.options.difficulty = difficulty;
+    state.cities[0].level = 4;
+    addUnit(state, 1, "rider", 3, 1);
+    const { action, state: after } = purchase(state);
+    expect(action).toEqual({ type: "TRAIN", cityId: state.cities[0].id, unitType: "warrior" });
+    expect(after.units.find(u => u.owner === 0)).toMatchObject({ x: 1, y: 1, moved: true });
+  });
+});
+
+describe("production and local objectives", () => {
+  it("reserves the upkeep of a city queue before considering another order", () => {
+    const game = surveyed(["riding", "strategy"], 8);
+    const second = addCity(game, 5, 1, 0);
+    addUnit(game, 0, "warrior", 2, 2);
+    addUnit(game, 0, "rider", 2, 1).homeCityId = second.id;
+    second.training = { unitType: "defender", readyRound: game.round + 2 };
+    expect(getMaintenanceBudget(game, observe(game)).recurringRoom).toBe(0);
+    expect(chooseAiAction(game).type).not.toBe("TRAIN");
+  });
+
+  it("fields durable infantry for the same recurring cost as a third cheap recruit", () => {
+    const game = surveyed(["mining", "smithery", "riding"], 7);
+    game.cities[0].level = 4;
+    addUnit(game, 0, "warrior", 3, 2);
+    addUnit(game, 0, "warrior", 2, 3);
+    addUnit(game, 1, "defender", 6, 1);
+    const order = purchase(game);
+    expect(order.action).toMatchObject({ type: "TRAIN", unitType: "swordsman" });
+    expect(order.state.cities[0].training).toMatchObject({ readyRound: game.round + 3 });
+    expect(getMaintenanceBudget(order.state, observe(order.state)).recurringRoom).toBe(2);
+  });
+
+  it("sends artillery against armored enemies when infantry can screen it", () => {
+    const game = surveyed(["archery", "smithery", "mathematics"], 10);
+    game.cities[0].level = 4;
+    addUnit(game, 0, "warrior", 3, 2);
+    addUnit(game, 0, "swordsman", 2, 2);
+    addUnit(game, 1, "giant", 6, 1);
+    expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "catapult" });
+  });
+
+  it("uses a frontline city and a ranged counter against ships", () => {
+    const game = surveyed(["archery", "riding"], 3);
+    game.options.quickMode = true;
+    const second = addCity(game, 8, 3, 0);
+    addUnit(game, 0, "warrior", 7, 3);
+    addUnit(game, 1, "scout", 8, 6);
+    game.tiles[6 * 12 + 8].terrain = "shallow";
+    expect(purchase(game).action).toEqual({ type: "TRAIN", cityId: second.id, unitType: "archer" });
+  });
+
+  it("answers a group of fragile units with a mobile attacker", () => {
+    const game = surveyed(["strategy", "chivalry", "smithery", "archery"], 8);
+    game.options.quickMode = true;
+    game.cities[0].level = 3;
+    addUnit(game, 0, "defender", 2, 2);
+    for (const y of [1, 2, 3]) addUnit(game, 1, "archer", 5, y);
+    expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "knight" });
+  });
+
+  it("buys access to the coast and builds the departure port when all land routes end", () => {
+    const game = surveyed([], 12);
+    game.options.quickMode = true;
+    for (const tile of game.tiles) if (!tile.cityId) tile.terrain = "shallow";
+    addUnit(game, 0, "warrior", 1, 1);
+    const tech = purchase(game);
+    expect(tech.action).toEqual({ type: "RESEARCH", techId: "fishing" });
+    expect(purchase(tech.state).action).toMatchObject({ type: "BUILD", building: "port" });
+  });
+
+  it("keeps recruiting if the nearest water is outside the city's borders", () => {
+    const game = surveyed(["riding"], 5);
+    game.options.quickMode = true;
+    for (const tile of game.tiles) if (tile.owner === null) tile.terrain = "shallow";
+    addUnit(game, 0, "warrior", 2, 2);
+    expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "rider" });
+  });
+
+  it("links two cities with the last three stars when the connection upgrades both", () => {
+    const state = surveyed(["roads"], 3);
+    state.options.quickMode = true;
+    const city = addCity(state, 3, 1, 0);
+    city.population = state.cities[0].population = 1;
+    addUnit(state, 0, "warrior", 1, 1);
+    const { action, state: after } = purchase(state);
+    expect(action.type).toBe("ROAD");
+    expect(after.cities.find(c => c.id === city.id)).toMatchObject({ level: 2, connected: true });
+    expect(after.cities[0].level).toBe(2);
+  });
+
+  it("refuses to start a road that can reach the capital only through unknown ground", () => {
+    const state = surveyed(["roads"], 20);
+    state.options.quickMode = true;
+    const city = addCity(state, 6, 1, 0);
+    addUnit(state, 0, "warrior", 1, 1);
+    addUnit(state, 0, "warrior", city.x, city.y).homeCityId = city.id;
+    state.players[0].explored = state.tiles.filter(t => t.x !== 4).map(t => t.id);
+    state.players[0].visible = [...state.players[0].explored];
+    expect(chooseAiAction(state).type).not.toBe("ROAD");
+  });
+
+  it("uses the same plan with or without undiscovered ore, crops and distant water", () => {
+    const game = surveyed(["riding"], 13);
+    game.players[0].visible = game.players[0].explored = [...game.cities[0].territory];
+    addUnit(game, 0, "warrior", 2, 2);
+    game.tiles[12].terrain = "mountain";
+    const hidden = structuredClone(game);
+    hidden.tiles[12].resource = "ore";
+    hidden.tiles[14].resource = "crop";
+    for (const t of hidden.tiles) if (t.x > 3 && !t.cityId) t.terrain = "shallow";
+    expect(chooseAiAction(hidden)).toEqual(chooseAiAction(game));
+  });
+});

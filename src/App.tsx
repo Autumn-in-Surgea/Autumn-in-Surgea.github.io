@@ -307,6 +307,8 @@ export default function App() {
               onDiplomacy={() => setPanel("diplomacy")}
               onSettings={() => setPanel("settings")}
               onStars={() => setPanel("stars")}
+              onNextUnit={nextUnit}
+              hasDestinations={reachable.length > 0 || attackTargets.length > 0}
               target={target}
             />
           </>

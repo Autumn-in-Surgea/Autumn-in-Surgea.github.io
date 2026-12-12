@@ -105,7 +105,7 @@ export function validateGameOptions(value: unknown): asserts value is GameOption
   );
   check(
     oneOf(options.scenario, ["story", "free", "fair"]) &&
-      oneOf(options.difficulty, ["easy", "normal"]) &&
+      oneOf(options.difficulty, ["easy", "normal", "hard"]) &&
       oneOf(options.mapType, [
         "dryland",
         "lakes",

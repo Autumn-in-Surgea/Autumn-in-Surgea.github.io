@@ -389,7 +389,7 @@ describe('slow-mode maintenance decisions', () => {
   it('spends excess stars on growth without sacrificing the current upkeep bill', () => {
     const state = tactical();
     state.options.quickMode = false;
-    state.players[0].resources = 5;
+    state.players[0].resources = 4;
     state.players[0].technologies.push('organization');
     const active = addUnit(state, 0, 'archer', 4, 4);
     addUnit(state, 0, 'warrior', 6, 4);
@@ -408,6 +408,9 @@ describe('slow-mode maintenance decisions', () => {
     state.players[0].resources = 10;
     state.players[0].technologies = ['climbing', 'archery'];
     addUnit(state, 0, 'archer', 4, 4);
+    // A damaged capital earns one star, fully committed to its archer.
+    state.cities[0].population = -1;
+    expect(getIncome(state, 0)).toBe(1);
     const committed = runAiTurnDetailed(state);
     expect(committed.actions.some(action => action.type === 'TRAIN')).toBe(false);
     replay(state, committed);

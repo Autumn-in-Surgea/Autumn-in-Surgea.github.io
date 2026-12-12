@@ -1,7 +1,8 @@
-import { representativeTerrain } from "../nations/models";
+import { getTerrainAssets } from "../nations/models";
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  Compass,
   Play,
   History,
   MapPinned,
@@ -18,7 +19,7 @@ import {
   TECHNOLOGIES, UNITS, opponentLimit,
 } from "../game";
 import { NATIONS } from "../nations/registry";
-import { NationEmblem } from "./NationEmblem";
+import { AutumnMark } from "./AutumnMark";
 import { distance, generateMap, isSettlementTerrain } from "../game/map/generate";
 import { STORY_NATIONS, STORY_SIZE } from "../game/map/story";
 import type { CivilizationId, GameOptions, MapSettings, Tile } from "../game/types";
@@ -40,6 +41,11 @@ export const scenarioLabels = {
   story: "故事模式",
   free: "自由模式",
 };
+export const difficultyOptions = {
+  easy: { name: "简单", description: "AI 优先考虑眼前收益，没有额外加成。" },
+  normal: { name: "普通", description: "AI 兼顾长期发展和协同作战，没有额外加成。" },
+  hard: { name: "困难", description: "AI 策略与普通相同。第 2 回合起，各 AI 的本国首都每回合多产 1 星，被围、遭渗透或失守时暂停。" },
+} satisfies Record<GameOptions["difficulty"], { name: string; description: string }>;
 const randomSeed = () => Math.random().toString(36).slice(2, 10);
 
 export function MainMenu({
@@ -58,9 +64,10 @@ export function MainMenu({
   return (
     <>
       <main className="menu-shell">
+        <div className="falling-leaves" aria-hidden="true"><i/><i/><i/><i/><i/></div>
         <section className="menu-copy" aria-labelledby="game-title">
           <h1 id="game-title">
-            {GAME_NAME_ZH}
+            {GAME_NAME_ZH}<AutumnMark className="harbour-seal" />
             <span lang="en">{GAME_NAME_EN}</span>
           </h1>
           <nav className="menu-actions" aria-label="主菜单">
@@ -68,10 +75,12 @@ export function MainMenu({
               className="menu-start"
               onClick={() => setSetup(true)}
             >
-              <ArrowRight aria-hidden="true" size={21} />
+              <Compass aria-hidden="true" size={24} />
               <span>开始新游戏</span>
+              <ArrowRight aria-hidden="true" size={21} />
             </button>
             <button
+              className="menu-resume"
               disabled={!game && !hasSavedGame()}
               onClick={() => (game ? resume() : load())}
             >
@@ -120,6 +129,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
   const [randomMapSize, setRandomMapSize] = useState(DEFAULT_OPTIONS.size);
   const [error, setError] = useState("");
   const [spawnIndex, setSpawnIndex] = useState(0);
+  const difficultyNote = useRef<HTMLParagraphElement>(null);
   const sizeControl = useNumberMotion<HTMLSelectElement>(options.size);
   const countControl = useNumberMotion<HTMLSelectElement>(options.aiCount);
   const chosenSpawn = options.mapSettings.customSpawns[spawnIndex];
@@ -278,7 +288,7 @@ function NewGame({ onClose }: { onClose: () => void }) {
                   }
                 }}
               >
-                <NationEmblem nation={c} className="civ-emblem" />
+                <img className="nation-portrait" src={c.images.portrait} alt="" draggable={false} />
                 <strong>{c.name}</strong>
                 <small lang="en">{c.english}</small>
                 {nation?.id === c.id && <Check className="civ-check" size={15} aria-hidden="true" />}
@@ -294,16 +304,16 @@ function NewGame({ onClose }: { onClose: () => void }) {
                   setError("");
                 }}
               >
-                <span className="nation-emblem civ-emblem civ-emblem--custom"><Flag size={23} aria-hidden="true" /></span>
+                <span className="nation-portrait civ-emblem--custom"><Flag size={36} aria-hidden="true" /></span>
                 <strong>自定义</strong>
                 {!nation && <Check className="civ-check" size={15} aria-hidden="true" />}
               </button>
             )}
           </div>
           {nation && (
-            <dl className="nation-opening" style={{ borderInlineStartColor: nation.color }} aria-label="开局配置">
+            <dl className="nation-opening" aria-label="开局配置">
               <div>
-                <dt>科技</dt>
+                <dt><img src={nation.images.emblem} width="30" height="30" alt="" />科技</dt>
                 <dd>{nation.opening.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、") || "无"}</dd>
               </div>
               <div><dt>单位</dt><dd>{UNITS[nation.opening.unit].name}</dd></div>
@@ -407,15 +417,18 @@ function NewGame({ onClose }: { onClose: () => void }) {
           <label>
             <span>AI 难度</span>
             <select
+              aria-label="AI 难度"
+              aria-describedby="difficulty-description"
               value={options.difficulty}
-              onChange={(e) =>
-                change({
-                  difficulty: e.target.value as GameOptions["difficulty"],
-                })
-              }
+              onChange={e => {
+                change({ difficulty: e.target.value as GameOptions["difficulty"] });
+                // On short screens the longer subsidy text can fall below the footer.
+                requestAnimationFrame(() => difficultyNote.current?.scrollIntoView({ block: "nearest" }));
+              }}
             >
-              <option value="easy">简单</option>
-              <option value="normal">普通</option>
+              {Object.entries(difficultyOptions).map(([id, level]) => (
+                <option key={id} value={id}>{level.name}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -449,6 +462,10 @@ function NewGame({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </label>
+          <p ref={difficultyNote} className="difficulty-note" id="difficulty-description" role="status">
+            <Info size={16} aria-hidden="true" />
+            <span>{difficultyOptions[options.difficulty].description}</span>
+          </p>
         </div>
         <fieldset className="setup-rules">
           <legend>游戏规则</legend>
@@ -643,7 +660,7 @@ function MapPreview({
     const w = 480 / size;
     ctx.clearRect(0, 0, 480, 480);
     for (const t of tiles) {
-      ctx.fillStyle = representativeTerrain.shells[t.terrain].color;
+      ctx.fillStyle = getTerrainAssets(t.terrainVariant).shells[t.terrain].color;
       ctx.fillRect(t.x * w, t.y * w, Math.ceil(w), Math.ceil(w));
     }
     if (cities) {

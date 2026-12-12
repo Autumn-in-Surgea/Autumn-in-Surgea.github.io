@@ -144,13 +144,21 @@ describe("carved terrain tiles", () => {
   });
 
   it.each([["fruit", 0.19], ["crop", 0.32], ["ore", 0.18], ["animal", 0.27], ["fish", 0.145], ["starfish", 0.09]] as const)(
-    "keeps the %s cluster in its low local footprint", (kind, height) => {
-      const geometry = resourceModel(kind);
-      geometry.computeBoundingBox();
-      const { min, max } = geometry.boundingBox!;
-      expect(max.y).toBeLessThan(height);
-      expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(0.475);
-      geometry.dispose();
+    "keeps the %s cluster low and on its tile through zoom changes", (kind, height) => {
+      const near = resourceModel(kind, false), far = resourceModel(kind, true);
+      try {
+        for (const geometry of [near, far]) {
+          geometry.computeBoundingBox();
+          const { min, max } = geometry.boundingBox!;
+          expect(max.y).toBeLessThan(height);
+          expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(0.475);
+        }
+        expect(far.boundingBox!.max.y).toBeCloseTo(near.boundingBox!.max.y, 1);
+        expect(far.index!.count).toBeLessThan(near.index!.count / 2);
+      } finally {
+        near.dispose();
+        far.dispose();
+      }
     },
   );
 });

@@ -166,3 +166,15 @@ export function carryHeight(progress: number, distance: number, naval: boolean):
   return height * lift * descent + (naval ? 0.015 : 0.026) * carryArc +
     (naval ? 0.01 : 0.016) * rebound ** 2;
 }
+
+// A short press, release and smaller second rebound. This curve is sampled
+// from the presentation clock only. A dropped frame can never delay input.
+export function pickUpPulse(seconds: number) {
+  if (seconds <= 0 || seconds >= .4) return 0;
+  const t = seconds / .4;
+  return Math.sin(t * Math.PI * 3) * (1-t) ** 2;
+}
+export function landingPulse(progress: number) {
+  const t = clampProgress((progress - .76) / .24);
+  return Math.sin(t * Math.PI * 2) * (1-t);
+}

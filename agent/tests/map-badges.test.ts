@@ -8,6 +8,18 @@ import { deserializeGame, serializeGame } from "../../src/store/save";
 import { addCity, addUnit, battlefield } from "./helpers";
 
 describe("map action badges", () => {
+  it.each([[5, 1.36], [6, 1.69], [8, 1.69]])("keeps level %i flags and awards above the skyline", (level, clearance) => {
+    const game = battlefield(), city = game.cities[0];
+    city.level = level;
+    city.pendingRewardLevels = [level];
+    addUnit(game, 0, "warrior", city.x, city.y).kills = 3;
+    const badges = getMapBadges(game);
+    expect(badges.map(b => b.action)).toEqual(["upgrade", "promote"]);
+    for (const badge of badges) {
+      expect(badge.position[1]).toBeGreaterThanOrEqual(terrainHeight(game.tiles[badge.tileId]) + clearance);
+    }
+  });
+
   it("marks the player's queued training while it lasts and keeps rival orders private", () => {
     const game = battlefield();
     const city = game.cities[0];

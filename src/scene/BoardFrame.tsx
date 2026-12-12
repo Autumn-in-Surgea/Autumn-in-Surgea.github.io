@@ -34,8 +34,8 @@ function mouldedSquare(profile: readonly MouldingRing[]) {
   return mesh;
 }
 export const tileCap = mouldedSquare([
-  [-0.036, 0.477, 0.026], [-0.027, 0.494, 0.030], [-0.007, 0.494, 0.030],
-  [0.007, 0.487, 0.028], [0.015, 0.472, 0.025],
+  [-0.036, 0.499, 0.011], [-0.012, 0.499, 0.011],
+  [0.011, 0.498, 0.011], [0.015, 0.483, 0.016],
 ]);
 export const tilePlinth = mouldedSquare([
   [-0.50, 0.484, 0.032], [-0.42, 0.500, 0.034], [-0.29, 0.500, 0.034],
@@ -47,7 +47,7 @@ function makeFrame(size: number) {
     frame.box(color, x, y, z, w, h, d, 0, turn);
   }
   const edge = size / 2;
-  block(0, -0.30, 0, size + 0.68, 0.17, size + 0.68, "#413832");
+  block(0, -0.30, 0, size + 0.68, 0.17, size + 0.68, "#112c4d");
 
   // The top rails sit outside the water surface and never cover a playable tile.
   function rail(offset: number, y: number, length: number, height: number, width: number, color: string) {
@@ -56,20 +56,28 @@ function makeFrame(size: number) {
       block(sign * offset, y, 0, width, height, length - width * 2, color);
     }
   }
-  rail(edge + 0.18, -0.202, size + 0.72, 0.045, 0.36, "#ba9e62");
-  rail(edge + 0.1925, -0.155, size + 0.77, 0.075, 0.385, "#614d3d");
-  rail(edge + 0.17, -0.073, size + 0.68, 0.11, 0.34, "#725943");
-  rail(edge + 0.065, -0.013, size + 0.15, 0.012, 0.022, "#c3a671");
-  rail(edge + 0.29, -0.013, size + 0.6, 0.012, 0.019, "#bba36a");
+  rail(edge + 0.18, -0.202, size + 0.72, 0.045, 0.36, "#bd8b42");
+  rail(edge + 0.1925, -0.155, size + 0.77, 0.075, 0.385, "#162a44");
+  rail(edge + 0.17, -0.073, size + 0.68, 0.11, 0.34, "#245071");
+  rail(edge + 0.065, -0.013, size + 0.15, 0.012, 0.022, "#ffdf96");
+  rail(edge + 0.29, -0.013, size + 0.6, 0.012, 0.019, "#ffdf96");
   for (let i = 0; i <= size; i += 2) {
     const at = i - edge, length = i % 4 === 0 ? 0.135 : 0.066;
     for (const sign of [-1, 1]) {
-      block(at, -0.009, sign * (edge + 0.17), 0.024, 0.012, length, "#c8b281");
-      block(sign * (edge + 0.17), -0.009, at, length, 0.012, 0.024, "#c8b281");
+      block(at, -0.009, sign * (edge + 0.17), 0.024, 0.012, length, "#cab27e");
+      block(sign * (edge + 0.17), -0.009, at, length, 0.012, 0.024, "#cab27e");
     }
   }
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
-    block(x * (edge + 0.17), 0, z * (edge + 0.17), 0.13, 0.028, 0.13, "#d2b777", Math.PI / 4);
+    // Brass compass roses at the four corners, clear of the lighthouse tiles.
+    const cx = x * (edge + .17), cz = z * (edge + .17);
+    frame.part("drum", "#c68a35", cx, -.008, cz, .355, .056, .355);
+    frame.part("drum", "#113a5a", cx, .024, cz, .304, .014, .304);
+    for (const angle of [0, Math.PI / 2]) {
+      frame.part("gem", "#ffe399", cx, .035, cz, .093, .046, .33, 0, angle);
+      frame.part("gem", "#d89e50", cx, .035, cz, .056, .035, .227, 0, angle + Math.PI / 4);
+    }
+    frame.part("octagon", "#5dd0ce", cx, .059, cz, .063, .024, .063);
   }
   return frame.finish();
 }

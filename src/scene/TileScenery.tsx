@@ -25,12 +25,15 @@ interface ModelProps {
   knownTiles: ReadonlySet<number>;
 }
 
-function Scenery({ game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock }: ModelProps & { landscape?: ReactNode; standingStock?: "crop" | "ore" }) {
-  if (city) return <CityModel city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />;
+function Scenery({
+  game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate,
+}: ModelProps & { animate: boolean; landscape?: ReactNode; standingStock?: "crop" | "ore" }) {
+  if (city) return <CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />;
   const ground = landscape === undefined ? <TerrainDetails tile={tile} simple={simple} /> : landscape;
   if (tile.building) {
     const stage = tier as BuildingVisualTier;
-    const building = <BuildingModel type={tile.building} tier={stage} includeNativeStock={!standingStock} />;
+    const building = <BuildingModel simple={simple} players={game.players} owner={tile.owner} type={tile.building} tier={stage}
+      includeNativeStock={!standingStock} rotorTile={animate && tile.building === "windmill" ? tile.id : undefined} />;
     if (tile.building === "bridge") return <BridgeSpan tile={tile} tiles={game.tiles}
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
     if (tile.terrain === "shallow" || tile.terrain === "deep")
@@ -43,8 +46,8 @@ function Scenery({ game, tile, city, tier, simple, checkResourceAvailability, sh
   const available = checkResourceAvailability && !!resource && isTerritoryResourceAvailable(game, tile, 0);
   return <>
     {ground}
-    {standingStock ? <NativeStock tile={tile} kind={standingStock} section="extracted" /> :
-      resource && (!simple || available) && <Resources tile={tile} highlight={available && showResourceHints} />}
+    {standingStock ? <NativeStock simple={simple} tile={tile} kind={standingStock} section="extracted" /> :
+      resource && (!simple || available) && <Resources simple={simple} tile={tile} animate={animate} highlight={available && showResourceHints} />}
     {tile.ruin && <RuinModel />}
   </>;
 }
@@ -103,9 +106,10 @@ export function TileScenery(props: ModelProps & {
   surfaceY: number;
 }) {
   const { game, tile, tier, knownTiles, visible, reducedMotion, change, issuedAt, surfaceY } = props;
-  const road = hasRoadModel(tile) && <RoadInlay tile={tile} tiles={game.tiles}
+  const road = hasRoadModel(tile) && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
     size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
-  const scene = <Scenery {...props} checkResourceAvailability={visible && props.checkResourceAvailability} />;
+  const animate = visible && !props.simple && !reducedMotion;
+  const scene = <Scenery {...props} animate={animate} checkResourceAvailability={visible && props.checkResourceAvailability} />;
   const lighthouse = tile.lighthouse && <LighthouseModel />;
   if (!change || reducedMotion) return <>{road}{scene}{lighthouse}</>;
 
@@ -132,19 +136,19 @@ export function TileScenery(props: ModelProps & {
   return <>
     {lighthouse}
     {fixedLandscape && <TerrainDetails tile={tile} simple={props.simple} />}
-    {continuingStock && <NativeStock tile={tile} kind={continuingStock} section="remaining" />}
+    {continuingStock && <NativeStock simple={props.simple} tile={tile} kind={continuingStock} section="remaining" />}
     {conversion && <WorksiteTerrain tile={tile} site={conversion} part="standing" simple={props.simple} />}
     {change.road ? <Exchange phase={change.road} issuedAt={start} surfaceY={surfaceY} playbackRate={roadPlaybackRate}
       previous={<ForeignTerritory.Provider value={oldOwnership}>
-        <RoadInlay tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
+        <RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
           explored={previousExplored} tier={previousTier} />
       </ForeignTerritory.Provider>} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
       previous={<ForeignTerritory.Provider value={oldOwnership}>
         <Scenery game={previousGame} tile={oldTile} city={previousCity} tier={previousTier}
-          simple={props.simple} checkResourceAvailability={false} showResourceHints={false}
+          simple={props.simple} animate={animate} checkResourceAvailability={false} showResourceHints={false}
           landscape={changingGround(!!previousSite)} standingStock={continuingStock} knownTiles={previousExplored} />
       </ForeignTerritory.Provider>}
-      next={<Scenery {...props} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
+      next={<Scenery {...props} animate={animate} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
   </>;
 }

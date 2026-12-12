@@ -1,69 +1,186 @@
 import { Miniature } from "../../../scene/miniature";
-import { architecturalEnamel, brass, cobalt, masonry } from "../../../scene/architecturalPalette";
-import { cityStreetDatum } from "./cityMasonry";
-import { liaoVillage, liaoTown, liaoVillageLandmark, liaoTownLandmark } from "./liaoSettlements";
-import {
-  treatyShops, merchantQuarter, judicialQuarter,
-  treatyShopsLandmark, merchantQuarterLandmark, judicialQuarterLandmark,
-} from "./civicDistricts";
-import { bundNeighbourhood, bundSkyline, bundNeighbourhoodLandmark, bundSkylineLandmark } from "./bundDistricts";
+import type { NationId } from "../../types";
+import { imperialLandmarks } from "../../imperia/landmark";
+import { observatory } from "../../determia/landmark";
+import { guildhall } from "../../nosta/landmark";
+import { arcades } from "../../ida/landmark";
+import { tideTower } from "../../rina/landmark";
+import { cityBlocks, onPodium } from "./cityBlocks";
+import { Lot, gilt, glazes, porcelain, type Glazes } from "./cityMasonry";
 
-const footing = "#928980";
+const landmarks: Record<NationId, (lot: Lot, level: number) => void> = {
+  imperia: (lot, level) => imperialLandmarks[level - 1](lot),
+  determia: observatory, nosta: guildhall, ida: arcades, rina: tideTower,
+};
 
-function standard(m: Miniature, x: number, z: number, foot: number, height: number, color: string) {
-  m.part("octagon", brass, x, foot + height / 2, z, 0.013, height, 0.013);
-  const top = foot + height;
-  m.box(color, x - 0.044, top - 0.031, z, 0.094, 0.049, 0.009);
-  m.part("gem", brass, x, top + 0.006, z, 0.018, 0.022, 0.018);
-}
-
-function fortifications(m: Miniature, edge: number) {
-  const span = 2 * edge;
-  for (const s of [-1, 1]) {
-    m.box(footing, s * edge, 0.109, 0, 0.031, 0.14, span);
-    m.box(masonry, s * edge, 0.184, 0, 0.04, 0.016, span);
-    m.box(footing, s * edge * 0.6, 0.102, edge, edge * 0.8, 0.125, 0.032);
-    for (const end of [-1, 1]) {
-      m.part("octagon", masonry, s * edge, 0.135, end * edge, 0.069, 0.18, 0.069);
-      m.part("octagon", cobalt, s * edge, 0.228, end * edge, 0.074, 0.026, 0.074);
+function village(lot: Lot) {
+  const { country, roof, stone, trim, dark } = lot.p;
+  lot.facade(stone, 0, .526, .826, .858, 1, 3);
+  lot.course(dark, 0, .093, .873, .871);
+  lot.course(trim, .43, .537, .912, .883);
+  lot.window(dark, false, .462, 0, .253, .079, .433);
+  if (!lot.simple) {
+    for (const x of [-.391, -.133, .133, .391]) {
+      lot.course(dark, .071, .483, .041, .072, x, .451);
+      lot.course(roof, .394, .453, .077, .108, x, .46);
+    }
+    for (const z of [-.392, -.132, .132, .392])
+      lot.course(dark, .071, .478, .045, .055, -.423, z);
+    lot.relief(roof, false, .47, 0, .316, .38, .456, .103);
+    lot.steps(false, .441, 0, .325, .109, .126, 2);
+    lot.course(dark, .486, .541, .97, .968);
+  }
+  if (country === "ida") {
+    lot.course(stone, .53, .596, 1, 1);
+    lot.dome(roof, .596, .404, .94);
+  } else if (country === "rina") {
+    lot.course(roof, .523, .81, 1, 1, 0, 0, "hip");
+    lot.course(stone, .81, .91, .34, .36);
+    lot.course(roof, .91, 1, .49, .48, 0, 0, "hip");
+  } else if (country === "determia") {
+    lot.course(roof, .537, .773, 1, 1, 0, 0, "hip");
+    lot.course(trim, .765, .82, .49, .49);
+    for (const x of [-.29, .29]) lot.course(dark, .51, 1, .121, .164, x, -.14);
+  } else {
+    lot.gable(roof, .521, 1, 1, 1, trim);
+    lot.window(stone, false, .501, 0, .16, .58, .784);
+    const x = country === "nosta" ? .271 : -.251;
+    lot.course(dark, .583, .964, .14, .169, x, -.16);
+    lot.course(trim, .917, .976, .177, .211, x, -.16);
+    if (!lot.simple) {
+      for (const z of [-.385, -.128, .128, .385])
+        lot.line(roof, [-.494, .531, z], [0, .985, z], .034);
+      lot.course(dark, .967, .986, .114, .14, x, -.16);
+      lot.relief(dark, false, .485, 0, .821, .526, .578, .044);
+    }
+    if (country === "nosta") {
+      for (const s of [-1, 1])
+        lot.line(porcelain, [s * .48, .534, .489], [0, .97, .489], .035);
+      lot.course(porcelain, .96, 1, .108, .99);
     }
   }
-  m.box(footing, 0, 0.109, -edge, span, 0.14, 0.032);
 }
 
-const stages = [liaoVillage, liaoTown, treatyShops, merchantQuarter, judicialQuarter, bundNeighbourhood, bundSkyline];
-const landmarks = [
-  liaoVillageLandmark, liaoTownLandmark, treatyShopsLandmark, merchantQuarterLandmark,
-  judicialQuarterLandmark, bundNeighbourhoodLandmark, bundSkylineLandmark,
-];
-const widths = [0.47, 0.60, 0.68, 0.77, 0.85, 0.975, 0.975];
-// Small settlements grow across the square. The big districts already reach
-// their tile boundaries, so their additional volume goes into the skyline.
-const footprints = [1.55, 1.39, 1.26, 1.21, 1.12, 1, 1];
-const elevations = [1.36, 1.25, 1.30, 1.24, 1.25, 1.27, 1.24];
-
-interface CityLayout {
-  companions: (model: Miniature, stage: number, enamel: string) => void;
-  skylineFlag?: [x: number, z: number, foot: number, height: number];
+// The flag is folded in two planes across the viewing diagonal. Its light
+// device stays legible on both faces of the fold, clear of a garrison.
+function standard(m: Miniature, p: Glazes, stage: number, height: number, simple: boolean) {
+  const x = stage > 4 ? -.314 : -.293;
+  const z = stage > 4 ? -.241 : -.176;
+  const top = height + (stage > 4 ? .015 : .086);
+  const bottom = stage > 4 ? 0 : height * .32;
+  m.part("octagon", gilt, x, (bottom + top) / 2, z, .024, top - bottom, .024);
+  m.part("gem", gilt, x, top + .018, z, .058, .089, .058);
+  const flag = (u: number, v: number): [number, number, number] => {
+    const fold = Math.sin(u * 1.72 * Math.PI);
+    return [x - u * .157 + fold * .018, top - .011 - v * .16 - .015 * fold, z - u * .157 - fold * .018];
+  };
+  const band = (color: string, low: number, high: number) => {
+    const count = simple ? 2 : 7;
+    for (let i = 0; i < count; i++)
+      m.face(color, [flag(i / count, low), flag((i + 1) / count, low), flag((i + 1) / count, high), flag(i / count, high)]);
+  };
+  band(p.roof, 0, .8);
+  band(porcelain, .8, .921);
+  band(gilt, .921, 1);
+  if (!simple) {
+    for (const y of [top - .024, top - .166, top - .202]) m.part("octagon", p.dark, x, y, z, .035, .014, .035);
+    m.beam(gilt, flag(.055, .008), flag(.055, .915), .012);
+  }
+  const mark = { imperia: "gem", determia: "box", nosta: "spire4", ida: "crown", rina: "octagon" } as const;
+  m.part(mark[p.country], p.country === "nosta" ? p.dark : gilt,
+    ...flag(.34, .41), .06, .078, .06);
 }
 
-export function danubianCity(color: string, level: number, capital: boolean, walls: boolean, layout?: CityLayout) {
-  const stage = Math.min(level, stages.length - 1);
-  const width = widths[stage];
-  const model = new Miniature();
-  const enamel = architecturalEnamel(color);
-  if (layout) {
-    landmarks[stage](model, enamel);
-    layout.companions(model, stage, enamel);
-  } else {
-    stages[stage](model, enamel);
+function fortifications(m: Miniature, p: Glazes, simple: boolean) {
+  const stone = "#afb2bc";
+  const edge = .531;
+  for (const s of [-1, 1]) {
+    m.box(stone, s * edge, .070, 0, .045, .14, edge * 2);
+    m.box(p.dark, s * edge, .14, 0, .050, .025, edge * 2);
+    m.box(stone, 0, .070, s * edge, edge * 2, .14, .046);
+    m.box(p.dark, 0, .14, s * edge, edge * 2, .025, .050);
+    for (const t of [-1, 1]) {
+      const x = s * edge, z = t * edge;
+      m.part("octagon", porcelain, x, .096, z, .114, .192, .114);
+      m.part("octagon", p.dark, x, .17, z, .119, .024, .119);
+      m.part("hip", p.roof, x, .225, z, .126, .074, .126);
+      if (simple) continue;
+      // A corbelled upper gallery leaves a dark reveal between the crown
+      // and the arrow loops. Facets follow the octagonal faces of the tower.
+      m.part("octagon", stone, x, .021, z, .128, .042, .128);
+      m.part("octagon", p.stone, x, .139, z, .13, .022, .13);
+      m.part("gem", gilt, x, .269, z, .036, .043, .036);
+      for (const i of [0, 1, 2, 3]) {
+        const a = (i + .5) * Math.PI / 4;
+        m.box(p.dark, x - .053 * Math.sin(a), .091, z + .053 * Math.cos(a),
+          .012, .048, .009, 0, -a);
+      }
+    }
   }
-  if (walls && stage > 0) fortifications(model, width / 2 - 0.026);
-  if (capital && stage > 0) {
-    if (stage === 6) standard(model, ...(layout?.skylineFlag ?? [0.005, -0.400, 0.836, 0.118]), enamel);
-    else if (stage === 5) standard(model, -0.169, -0.123, 0.643, 0.102, enamel);
-    else standard(model, width / 2 - 0.038, -width / 2 + 0.041, 0.051, 0.18 + stage * 0.04, enamel);
+  m.box(porcelain, 0, .091, edge, .229, .182, .071);
+  m.box(p.dark, 0, .067, edge + .037, .118, .134, .006);
+  m.part("hip", p.roof, 0, .209, edge, .272, .066, .109);
+  if (simple) return;
+  const wall = new Lot(m, p, 0, 0, 1, 1, 1);
+  for (const side of [false, true]) {
+    wall.relief(p.stone, side, edge + .021, 0, .957, .017, .046, .014);
+    for (const sign of [-1, 1]) {
+      wall.relief(porcelain, side, edge + .023, sign * .281, .047, .038, .157, .016);
+      for (const x of [.156, .216, .276, .336, .396, .456]) {
+        wall.relief(p.stone, side, edge - .015, sign * x, .044, .15, .18, .045);
+        wall.relief(stone, side, edge - .018, sign * x, .049, .178, .186, .051);
+      }
+      for (const x of [.14, .241, .335, .439])
+        wall.relief(p.dark, side, edge + .022, sign * x, .012, .079, .113, .004);
+    }
   }
-  const widthScale = footprints[stage];
-  return model.finish().translate(0, -cityStreetDatum, 0).scale(widthScale, elevations[stage], widthScale);
+  wall.arcade(false, .579, .158, 1, 0, .158, .029);
+  for (const x of [-.037, 0, .037])
+    wall.relief(p.trim, false, edge + .04, x, .012, 0, .106, .007);
+  wall.relief(gilt, false, .575, 0, .101, .145, .17, .014);
+  for (const s of [-1, 1]) {
+    wall.course(stone, .17, .22, .032, .032, .109 * s, edge);
+    wall.course(gilt, .189, .235, .017, .017, .109 * s, edge);
+    wall.course(p.roof, .23, .266, .042, .042, .109 * s, edge, "spire4");
+    for (const dy of [.02, .118])
+      wall.relief(p.stone, true, edge + .022, s * .276, .109, dy, dy + .021, .019);
+  }
+}
+
+const widths = [.64, .774, .83, .891, .946, .978, .978];
+const heights = [.317, .53, .617, .716, .861, 1.23, 1.56];
+const thatch = { stone: "#ffdc9c", roof: "#b95c38", trim: "#db914c", dark: "#674044", glass: "#63393a" };
+
+type Companions = (model: Miniature, stage: number, enamel: string) => void;
+
+function city(country: NationId, color: string, level: number, capital: boolean,
+  walls: boolean, variant: number, simple: boolean, companions?: Companions) {
+  const stage = Math.min(level, 6);
+  const m = new Miniature();
+  const p = stage ? glazes(country, color) : { country, ...thatch, accent: porcelain };
+  const h = heights[stage];
+  const lot = stage < 5 ? new Lot(m, p, -.116, -.119, .598, .54, h, simple)
+    : onPodium(new Lot(m, p, -.091, -.092, .268, .277, h, simple), stage === 5 ? .228 : .342);
+  if (stage) landmarks[country](lot, stage);
+  else village(lot);
+  if (companions) companions(m, stage, color);
+  else cityBlocks(m, p, stage, variant, simple);
+  if (stage && walls) fortifications(m, p, simple);
+  if (stage && capital) standard(m, p, stage, h, simple);
+  // Leave a strip outside the lots for the rampart, keeping each roof and
+  // watchtower distinct without encroaching on the neighbouring square.
+  const w = stage && walls ? Math.min(.835, widths[stage]) : widths[stage];
+  return m.finish().scale(w, 1, w);
+}
+
+export const cityVariantCount = 4;
+
+export function nationalCity(country: NationId) {
+  return (color: string, level: number, capital: boolean, walls: boolean, variant = 0, simple = false) =>
+    city(country, color, level, capital, walls, variant, simple);
+}
+
+export function danubianCity(color: string, level: number, capital: boolean, walls: boolean,
+  layout?: { companions: Companions }) {
+  return city("imperia", color, level, capital, walls, 0, false, layout?.companions);
 }

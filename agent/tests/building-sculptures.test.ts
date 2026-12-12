@@ -28,7 +28,11 @@ describe("city improvement sculptures", () => {
       const vertices = mesh.getAttribute("position").count;
       expect(vertices).toBeGreaterThan(previousVertexCount);
       expect(mesh.getAttribute("color").count).toBe(vertices);
-      expect(mesh.index!.count / 3).toBeLessThan(4000);
+      expect(mesh.index!.count / 3).toBeLessThan(9000);
+      const distant = MODEL_SETS.danubian.building(type, "#38635b", tier, true, false, true);
+      expect(distant.index!.count / 3).toBeLessThan(4000);
+      expect(distant.index!.count).toBeLessThan(mesh.index!.count);
+      distant.dispose();
       const captured = MODEL_SETS.danubian.building(type, "#aa5249", tier);
       const originalColors = mesh.getAttribute("color").array;
       expect(captured.getAttribute("color").array.some((value, i) => value !== originalColors[i])).toBe(true);

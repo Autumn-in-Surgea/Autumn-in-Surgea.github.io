@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { OrthographicCamera, Vector3, type BufferGeometry } from "three";
+import { MODEL_SETS, structureVariant } from "../../src/nations/models";
+import { NATIONS } from "../../src/nations/registry";
+
+function fingerprint(geometry: BufferGeometry, attribute: string) {
+  const data = geometry.getAttribute(attribute).array;
+  const words = new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+  let hash = 2166136261;
+  for (const word of words) hash = Math.imul(hash ^ word, 16777619);
+  return hash;
+}
+
+describe("national skylines", () => {
+  it("selects all four district layouts for every nation", () => {
+    for (const nation of NATIONS) {
+      const models = MODEL_SETS[nation.id];
+      const choices = Array.from({ length: 64 }, (_, x) =>
+        structureVariant(models, "national-skylines", { x, y: 1 }));
+      expect(new Set(choices)).toEqual(new Set([0, 1, 2, 3]));
+    }
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6])("sculpts four layouts per country at stage %i in one tile", level => {
+    const layouts = new Set<number>();
+    for (const nation of NATIONS) {
+      const models = MODEL_SETS[nation.id];
+      for (const variant of [0, 1, 2, 3]) {
+        const city = models.city(nation.color, level, level > 0, level > 0, variant);
+        city.computeBoundingBox();
+        const { min, max } = city.boundingBox!;
+        const id = [nation.id, level, variant].join("/");
+        expect(Math.max(-min.x, -min.z, max.x, max.z), id).toBeLessThan(.50);
+        expect(min.y, id).toBeCloseTo(0);
+        expect(max.y, id).toBeLessThan(level === 6 ? 1.66 : level === 5 ? 1.33 : 1.24);
+        expect(Number.isFinite(city.boundingSphere?.radius), id).toBe(true);
+        expect(city.getAttribute("normal").count).toBe(city.getAttribute("position").count);
+        expect(city.getAttribute("color").count).toBe(city.getAttribute("position").count);
+        expect(city.index!.count / 3, id).toBeLessThan(14000);
+        expect(city.index!.array.BYTES_PER_ELEMENT, id).toBe(2);
+        const distant = models.city(nation.color, level, level > 0, level > 0, variant, true);
+        distant.computeBoundingBox();
+        const far = distant.boundingBox!;
+        expect(Math.max(-far.min.x, -far.min.z, far.max.x, far.max.z), id).toBeLessThan(.5);
+        expect(far.min.y, id).toBeCloseTo(0);
+        expect(Math.abs(far.max.y - max.y), id).toBeLessThan(.021);
+        expect(distant.index!.count / 3, id).toBeLessThan(4000);
+        expect(distant.index!.count, id).toBeLessThan(city.index!.count / 2);
+        distant.dispose();
+        layouts.add(fingerprint(city, "position"));
+        city.dispose();
+      }
+    }
+    // Recolouring a shared geometry is insufficient to pass this check.
+    expect(layouts.size).toBe(4 * NATIONS.length);
+  });
+
+  it.each(NATIONS)("raises the $name skyline from levels four to six at both board scales", nation => {
+    const camera = new OrthographicCamera();
+    camera.position.set(-13, 17, 13);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const vertex = new Vector3();
+    for (const simple of [false, true]) for (const variant of [0, 1, 2, 3]) {
+      const [fourth, fifth, sixth] = [4, 5, 6].map(level => {
+        const city = MODEL_SETS[nation.id].city(nation.color, level, false, false, variant, simple);
+        const position = city.getAttribute("position");
+        let top = 0;
+        for (let i = 0; i < position.count; i++) {
+          vertex.fromBufferAttribute(position, i).applyMatrix4(camera.matrixWorldInverse);
+          top = Math.max(top, vertex.y);
+        }
+        city.dispose();
+        return top;
+      });
+      expect(fifth - fourth).toBeGreaterThan(.09);
+      expect(sixth - fifth).toBeGreaterThan(.19);
+    }
+  });
+
+  it.each(NATIONS)("grows the $name skyline, retaining owner paint at every stage", nation => {
+    const { city } = MODEL_SETS[nation.id];
+    let previous = 0;
+    for (let level = 1; level <= 6; level++) {
+      const base = city(nation.color, level, false, false);
+      const repainted = city("#a954ad", level, false, false);
+      expect(fingerprint(base, "position")).toBe(fingerprint(repainted, "position"));
+      expect(fingerprint(base, "color")).not.toBe(fingerprint(repainted, "color"));
+      base.computeBoundingBox();
+      expect(base.boundingBox!.max.y).toBeGreaterThan(previous + (level >= 5 ? .28 : .05));
+      previous = base.boundingBox!.max.y;
+      base.dispose();
+      repainted.dispose();
+    }
+  });
+});

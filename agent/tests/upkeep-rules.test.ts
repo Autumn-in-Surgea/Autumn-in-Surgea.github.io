@@ -5,6 +5,9 @@ import {
   getAttackTargets,
   getAvailableActions,
   getCityUnitCount,
+  getPendingUpkeep,
+  getSpendableStars,
+  getUnitTrainingRounds,
   getReachableTiles,
   getUnitUpkeep,
   getUnitsWithAvailableActions,
@@ -32,24 +35,24 @@ function upkeepBattlefield(): GameState {
 }
 
 describe("unit upkeep", () => {
-  it("uses the unit's unlock tier, charging nothing in quick mode and old saves", () => {
+  it("charges one per regular unit regardless of tier, and nothing in quick mode and legacy games", () => {
     const game = upkeepBattlefield();
     const fees: Record<UnitType, number> = {
       warrior: 1,
       rider: 1,
-      defender: 2,
-      archer: 2,
-      swordsman: 3,
-      catapult: 3,
-      knight: 3,
-      mindBender: 3,
-      cloak: 3,
+      defender: 1,
+      archer: 1,
+      swordsman: 1,
+      catapult: 1,
+      knight: 1,
+      mindBender: 1,
+      cloak: 1,
       dagger: 0,
       giant: 0,
       raft: 0,
-      scout: 2,
-      rammer: 2,
-      bomber: 3,
+      scout: 1,
+      rammer: 1,
+      bomber: 1,
       juggernaut: 0,
       dinghy: 0,
       pirate: 0,
@@ -67,6 +70,31 @@ describe("unit upkeep", () => {
     }
   });
 
+  it("forecasts both queues and starts billing on delivery, never while training", () => {
+    const game = upkeepBattlefield();
+    const city = game.cities[0];
+    const raft = addUnit(game, 0, "raft", 2, 2);
+    Object.assign(tileAt(game, raft), { terrain: "shallow", building: "port" });
+    raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
+    expect(getUnitTrainingRounds(game, "knight")).toBe(3);
+    const training = apply(game, { type: "TRAIN", cityId: city.id, unitType: "knight" });
+    let planned = apply(training, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" });
+    const balance = planned.players[0].resources;
+    expect(getPendingUpkeep(planned, 0)).toBe(2);
+    expect(getPendingUpkeep(planned, 1)).toBe(0);
+    expect(getActiveUpkeep(planned, 0)).toBe(0);
+    expect(getSpendableStars(planned, 0)).toBe(balance);
+    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_TRAINING", cityId: city.id }), 0)).toBe(1);
+    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id }), 0)).toBe(1);
+    for (const count of [0, 1, 2]) {
+      planned = apply(apply(planned, END), END);
+      expect(getPendingUpkeep(planned, 0)).toBe(2 - count);
+      expect(getActiveUpkeep(planned, 0)).toBe(count);
+    }
+    expect(planned.players[0].resources).toBe(balance + 6 - 1);
+    expect(apply(planned, END).players[0].resources).toBe(balance + 6 - 3);
+  });
+
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {
     const game = upkeepBattlefield();
     game.nextId = 8;
@@ -78,18 +106,18 @@ describe("unit upkeep", () => {
     game.units.reverse();
     game.players[0].resources = 2;
     game.players[1].resources = 1;
-    expect(getActiveUpkeep(game, 0)).toBe(7);
+    expect(getActiveUpkeep(game, 0)).toBe(4);
 
     const next = apply(game, END);
     expect(next.players[0].resources).toBe(0);
     expect(next.players[1].resources).toBe(1);
     expect(next.units.filter((unit) => unit.upkeep === "suspended").map((unit) => unit.id))
-      .toEqual([warrior.id, rider.id, knight.id]);
-    for (const unit of [archer, opponent]) {
+      .toEqual([warrior.id, rider.id]);
+    for (const unit of [knight, archer, opponent]) {
       expect(next.units.find((candidate) => candidate.id === unit.id)?.upkeep).toBeUndefined();
     }
     expect(getActiveUpkeep(next, 0)).toBe(2);
-    expect(getActiveUpkeep(next, 1)).toBe(3);
+    expect(getActiveUpkeep(next, 1)).toBe(1);
   });
 
   it("keeps the original recruitment priority after a unit changes owner", () => {
@@ -134,10 +162,10 @@ describe("unit upkeep", () => {
     pending.players[0].resources = 1;
     expect(applyAction(pending, reactivate).ok).toBe(false);
     expect(getUnitsWithAvailableActions(pending).has(archer.id)).toBe(false);
-    pending.players[0].resources = 4;
+    pending.players[0].resources = 2;
     const reactivated = apply(pending, reactivate);
     expect(reactivated.units[0].upkeep).toBeUndefined();
-    expect(reactivated.players[0].resources).toBe(2);
+    expect(reactivated.players[0].resources).toBe(1);
     expect(getReachableTiles(reactivated, archer.id).length).toBeGreaterThan(0);
     expect(applyAction(reactivated, reactivate).ok).toBe(false);
 
@@ -213,7 +241,7 @@ describe("unit upkeep", () => {
     const converted = apply(afterAttack, { type: "CONVERT", unitId: converter.id, targetId: enemy.id });
     expect(converted.units.find((unit) => unit.id === enemy.id)).toMatchObject({ owner: 0, upkeep: "suspended" });
     expect(applyAction(converted, { type: "REACTIVATE", unitId: enemy.id }).ok).toBe(false);
-    expect(getActiveUpkeep(converted, 0)).toBe(4);
+    expect(getActiveUpkeep(converted, 0)).toBe(2);
   });
 
   it("holds a converted troop inactive until it finishes a full turn with its new owner", () => {

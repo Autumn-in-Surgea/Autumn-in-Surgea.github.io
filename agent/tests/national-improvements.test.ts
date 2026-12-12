@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { BUILDINGS } from "../../src/game/data/config";
+import { MODEL_SETS } from "../../src/nations/models";
+import { NATIONS } from "../../src/nations/registry";
+import { setMiniatureColor } from "../../src/scene/miniature";
+import { Color, Vector3 } from "three";
+import { windmillHub, windmillRotor } from "../../src/nations/_shared/danubian/workyards";
+
+describe("national facilities", () => {
+  it.each(Object.values(BUILDINGS))("gives $id five structural designs at each of three stages", async ({ id }) => {
+    const outlines = new Set<string>();
+    for (const nation of NATIONS) {
+      const models = MODEL_SETS[nation.id];
+      const enamel = setMiniatureColor(new Color(), nation.boardColor);
+      let height = 0;
+      for (const tier of [1, 2, 3] as const) {
+        const geometry = models.building(id, nation.boardColor, tier);
+        const label = [nation.id, id, tier].join("/");
+        const color = geometry.getAttribute("color");
+        const vertices = geometry.getAttribute("position");
+        let painted = 0;
+        for (let i = 0; i < color.count; i++) {
+          if (Math.abs(enamel.r - color.getX(i)) + Math.abs(enamel.g - color.getY(i)) +
+              Math.abs(enamel.b - color.getZ(i)) < .00001) painted++;
+        }
+        expect(painted, label).toBeGreaterThan(3);
+        expect(color.count, label).toBe(vertices.count);
+        expect(geometry.index!.count / 3, label).toBeLessThan(9000);
+        const distant = models.building(id, nation.boardColor, tier, true, false, true);
+        expect(distant.index!.count / 3, label).toBeLessThan(4000);
+        expect(distant.index!.count, label).toBeLessThan(geometry.index!.count);
+        distant.computeBoundingBox();
+        const { min: low, max: high } = distant.boundingBox!;
+        expect(Math.max(-low.x, -low.z, high.x, high.z), label).toBeLessThanOrEqual(.5);
+        distant.dispose();
+        // Hash only coordinates. Painting a common shape five times would collide.
+        const data = new Uint8Array(vertices.array.buffer, vertices.array.byteOffset, vertices.array.byteLength);
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data.slice())).join(",");
+        expect(outlines.has(hash), label).toBe(false);
+        outlines.add(hash);
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox!;
+        expect(Math.max(-min.x, -min.z, max.x, max.z), label).toBeLessThanOrEqual(.50);
+        expect(max.y, label).toBeGreaterThan(height + .009);
+        height = max.y;
+        geometry.dispose();
+      }
+    }
+  });
+});
+
+it.each([1, 2, 3] as const)("keeps the animated tier %i windmill within the tile throughout a revolution", tier => {
+  const color = NATIONS[0].boardColor;
+  const full = MODEL_SETS.imperia.building("windmill", color, tier);
+  const tower = MODEL_SETS.imperia.building("windmill", color, tier, true, true);
+  const rotor = windmillRotor(color, tier);
+  expect(tower.index!.count + rotor.index!.count).toBe(full.index!.count);
+  const points = rotor.getAttribute("position");
+  const axis = new Vector3(-1, 0, 1).normalize();
+  const hub = new Vector3(...windmillHub(tier));
+  const p = new Vector3();
+  let extent = 0, lowest = Infinity;
+  for (let angle = 0; angle < 2 * Math.PI; angle += Math.PI / 72) {
+    for (let i = 0; i < points.count; i++) {
+      p.fromBufferAttribute(points, i).applyAxisAngle(axis, angle).add(hub);
+      extent = Math.max(extent, Math.abs(p.x), Math.abs(p.z));
+      lowest = Math.min(lowest, p.y);
+    }
+  }
+  expect(lowest).toBeGreaterThan(0);
+  expect(extent).toBeLessThan(.5);
+  tower.dispose();
+  rotor.dispose();
+  full.dispose();
+});

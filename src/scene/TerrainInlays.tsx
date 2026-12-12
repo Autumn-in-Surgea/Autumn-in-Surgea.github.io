@@ -8,7 +8,7 @@ import { foreignTerritoryBrightness, isForeignTerritory } from "./territoryMater
 
 const ignoreRaycast = () => {};
 const material = new THREE.MeshStandardMaterial({
-  color: "#ffffff", roughness: 0.86, metalness: 0.03, side: THREE.DoubleSide, flatShading: true,
+  color: "#ffffff", vertexColors: true, roughness: 0.86, metalness: 0.03, side: THREE.DoubleSide, flatShading: true,
 });
 
 export function terrainInlay(game: GameState, tile: Tile) {
@@ -17,13 +17,13 @@ export function terrainInlay(game: GameState, tile: Tile) {
   if (tile.building) {
     // The ground still shows outside the production footprint. Keep the same
     // native grass/ripple sculpture along an unbuilt corner of the square.
-    return { terrain: tile.terrain, x: .296, z: .335, turn: tile.terrain === "plain" ? .3 : .72 };
+    return { terrain: tile.terrain, x: .296, z: .335, turn: tile.terrain === "plain" ? .3 : -.785 };
   }
   return {
     terrain: tile.terrain,
     x: -0.12,
     z: tile.terrain === "plain" ? -0.14 : 0.055,
-    turn: tile.terrain === "plain" ? 0.3 : 0.72,
+    turn: tile.terrain === "plain" ? 0.3 : -.785,
   };
 }
 
@@ -40,8 +40,13 @@ function InlayBatch({ geometry, placements, offset }: {
     const transform = new THREE.Object3D(), color = new THREE.Color();
     batch.count = placements.length;
     placements.forEach(({ tile, x, z, turn, color: ink }, i) => {
-      transform.position.set(tile.x - offset + x, terrainHeight(tile) + terrainCapOffset + 0.002, tile.y - offset + z);
-      transform.rotation.y = turn;
+      // Decorate the empty surface without making every patch a rubber stamp.
+      const r = Math.sin(tile.id * 13.43 + tile.y * .965);
+      const d = Math.cos(tile.id * 2.03 - tile.x * .47);
+      const shift = tile.building ? 0 : tile.terrain === "plain" ? .17 : .12;
+      transform.position.set(tile.x - offset + x + r*shift, terrainHeight(tile) + terrainCapOffset + 0.002, tile.y - offset + z + d*shift);
+      transform.rotation.y = turn + (tile.terrain === "plain" ? r*.62 : 0);
+      transform.scale.setScalar(tile.building ? .71 : 1 + d * .20);
       transform.updateMatrix();
       batch.setMatrixAt(i, transform.matrix);
       color.set(ink);

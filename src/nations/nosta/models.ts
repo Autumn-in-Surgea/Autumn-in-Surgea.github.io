@@ -1,5 +1,12 @@
-import { danubianModels } from "../_shared/danubian";
 import { nationalUnits } from "../_shared/pawns";
+import { nationalCity, cityVariantCount } from "../_shared/danubian/cities";
+import { nationalBuilding } from "../_shared/danubian/buildings";
 
-export const models = { ...danubianModels, ...nationalUnits("nosta") };
-export { imperialTerrain as terrain } from "../imperia/terrain";
+export const models = {
+  ...nationalUnits("nosta"),
+  city: nationalCity("nosta"),
+  structureVariantCount: cityVariantCount,
+  building: nationalBuilding("nosta"),
+};
+
+export { nostaTerrain as terrain } from "../imperia/terrain";

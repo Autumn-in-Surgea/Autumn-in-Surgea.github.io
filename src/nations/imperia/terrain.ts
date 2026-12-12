@@ -1,75 +1,72 @@
-import * as THREE from "three";
+import { Miniature } from "../../scene/miniature";
 import { lighthouseModel, ruinModel } from "../../scene/architecture";
 import { tileCap, tilePlinth } from "../../scene/BoardFrame";
 import { developedLandscape, grove, mineSeams, mountain, resourceModel } from "../../scene/landscape";
 import type { TerrainAssets } from "../terrainAssets";
+import type { NationId } from "../types";
 
-type Point = [number, number, number];
-
-function makeRelief(positions: number[]) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function grassSprig() {
-  const positions: number[] = [];
-  function blade(x: number, z: number, lean: number, height: number, width: number) {
-    const foot: Point = [x, 0, z], tip: Point = [x + lean, height, z - 0.02];
-    const fold: Point = [x + lean*0.22, height*0.51, z + 0.008];
-    const left: Point = [fold[0] - width, fold[1], z];
-    const right: Point = [fold[0] + width, fold[1], z];
-    positions.push(...foot,...fold,...left, ...foot,...right,...fold, ...left,...fold,...tip, ...fold,...right,...tip);
+// Folded leaves have a sunlit midrib and a darker underside. Use the same
+// batch for distant patches of each regional pasture.
+function grassPatch(ink: string, country: NationId) {
+  const m = new Miniature();
+  for (const [x,z,d] of [[0,0,1],[.089,.039,.54],[-.069,-.074,.36]]) {
+    for (let i=0;i<5;i++) {
+      const a=i*2.399, lean=.35+.11*i;
+      const h=(.105+.023*Math.sin(i*1.13))*d;
+      m.part("gem",ink,x+d*.033*Math.sin(a),h*.44,z+d*.033*Math.cos(a),.033*d,h,.019*d,lean,a);
+    }
+    m.part("gem",ink,x,.006,z,.102*d,.014,.075*d);
   }
-  blade(0, 0, -0.065, 0.075, 0.010);
-  blade(0.004, -0.003, 0.018, 0.106, 0.011);
-  blade(0.007, 0, 0.066, 0.059, 0.010);
-  blade(0.078, -0.035, 0.025, 0.053, 0.008);
-  return makeRelief(positions);
+  const flower = country === "nosta" ? "#ffe3a0" : country === "determia" ? "#ddfbff" : "#ffedba";
+  for (const i of [-1,1]) {
+    m.part("gem",flower,.035*i,.095,-.018,.033,.029,.036);
+    m.part("gem",ink,-.094,.006,.035*i,.041,.021,.028);
+  }
+  return m.finish();
 }
 
-function ripplePair() {
-  const positions: number[] = [];
-  // Taper both ends of the strokes; each crest covers just a fraction of one square.
-  function stroke(x: number, z: number, length: number, bend: number, halfWidth: number) {
-    const left: Point[] = [], right: Point[] = [];
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6, arch = Math.sin(u * Math.PI);
-      const a = x + length * (u - 0.5), b = z - bend*arch;
-      left.push([a, 0.001 + 0.004*arch, b - halfWidth*arch]);
-      right.push([a, 0.001, b + halfWidth*arch]);
-      if (i > 0) {
-        if (i > 1) positions.push(...left[i-1], ...right[i-1], ...left[i]);
-        if (i < 6) positions.push(...right[i-1], ...right[i], ...left[i]);
-      }
+function makeWaves() {
+  const m = new Miniature();
+  for (const [x,z,r] of [[0,0,.157],[.086,.065,.078],[-.107,-.068,.046]]) {
+    for (let i=-3;i<3;i++){
+      const t=(i+.5)/3;
+      const width = r*(1-t*t)*.14;
+      m.part("gem","#ffffff",x+r*t,.004,z+.032*t*t,.46*r,.008,width,.06,-.39*t);
     }
   }
-  stroke(0, 0, 0.31, 0.032, 0.011);
-  stroke(0.045, 0.063, 0.185, 0.024, 0.009);
-  return makeRelief(positions);
+  return m.finish();
+}
+const waves = makeWaves();
+const shell = { cap: tileCap, plinth: tilePlinth, plinthColor: "#bc9061" };
+function landscape(id: NationId, plain: string, forest: string, rock: string, grassInk: string): TerrainAssets {
+  return {
+    shells: {
+      plain: { ...shell, color: plain },
+      forest: { ...shell, color: forest },
+      mountain: { ...shell, color: rock, plinthColor: "#818299" },
+      shallow: { ...shell, color: "#41bcca", plinthColor: "#207fa0" },
+      deep: { ...shell, color: "#2575b3", plinthColor: "#224c86" },
+    },
+    details: id === "imperia" ? { forest: grove, mountain } : {
+      forest: (simple,layout) => grove(simple,layout,id),
+      mountain: (simple,layout) => mountain(simple,layout,id),
+    },
+    developed: id === "imperia" ? developedLandscape :
+      (site, simple, part, layout) => developedLandscape(site, simple, part, layout, id),
+    resource: resourceModel,
+    mineSeams,
+    ruin: ruinModel,
+    lighthouse: lighthouseModel,
+    inlays: {
+      plain: { geometry: grassPatch(grassInk, id), color: "#ffffff" },
+      shallow: { geometry: waves, color: "#9ee9e4" },
+      deep: { geometry: waves, color: "#509ed2" },
+    },
+  };
 }
 
-const grass = grassSprig(), ripples = ripplePair();
-const shell = { cap: tileCap, plinth: tilePlinth, plinthColor: "#74604b" };
-
-export const imperialTerrain = {
-  shells: {
-    plain: { ...shell, color: "#7d895c" },
-    forest: { ...shell, color: "#4f6b55" },
-    mountain: { ...shell, color: "#827668" },
-    shallow: { ...shell, color: "#527a77", plinthColor: "#3e5856" },
-    deep: { ...shell, color: "#314d62", plinthColor: "#293d4b" },
-  },
-  details: { forest: grove, mountain },
-  developed: developedLandscape,
-  resource: resourceModel,
-  mineSeams,
-  ruin: ruinModel,
-  lighthouse: lighthouseModel,
-  inlays: {
-    plain: { geometry: grass, color: "#93976c" },
-    shallow: { geometry: ripples, color: "#719390" },
-    deep: { geometry: ripples, color: "#4e6b80" },
-  },
-} satisfies TerrainAssets;
+export const imperialTerrain = landscape("imperia", "#a3c774", "#75af69", "#9ba5a1", "#779949");
+export const determiaTerrain = landscape("determia", "#a7cbbb", "#79ada4", "#a6b4c9", "#70a08e");
+export const nostaTerrain = landscape("nosta", "#d3cc83", "#a9b164", "#b3aa94", "#a29752");
+export const idaTerrain = landscape("ida", "#bdcf71", "#84b768", "#c0a392", "#91a343");
+export const rinaTerrain = landscape("rina", "#89d09b", "#5db788", "#86b6ac", "#56a77a");

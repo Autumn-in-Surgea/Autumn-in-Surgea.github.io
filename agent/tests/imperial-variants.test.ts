@@ -114,6 +114,7 @@ describe("Imperial architecture variations", () => {
     expect(cityAppearance(game.players, { ...neutral, owner: 0 }, "nosta").modelSet).toBe("imperia");
     const nosta = game.players.find(player => player.civilization === "nosta")!;
     expect(cityAppearance(game.players, { ...neutral, owner: nosta.id }, "imperia").modelSet).toBe("nosta");
-    expect(structureVariant(MODEL_SETS.nosta, game.options.seed, neutral)).toBeUndefined();
+    expect(structureVariant(MODEL_SETS.nosta, game.options.seed, neutral))
+      .toBe(structureVariant(MODEL_SETS.imperia, game.options.seed, neutral));
   });
 });

@@ -11,12 +11,14 @@ import {
   Building2,
   Gem,
   Palette,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import {
   TECHNOLOGIES,
   getActiveUpkeep,
   getIncome,
+  getPendingUpkeep,
   getSpendableStars,
   getTechCost,
   getScore,
@@ -42,17 +44,19 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
   const player = game.players[0];
   const income = getIncome(game, 0);
   const upkeep = getActiveUpkeep(game, 0);
+  const pending = getPendingUpkeep(game, 0);
   const spendable = getSpendableStars(game, 0);
   const overspending = !!player.allowOverspend;
   const toggle: Action = { type: "SET_OVERSPEND", enabled: !overspending };
   const netIncome = income - upkeep;
+  const projected = netIncome - pending;
   return (
     <Modal title="星星" onClose={onClose} menuSurface>
       <dl className="star-budget">
         <div className="setting-row"><dt>星星余额</dt><dd><AnimatedNumber value={player.resources} /></dd></div>
         <div className="setting-row"><dt>每回合收入</dt><dd><AnimatedNumber value={income} prefix="+" /></dd></div>
-        <div className="setting-row"><dt>下次维护费</dt><dd><AnimatedNumber value={-upkeep} prefix={upkeep ? undefined : "−"} /></dd></div>
-        <div className="setting-row"><dt>净收入</dt><dd><AnimatedNumber value={netIncome} prefix={netIncome >= 0 ? "+" : undefined} /></dd></div>
+        <div className="setting-row"><dt>现役维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
+        <div className="setting-row"><dt>当前净收入</dt><dd data-deficit={netIncome < 0}><AnimatedNumber value={netIncome} prefix={netIncome > 0 ? "+" : undefined} /></dd></div>
         <div className="setting-row"><dt><strong>可支配星星</strong></dt><dd><strong><AnimatedNumber value={spendable} /></strong></dd></div>
       </dl>
       <button type="button" className="setting-row" role="switch" aria-checked={overspending}
@@ -64,6 +68,27 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
         <small id="overspend-help">允许动用维护费</small>
         <i className={`toggle ${overspending ? "on" : ""}`} aria-hidden="true" />
       </button>
+      <section className="upkeep-forecast" aria-label="交付后收支预估">
+        <dl className="star-budget">
+          <div className="setting-row">
+            <dt>训练与改装新增维护费</dt>
+            <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
+          </div>
+          <div className="setting-row">
+            <dt><strong>全部交付后预计净收入</strong></dt>
+            <dd data-deficit={projected < 0}>
+              <AnimatedNumber value={projected} prefix={projected > 0 ? "+" : undefined} suffix=" 星/回合" />
+            </dd>
+          </div>
+        </dl>
+        <p>按当前收入估算。交付前不扣新增维护费。</p>
+        {projected < 0 && (
+          <p className="upkeep-warning" role="status">
+            <TriangleAlert size={17} aria-hidden="true" />
+            <span>预计每回合赤字 <AnimatedNumber value={-projected} /> 星。回合结束时，付不起维护费的单位将停用。</span>
+          </p>
+        )}
+      </section>
     </Modal>
   );
 }
@@ -79,6 +104,7 @@ export function TechPanel({
 }) {
   const player = game.players[0];
   const busy = useGameStore(state => state.busy || !!state.playbackStep || !!state.eventNotice);
+  const nation = getNation(player.civilization);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const inspectedButton = useRef<HTMLButtonElement>(null);
   const roots = TECHNOLOGIES.filter((t) => !t.prerequisites.length);
@@ -138,6 +164,11 @@ export function TechPanel({
           className="tech-connections"
           aria-hidden="true"
         >
+          <g className="tech-rings" fill="none" stroke="currentColor">
+            {[16, 30, 43].map(radius => <circle key={radius} cx="50" cy="50" r={radius} />)}
+            <circle cx="50" cy="50" r="46" strokeDasharray=".14 2.26855" strokeWidth="1.15" />
+            <circle cx="50" cy="50" r="47" />
+          </g>
           {nodes.map((n) => {
             const p = n.parent
               ? nodes.find((a) => a.tech.id === n.parent)
@@ -150,17 +181,17 @@ export function TechPanel({
                   y1={p.y}
                   x2={n.x}
                   y2={n.y}
-                  className={
-                    player.technologies.includes(n.tech.id) ? "complete" : ""
-                  }
+                  className={player.technologies.includes(n.tech.id) ? "complete" : undefined}
+                  data-selected={inspectedId === n.tech.id || undefined}
                 />
               )
             );
           })}
         </svg>
         <div className="tech-center" style={{ borderColor: player.color }}>
+          {nation && <NationEmblem nation={nation} />}
           <strong>{player.name}</strong>
-          <span>科技</span>
+          {!nation && <span>科技</span>}
         </div>
         {nodes.map(({ tech, x, y }) => {
           const done = player.technologies.includes(tech.id);

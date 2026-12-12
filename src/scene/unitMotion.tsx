@@ -10,6 +10,8 @@ import { terrainHeight } from "./models";
 import { planUnitTurns, unitFacingAt, unitFacingYaw } from "./unitFacing";
 import {
   carryHeight,
+  pickUpPulse,
+  landingPulse,
   clampProgress,
   easeInOut,
   easeOut,
@@ -338,8 +340,13 @@ export function useUnitMotion(
   offset: number,
   reducedMotion: boolean,
   onFinish: (id: string, serial: number) => void,
+  selected: boolean,
 ) {
   const playback = usePlaybackClock();
+  const pressedAt = useRef(-Infinity);
+  useLayoutEffect(() => {
+    pressedAt.current = selected && !reducedMotion ? playback.time : -Infinity;
+  }, [selected, reducedMotion, playback]);
   const root = useRef<THREE.Group>(null);
   const model = useRef<THREE.Group>(null);
   const label = useRef<THREE.Group>(null);
@@ -511,6 +518,10 @@ export function useUnitMotion(
     const spawn = state.appear
       ? easeOut(elapsed / unitAppearDuration(state.trained))
       : 1;
+    const picking = !moving && !attack && !hit && !cue.dying
+      ? pickUpPulse((playback.time - pressedAt.current)/1000) : 0;
+    const squash = .115*picking + (moving && !afloat ? landingPulse(moveProgress)*.14 : 0);
+    const tide = afloat && !moving && !attack && !cue.dying ? Math.sin(playback.time*.0026 + record.unit.x*1.4 + record.unit.y) : 0;
     const spawnScale = state.appear
       ? 0.6 + 0.4 * spawn + Math.sin(spawn * Math.PI) * 0.08
       : 1;
@@ -525,16 +536,17 @@ export function useUnitMotion(
     model.current.rotation.set(
       (attack?.pitch ?? 0) * upright + carryPitch + hit * (1 - topple) * 0.18 + topple * (fall ? 1.22 : 0.24),
       yaw,
-      rock + hit * 0.07 + topple * (fall ? 0.20 : 1.18),
+      rock + tide*.026 + hit * 0.07 + topple * (fall ? 0.20 : 1.18),
       "YXZ",
     );
     model.current.position.set(
       (attack?.x ?? 0) * remaining + (contact?.x ?? 0) * knockback + (fall?.x ?? 0) * fallSlide,
-      (attack?.y ?? 0) * upright + lift + hit * (1 - topple) * 0.035 - topple * 0.06 - (1 - deathScale) * 0.07,
+      (attack?.y ?? 0) * upright + lift + Math.max(0, -picking)*.27 + tide*.012 + hit * (1 - topple) * 0.035 - topple * 0.06 - (1 - deathScale) * 0.07,
       (attack?.z ?? 0) * remaining + (contact?.z ?? 0) * knockback + (fall?.z ?? 0) * fallSlide,
     );
     label.current?.position.copy(model.current.position);
-    model.current.scale.setScalar(spawnScale * deathScale);
+    const scale = spawnScale * deathScale;
+    model.current.scale.set(scale*(1+squash*.56), scale*(1-squash), scale*(1+squash*.56));
     if (state.dying && death >= 1 && !state.finished) {
       state.finished = true;
       onFinish(record.unit.id, state.serial);

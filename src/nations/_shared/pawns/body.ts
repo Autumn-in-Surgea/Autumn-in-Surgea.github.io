@@ -1,388 +1,114 @@
-import * as THREE from "three";
-import type { PawnProfile, HandPose } from "./roles";
+import type { UnitType } from "../../../game/types";
+import { head } from "./head";
+import { enamel, gilt, glint, ink, pearl, sides, silver, type Figure, type Point } from "./sculpt";
 
-const finishes = new Map<string, THREE.MeshStandardMaterial>();
-function finish(color: string, gloss = 0.52, metalness = 0) {
-  const key = [color, gloss, metalness].join("/");
-  if (!finishes.has(key)) {
-    const material = new THREE.MeshStandardMaterial({ color, roughness: gloss, metalness });
-    material.name = "Satin " + color;
-    finishes.set(key, material);
-  }
-  return finishes.get(key)!;
-}
+const gloves = "#ffdfbc";
+export type Hands = [left: Point, right: Point];
 
-function mount(
-  parent: THREE.Group,
-  name: string,
-  geometry: THREE.BufferGeometry,
-  material: THREE.Material,
-) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = name;
-  mesh.castShadow = mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-// Closed lathe profiles preserve the silhouette from every nation-facing angle.
-const turnedShapes = new Map<string, THREE.BufferGeometry>();
-const latheSides = 48;
-const coatDepth = 0.88;
-const coatProfile = [
-  [0, 0.132],
-  [0.341, 0.132],
-  [0.365, 0.15],
-  [0.382, 0.187],
-  [0.385, 0.224],
-  [0.38, 0.27],
-  [0.365, 0.317],
-  [0.339, 0.367],
-  [0.295, 0.433],
-  [0.247, 0.504],
-  [0.21, 0.574],
-  [0.198, 0.625],
-  [0.202, 0.685],
-  [0.222, 0.73],
-  [0.254, 0.775],
-  [0.268, 0.813],
-  [0.254, 0.847],
-  [0.201, 0.878],
-  [0.132, 0.908],
-  [0, 0.908],
-];
-
-function turned(
-  parent: THREE.Group,
-  name: string,
-  profile: number[][],
-  depth: number,
-  material: THREE.Material,
-) {
-  let geometry = turnedShapes.get(name);
-  if (!geometry) {
-    geometry = new THREE.LatheGeometry(
-      profile.map(([r, y]) => new THREE.Vector2(r, y)),
-      latheSides,
-    );
-    turnedShapes.set(name, geometry);
-  }
-  const mesh = mount(parent, name, geometry, material);
-  mesh.scale.z = depth;
-  return mesh;
-}
-
-const mittenShape = new THREE.SphereGeometry(1, 18, 12);
-function mittenSleeve(
-  parent: THREE.Group,
-  side: number,
-  grip: number[],
-  cloth: THREE.Material,
-  wood: THREE.Material,
-) {
-  const target = new THREE.Vector3(...grip);
-  const shoulder = new THREE.Vector3(side * 0.21, 0.804, 0.018);
-  const bend = shoulder.clone().lerp(target, 0.53);
-  bend.x += side * 0.048;
-  bend.y -= 0.032;
-  bend.z -= 0.017;
-  const curve = new THREE.QuadraticBezierCurve3(shoulder, bend, target);
-  const stations = [
-    [0, 0.051],
-    [0.11, 0.102],
-    [0.27, 0.122],
-    [0.56, 0.109],
-    [0.78, 0.092],
-    [0.91, 0.081],
-    [0.96, 0.079],
-  ];
-  const vertices = [],
-    indices = [];
-  const segments = 16;
-  for (const [t, r] of stations) {
-    const center = curve.getPoint(t),
-      tangent = curve.getTangent(t);
-    const across = new THREE.Vector3(0, 0, 1).cross(tangent).normalize();
-    const fore = tangent.clone().cross(across).normalize();
-    for (let i = 0; i < segments; i++) {
-      const angle = (2 * Math.PI * i) / segments;
-      const point = center
-        .clone()
-        .addScaledVector(across, r * Math.cos(angle))
-        .addScaledVector(fore, r * 0.9 * Math.sin(angle));
-      vertices.push(...point.toArray());
+function collar(f: Figure, type: UnitType) {
+  const { shade, trim, scarf } = f.colors;
+  f.loft(type === "knight" ? silver : scarf, [
+    [.356,.137,.124],[.373,.153,.134],[.4,.148,.127],[.419,.114,.114],
+  ],16);
+  if (f.nation === "nosta") {
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI * i / 6;
+      f.bead(trim,.141*Math.cos(a),.38,.117*Math.sin(a),.087,.079);
+    }
+  } else if (f.nation === "ida" || type === "dagger") {
+    // Doubled satin ribbons catch the light along the upper edge.
+    for (const s of sides) {
+      const edge: Point[] = [[s*.115,.4,.07],[s*.183,.391,.212],
+        [s*.213,.369+s*.02,.299],[s*.263,.402+s*.064,.373]];
+      const lower: Point[] = [[s*.109,.334,.074],[s*.178,.305,.21],
+        [s*.204,.296+s*.022,.286],[s*.243,.298+s*.056,.333]];
+      for (let i=1;i<edge.length;i++)
+        f.facet(type === "dagger" ? enamel : scarf,[edge[i-1],edge[i],lower[i],lower[i-1]],true);
+      f.rod(glint,edge[2],edge[3],.009,4);
+    }
+  } else if (f.nation === "rina") {
+    for (const s of sides) {
+      f.rod(trim,[s*.129,.385,-.08],[0,.311,-.135],.04,4);
+      f.rod(shade,[s*.127,.368,-.082],[0,.3,-.135],.014,4);
+    }
+    f.bead(scarf,0,.321,-.146,.052,.072,.033);
+  } else {
+    for (const s of sides) {
+      f.bead(trim,s*.153,.377,.01,.115,.057,.169);
+      f.bead(shade,s*.151,.39,.01,.101,.039,.137);
+      for (const z of [-.042,0,.042])
+        f.bead(trim,s*.204,.363,z,.021,.046,.023);
     }
   }
-  for (let j = 0; j < stations.length - 1; j++) {
-    for (let i = 0; i < segments; i++) {
-      const a = j * segments + i,
-        b = j * segments + ((i + 1) % segments);
-      indices.push(a, b, a + segments, b, b + segments, a + segments);
+  f.bead(gilt,0,.359,-.136,.048,.06,.029);
+  f.bead(f.colors.shade,0,.358,-.15,.028,.035,.019);
+}
+
+function breastplate(f: Figure) {
+  const { shade } = f.colors;
+  f.loft(silver,[[.263,.132,.117],[.307,.151,.132],[.344,.157,.135],[.367,.136,.114]],"cut");
+  f.rod(gilt,[0,.267,-.119],[0,.359,-.144],.019,4);
+  for (const s of sides) {
+    f.facet("#82a1bd",[[0,.267,-.122],[s*.104,.275,-.121],[s*.116,.334,-.133],[0,.306,-.143]],true);
+    f.rod(pearl,[s*.082,.337,-.138],[0,.316,-.146],.012,4);
+    f.rod(shade,[s*.092,.31,-.135],[0,.294,-.141],.013,4);
+    f.loft(silver,[[.326,.059,.076,s*.177,.014],[.364,.056,.08,s*.178,.014],
+      [.386,.038,.049,s*.164,.014]],8);
+    f.drum(gilt,s*.175,.324,.014,.125,.013,.162,8);
+  }
+}
+
+// The hem is at .185 and the soles at .119, on top of the enamel base.
+export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false) {
+  const { shade, trim } = f.colors;
+  const medic = type === "mindBender", covert = type === "dagger" || type === "cloak";
+  const wool = medic ? pearl : covert ? shade : enamel;
+  if (!seated) {
+    for (const s of sides) {
+      const x = s*.075, z = s*.022;
+      f.loft(ink,[
+        [.119,.056,.084,x,z-.036],[.125,.064,.095,x,z-.036],[.139,.067,.098,x,z-.036],
+      ],16);
+      f.loft("#433455", [
+        [.138,.067,.098,x,z-.036],[.153,.069,.099,x,z-.036],
+        [.173,.065,.092,x,z-.031],[.183,.06,.079,x,z-.022],
+        [.197,.056,.063,x,z-.005],[.224,.054,.058,x,z],
+      ],16);
+      f.bead("#866283",x,.168,z-.121,.055,.011,.014);
+    }
+    f.loft(shade,[[.182,.142,.118],[.191,.158,.126],[.22,.151,.125]],16);
+    f.loft(trim,[[.194,.158,.129],[.205,.159,.13]],16);
+  }
+  f.loft(wool,[[.202,.155,.13],[.21,.162,.132],[.27,.133,.109],
+    [.314,.148,.126],[.354,.146,.119],[.391,.093,.092]],16);
+  f.loft(ink,[[.238,.154,.125],[.274,.146,.115]],16);
+  f.block(gilt,0,.255,-.118,.059,.041,.015);
+  f.block(shade,0,.255,-.127,.034,.019,.007);
+  if (type === "knight" || type === "swordsman") breastplate(f);
+  else {
+    f.rod(covert ? enamel : medic ? shade : trim,[.116,.379,-.099],[-.086,.267,-.116],.038,4);
+    for (const x of [-.056,.046]) {
+      f.bead(gilt,x,.292,-.122,.023);
+      f.bead(gilt,x,.333,-.122,.023);
     }
   }
-  const tube = new THREE.BufferGeometry();
-  tube.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  tube.setIndex(indices);
-  tube.computeVertexNormals();
-  const sideName = side < 0 ? "Left" : "Right";
-  mount(parent, sideName + " sleeve", tube, cloth);
-  const hand = mount(parent, sideName + " mitten grip", mittenShape, wood);
-  hand.position.copy(target);
-  hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.94));
-  hand.scale.set(0.086, 0.108, 0.092);
-}
-
-// Style A's original four octagonal sections, preserved in local head space.
-const chinHeight = 0.956;
-const verticalHeadScale = 1.1;
-const horizontalHeadScale = 0.9;
-const headSize = 0.9;
-
-let headShape: THREE.BufferGeometry | undefined;
-function carvedHeadGeometry() {
-  if (headShape) return headShape;
-  const sections = [
-    [1.073, 0.187, 0.133, 0.064, -0.008, 0.003],
-    [1.128, 0.243, 0.189, 0.067, -0.008, 0.017],
-    [1.333, 0.295, 0.206, 0.078, -0.006, 0.009],
-    [1.444, 0.289, 0.19, 0.068, -0.006, -0.008],
-  ];
-  const headSection = ([y, w, d, b, x, z]: number[]) =>
-    [
-      [-w + b, d],
-      [w - b, d],
-      [w, d - b],
-      [w, -d + b],
-      [w - b, -d],
-      [-w + b, -d],
-      [-w, -d + b],
-      [-w, d - b],
-    ].map(([dx, dz]) => [dx + x, y - 1.073, dz + z]);
-  const ringAt = (y: number) => {
-    const next = sections.findIndex((r) => r[0] >= y);
-    if (next < 1) return headSection(sections[0]);
-    const a = sections[next - 1],
-      b = sections[next],
-      t = (y - a[0]) / (b[0] - a[0]);
-    return headSection(a.map((v, i) => v + (b[i] - v) * t));
-  };
-  // Keep the square lower face. Chamfer the upper corners inward where a
-  // circular hatband seats on them, just as a carver would undercut the rim.
-  const ringLimits = [
-    [1.073],
-    [1.128],
-    [1.303],
-    [1.337, 0.315, 0.274],
-    [1.377, 0.289, 0.225],
-    [1.444, 0.281, 0.219],
-  ];
-  const rings = ringLimits.map(([y, rx, rz]) =>
-    ringAt(y).map(([x, h, z]) => {
-      const factor = rx ? Math.max(1, Math.hypot(x / rx, (z - 0.002) / rz)) : 1;
-      return [x / factor, h, 0.002 + (z - 0.002) / factor];
-    }),
-  );
-  const points: number[] = [];
-  const triangle = (a: number[], b: number[], c: number[]) => points.push(...a, ...b, ...c);
-  for (let layer = 1; layer < rings.length; layer++) {
-    const lo = rings[layer - 1],
-      hi = rings[layer];
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
-      triangle(lo[i], lo[j], hi[j]);
-      triangle(lo[i], hi[j], hi[i]);
-    }
+  for (const s of sides) {
+    const grip = hands[s < 0 ? 0 : 1], elbow: Point = [s*.174,.298,.014];
+    f.loft(wool,[[.254,.046,.039,s*.178,.015],[.294,.067,.067,s*.173,.017],
+      [.329,.07,.076,s*.161,.014],[.364,.066,.068,s*.146,.009],[.385,.036,.041,s*.135,.007]],12);
+    // The same round cuff and glove follow each grip without flattening the
+    // fist, even for an almost fully extended arm.
+    f.along(elbow,grip,h => {
+      const wrist = Math.max(h-.032,h*.56);
+      f.loft(wool,[[-.048,.034,.036],[-.027,.061,.059],[.008,.07,.069],
+        [wrist-.023,.066,.064],[wrist,.054,.054]],12);
+      f.loft(medic || covert ? enamel : shade,[[wrist-.029,.066,.065],[wrist-.009,.069,.068],
+        [wrist+.002,.061,.06]],12);
+      f.drum(trim,0,wrist-.025,0,.139,.013,.137,12);
+    });
+    f.bead(covert ? ink : gloves,...grip,.116,.118,.116);
+    f.bead(covert ? ink : gloves,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
   }
-  const lo = rings[0],
-    hi = rings[rings.length - 1];
-  for (let i = 1; i < 7; i++) {
-    triangle(lo[0], lo[i + 1], lo[i]);
-    triangle(hi[0], hi[i], hi[i + 1]);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  geometry.computeVertexNormals();
-  headShape = geometry;
-  return geometry;
-}
-
-function squareHead(parent: THREE.Group, wood: THREE.Material) {
-  const head = mount(parent, "Blank carved square head", carvedHeadGeometry(), wood);
-  head.position.set(0, chinHeight, 0.012);
-  head.scale.set(1.1 * horizontalHeadScale, 1.15 * verticalHeadScale, 1.13).multiplyScalar(headSize);
-}
-
-// Follow the turned coat closely so the leather lies flat on the uniform.
-let strapGeometry: THREE.BufferGeometry | undefined;
-function fittedSling() {
-  if (strapGeometry) return strapGeometry;
-
-  const sections = 96,
-    points = [],
-    indices = [];
-  const crossSection = [
-    [-1, 0.003],
-    [-0.87, 0.008],
-    [0, 0.009],
-    [0.87, 0.008],
-    [1, 0.003],
-    [0.94, -0.002],
-    [-0.94, -0.002],
-  ];
-  for (let i = 0; i < sections; i++) {
-    const angle = (2 * Math.PI * i) / sections;
-    const slope = Math.cos(angle + 0.12);
-    const height = 0.613 + 0.191 * Math.sin(angle + 0.12);
-    const halfWidth = 0.034 * Math.hypot(1, slope);
-    // A cross section of the turned coat is a 48-sided ellipse. Interpolate
-    // its two enclosing stations, then project onto the nearest polygon side.
-    const x = Math.sin(angle),
-      z = Math.cos(angle);
-    const step = (2 * Math.PI) / latheSides;
-    const theta = Math.atan2(x, z / coatDepth);
-    const across = theta - (Math.floor(theta / step) + 0.5) * step;
-    const projection = Math.cos(step * 0.5) / (Math.cos(across) * Math.hypot(x, z / coatDepth));
-    for (const [t, relief] of crossSection) {
-      const y = height + t * halfWidth;
-      const i = coatProfile.findIndex((station) => station[1] >= y);
-      const [r0, y0] = coatProfile[i - 1],
-        [r1, y1] = coatProfile[i];
-      const radius = THREE.MathUtils.lerp(r0, r1, (y - y0) / (y1 - y0)) * projection + relief;
-      points.push(x * radius, y, z * radius);
-    }
-  }
-  const width = crossSection.length;
-  for (let i = 0; i < sections; i++) {
-    for (let j = 0; j < width; j++) {
-      const a = i * width + j,
-        b = ((i + 1) % sections) * width + j;
-      const c = i * width + ((j + 1) % width),
-        d = ((i + 1) % sections) * width + ((j + 1) % width);
-      indices.push(a, b, d, a, d, c);
-    }
-  }
-  strapGeometry = new THREE.BufferGeometry();
-  strapGeometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  strapGeometry.setIndex(indices);
-  strapGeometry.computeVertexNormals();
-  return strapGeometry;
-}
-
-function dress(parent: THREE.Group, coat: THREE.Mesh, leather: THREE.Material, brass: THREE.Material) {
-  mount(parent, "Crossbody leather strap", fittedSling(), leather);
-  // Seat the button directly on the curved chest of the coat.
-  coat.updateWorldMatrix(true, false);
-  const angle = 0.04,
-    outward = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
-  const ray = new THREE.Raycaster(
-    new THREE.Vector3(0, 0.803, 0).addScaledVector(outward, 1),
-    outward.clone().negate(),
-  );
-  const hit = ray.intersectObject(coat, false)[0];
-  const button = turned(
-    parent,
-    "Single brass coat button",
-    [
-      [0, -0.009],
-      [0.041, -0.009],
-      [0.049, -0.003],
-      [0.051, 0.004],
-      [0.047, 0.012],
-      [0.038, 0.019],
-      [0.021, 0.023],
-      [0, 0.024],
-    ],
-    1,
-    brass,
-  );
-  button.position.copy(hit.point);
-  const normal = hit.face!.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(coat.matrixWorld));
-  button.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
-}
-
-export function makePawnBody(profile: PawnProfile, grip: HandPose) {
-  const root = new THREE.Group();
-  root.name = "Turned wood pawn";
-  root.userData = { style: "B" };
-  const paint = finish(profile.coat);
-  const collar = finish(profile.fold, 0.6);
-  const wood = finish("#e3ad78", 0.49);
-  const walnut = finish("#53362b", 0.4);
-  const shade = finish(profile.boots, 0.48);
-  const inlay = finish("#c5a567", 0.36, 0.38);
-
-  turned(
-    root,
-    "Turned walnut foot",
-    [
-      [0, 0.015],
-      [0.34, 0.015],
-      [0.383, 0.023],
-      [0.409, 0.043],
-      [0.424, 0.071],
-      [0.426, 0.094],
-      [0.42, 0.109],
-      [0.403, 0.121],
-      [0.368, 0.128],
-      [0.357, 0.144],
-      [0.353, 0.153],
-      [0, 0.153],
-    ],
-    0.93,
-    walnut,
-  );
-  turned(
-    root,
-    "Metal thread",
-    [
-      [0.424, 0.07],
-      [0.427, 0.074],
-      [0.427, 0.08],
-      [0.425, 0.083],
-    ],
-    0.93,
-    inlay,
-  );
-  const coat = turned(root, "Bell coat", coatProfile, coatDepth, paint);
-  turned(
-    root,
-    "Inlaid coat hem",
-    [
-      [0.3825, 0.202],
-      [0.3873, 0.21],
-      [0.3873, 0.222],
-      [0.3855, 0.23],
-    ],
-    0.88,
-    shade,
-  );
-  turned(
-    root,
-    "Standing collar",
-    [
-      [0, 0.893],
-      [0.151, 0.893],
-      [0.157, 0.909],
-      [0.151, 0.924],
-      [0.139, 0.948],
-      [0.126, 0.962],
-      [0, 0.962],
-    ],
-    0.88,
-    collar,
-  );
-  const darkStrap = profile.darkStrap;
-  const strap = finish(darkStrap ? "#73503b" : "#ab7751", 0.77);
-  dress(root, coat, strap, finish("#e9b96e", 0.4, 0.36));
-  squareHead(root, wood);
-
-  mittenSleeve(root, -1, grip.other ?? [-0.315, 0.549, 0.107], paint, wood);
-  mittenSleeve(root, 1, grip.hand, paint, wood);
-  const socket = new THREE.Group();
-  socket.name = "Hat socket";
-  const brimHeight = chinHeight + (1.318 - chinHeight) * verticalHeadScale * headSize;
-  socket.position.set(0, brimHeight, 0.012 + (0.006 - 0.012) * headSize);
-  socket.scale.set(1.095, 1.055, 1.16);
-  root.add(socket);
-  return root;
+  collar(f,type);
+  head(f,type);
 }

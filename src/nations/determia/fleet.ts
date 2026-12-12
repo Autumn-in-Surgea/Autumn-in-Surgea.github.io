@@ -1,22 +1,16 @@
-import { glass, white, type FleetArt } from "../_shared/pawns/fleetOutfits";
+import { enamel, pearl, silver, sides, type Figure } from "../_shared/pawns/sculpt";
 
-const paint = { hull: "#465f70", roof: "#a6bbc1", sail: "#91aeb8" };
+export function pennant(f: Figure) {
+  f.block(enamel,0,0,.081,.014,.133,.168);
+  f.block(pearl,0,0,.082,.019,.023,.166);
+  f.block(pearl,0,0,.067,.021,.133,.026);
+}
 
-export const fleet = {
-  paint,
-  deck({ body, enamel }) {
-    const { hull, roof } = paint;
-    // A bridge with cantilevered shoulders and a transverse survey beam.
-    body.part("bevel", hull, 0, .035, 0, .144, .071, .112);
-    body.part("hip", glass, 0, .083, -.008, .180, .049, .119, Math.PI);
-    enamel.part("bevel", white, 0, .111, -.008, .188, .018, .123);
-    body.part("bevel", roof, 0, .133, 0, .077, .033, .069);
-    body.beam(hull, [-.091, .159, -.002], [.090, .159, -.002], .026);
-    for (const side of [-1, 1])
-      body.part("bevel", roof, side * .093, .160, -.002, .033, .047, .045);
-  },
-  ensign: [
-    { cut: [[0,0],[.56,0],[.56,.96],[0,.96]] },
-    { cut: [[.56,0],[.95,.02],[.95,.57],[.56,.96]] },
-  ],
-} satisfies FleetArt;
+export function deckhouse(f: Figure) {
+  f.block(silver,0,.041,0,.194,.087,.146);
+  for (const s of sides) {
+    f.block(enamel,s*.088,.076,0,.039,.153,.083);
+    f.block(f.colors.scarf,s*.088,.151,0,.039,.025,.087);
+  }
+  f.block(f.colors.shade,0,.104,0,.12,.049,.125);
+}

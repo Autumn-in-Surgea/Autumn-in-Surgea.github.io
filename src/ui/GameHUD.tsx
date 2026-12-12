@@ -1,8 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ArrowUp, BookOpen, Building2, Check, Handshake, Settings2, Trophy, UsersRound, X } from "lucide-react";
+import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Settings2, Trophy, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
 import type { Action, GameState } from "../game/types";
+import { getNation } from "../nations/registry";
+import { NationEmblem } from "./NationEmblem";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { ResourceIcon } from "./Common";
@@ -18,12 +20,14 @@ interface Props {
   onDiplomacy: () => void;
   onSettings: () => void;
   onStars: () => void;
+  onNextUnit: () => void;
+  hasDestinations: boolean;
   target: string | null;
 }
 
 export function GameHUD({
   selectionRequest, upgradePending, game, onCommand, onTech, onDiplomacy,
-  onSettings, onStars, target,
+  onSettings, onStars, onNextUnit, hasDestinations, target,
 }: Props) {
   const {
     selectedTile, selectedUnit, busy, playbackStep, eventNotice, aiError,
@@ -44,6 +48,8 @@ export function GameHUD({
     setNotice: state.setNotice,
   })));
 
+  const nation = getNation(game.players[0].civilization);
+  const resetCamera = useGameStore(state => state.resetCamera);
   const currentSelection = useMemo(() => {
     if (selectedTile === null) return null;
     const cityId = game.tiles[selectedTile]?.cityId;
@@ -85,13 +91,15 @@ export function GameHUD({
     <>
       <header className="hud-statbar" aria-label="对局统计">
         <div className="hud-statbar-inner">
-          <div className="hud-stat hud-round" aria-label={`第 ${game.round} 回合`}>
+          <button type="button" className="hud-stat hud-round" onClick={resetCamera} disabled={locked}
+            aria-label={`第 ${game.round} 回合，重置视角`} title="重置视角">
+            {nation ? <NationEmblem nation={nation} className="hud-crest" /> : <Compass aria-hidden="true" />}
             <span>回合</span>
             <div className="hud-round-value">
               <strong><AnimatedNumber value={game.round} /></strong>
               {game.options.mode === "score" && <span>/{game.options.maxRounds}</span>}
             </div>
-          </div>
+          </button>
           {game.options.quickMode === false ? (
             <button className="hud-stat hud-stars" type="button" aria-haspopup="dialog"
               aria-label={`星星明细，${starsLabel}`} title="星星明细" data-overspend={!!game.players[0].allowOverspend}
@@ -100,9 +108,10 @@ export function GameHUD({
           <div className="hud-stat" aria-label={`${cities} 座城市`}>
             <Building2 size={17} aria-hidden="true" /><strong data-wide-count={cities >= 100}><AnimatedNumber value={cities} /></strong>
           </div>
-          <div className="hud-stat" aria-label={`${units} 个单位`}>
+          <button className="hud-stat hud-units" type="button" aria-label={`${units} 个单位，下一个待行动单位`}
+            title="下一个待行动单位 (N)" disabled={locked} onClick={onNextUnit}>
             <UsersRound size={17} aria-hidden="true" /><strong data-wide-count={units >= 100}><AnimatedNumber value={units} /></strong>
-          </div>
+          </button>
           <div className="hud-stat" aria-label={`分数 ${score}`}>
             <Trophy size={17} aria-hidden="true" /><strong data-wide-count={score >= 10000}><AnimatedNumber value={score} /></strong>
           </div>
@@ -130,6 +139,8 @@ export function GameHUD({
                   city={selection.city}
                   showCityStats={cityDetails === "panel"}
                   target={selection.target}
+                  hasDestinations={hasDestinations}
+                  onSelectCity={() => select(selection.tileId)}
                   busy={locked || !active}
                   onCommand={onCommand}
                 />
@@ -151,7 +162,7 @@ export function GameHUD({
             {busy || playbackStep
               ? <span className="spinner" aria-hidden="true" />
               : upgradePending ? <ArrowUp size={21} aria-hidden="true" /> : <Check size={21} aria-hidden="true" />}
-            <strong>结束回合</strong>
+            <strong>{busy ? "等待对手" : upgradePending ? "选择奖励" : "结束回合"}</strong>
           </button>
         </nav>
       </footer>

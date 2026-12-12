@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { easeInOut } from "./motion";
@@ -6,18 +6,17 @@ import { easeInOut } from "./motion";
 type Highlight = "selection" | "target";
 type Outline = Highlight | "hover" | "reachable";
 
-const opacity = 0.7;
+const opacity = .93;
 const highlights = {
   selection: { rim: "#af7b29", light: "#fff0a9", glow: "#eab351" },
-  target: { rim: "#a53932", light: "#ff8f79", glow: "#ed6046" },
-  reachable: { rim: "#245f4d", light: "#64e8be", glow: "#63bd8d" },
+  target: { rim: "#982035", light: "#ff665f", glow: "#ed6046" },
+  reachable: { rim: "#155471", light: "#93fff3", glow: "#57c9c1" },
   hover: { rim: "#9a9178", light: "#f6f0d9", glow: "#f6f0d9" },
 };
 const highlightPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const ignoreRaycast = () => {};
 
-// The dot and the rim share the same material, so 70% is their combined
-// coverage even where their soft edges meet.
+// Notched corners leave the middle of every reachable edge open.
 function luminousMaterial(kind: Outline, round = false) {
   const palette = highlights[kind];
   const dot = !round && (kind === "reachable" || kind === "target");
@@ -27,10 +26,10 @@ function luminousMaterial(kind: Outline, round = false) {
       light: { value: new THREE.Color(palette.light) },
       glow: { value: new THREE.Color(palette.glow) },
       opacity: { value: opacity },
-      radius: { value: round ? 0.364 : 0.404 },
-      thickness: { value: kind === "hover" ? 0.021 : 0.039 },
+      radius: { value: round ? .372 : .43 },
+      thickness: { value: kind === "hover" ? .016 : dot ? .021 : .037 },
       rounded: { value: round ? 1 : 0 },
-      dotRadius: { value: dot ? 0.093 : 0 },
+      dotRadius: { value: dot ? .114 : 0 },
       dotPosition: { value: new THREE.Vector2(kind === "target" ? 0.255 : 0, kind === "target" ? 0.255 : 0) },
     },
     transparent: true,
@@ -66,10 +65,14 @@ function luminousMaterial(kind: Outline, round = false) {
         vec3 color = mix(mix(glow, rim, edge), light, core);
 
         if (dotRadius > 0.0) {
+          float corner = smoothstep(.29,.36,min(abs(tilePoint.x),abs(tilePoint.y)));
+          coverage *= corner * (dotPosition.x > 0. ? .91 : .51);
           float distanceToDot = length(tilePoint - dotPosition);
           float dotEdge = 1.0 - smoothstep(dotRadius - aa * 0.6, dotRadius + aa * 0.6, distanceToDot);
           float dotCore = 1.0 - smoothstep(dotRadius * 0.66, dotRadius * 0.66 + aa, distanceToDot);
-          color = mix(color, mix(rim, light, dotCore), dotEdge);
+          float glint = 1. - smoothstep(.023,.032,length(tilePoint - dotPosition + vec2(-.027,.026)));
+          vec3 bead = mix(rim, mix(light,vec3(1.),glint*.83), dotCore);
+          color = mix(color, bead, dotEdge);
           coverage = max(coverage, dotEdge);
         }
 
@@ -92,9 +95,21 @@ const ringMaterials = {
   target: luminousMaterial("target", true),
 };
 
-export function SquareOutline({ kind, height }: { kind: Outline; height: number }) {
+export function SquareOutline({ kind, height, reducedMotion }: { kind: Outline; height: number; reducedMotion: boolean }) {
+  const square = useRef<THREE.Mesh>(null);
+  const age = useRef(0);
+  useLayoutEffect(() => {
+    age.current = reducedMotion || kind === "hover" ? 1 : 0;
+    square.current?.scale.setScalar(age.current ? 1 : .65);
+  },[kind,reducedMotion]);
+  useFrame((_,dt) => {
+    if (age.current >= 1 || !square.current) return;
+    const t = age.current = Math.min(1,age.current+Math.min(dt,.055)/.245);
+    square.current.scale.setScalar(1 - .35*(1-t)**2*Math.cos(t*5.2));
+  });
   return (
     <mesh
+      ref={square}
       name={`tile-highlight-${kind}`}
       position={[0, height, 0]}
       geometry={highlightPlane}

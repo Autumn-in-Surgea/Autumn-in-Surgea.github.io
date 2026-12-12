@@ -39,7 +39,14 @@ export function bridgeBanks({ tile, tiles, size, explored }: SpanProps) {
 }
 
 const pier = new Miniature();
-pier.part("bevel", "#898572", 0, 0.5, 0, 1, 1, 1);
+pier.part("octagon", "#636783", 0, .44, 0, 1.45, .88, 1.35);
+pier.part("octagon", "#f2d8ad", 0, .91, 0, 1.61, .18, 1.49);
+pier.part("octagon", "#474762", 0, .75, 0, 1.52, .053, 1.42);
+pier.part("octagon", "#85869f", 0, .099, 0, 1.73, .198, 1.55);
+for (const side of [-1,1]) {
+  pier.box("#a69b91", side*.727, .48, 0, .13, .56, .27);
+  pier.box("#a69b91", 0, .48, side*.676, .28, .56, .112);
+}
 const pierGeometry = pier.finish();
 
 /** Keeps both ends flush with their banks and extends the footings into the water. */

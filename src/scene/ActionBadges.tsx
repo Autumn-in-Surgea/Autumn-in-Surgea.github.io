@@ -58,7 +58,7 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
   const cityBadges = new Map<number, MapBadge>();
   const trainingBadges = new Map<number, MapBadge>();
   const unitBadges: MapBadge[] = [];
-  const highRises = new Set<number>();
+  const roofClearance = new Map<number, number>();
 
   function unitPosition(tileId: number, unit: Unit): MapBadge["position"] {
     const tile = game.tiles[tileId];
@@ -67,7 +67,7 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     // Keep action badges above the carving, including units garrisoning a tall city.
     return [
       unit.x - offset + garrisonShift,
-      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type) + 0.34, highRises.has(tileId) ? 1.69 : 0),
+      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type) + 0.34, roofClearance.get(tileId) ?? 0),
       unit.y - offset + garrisonShift,
     ];
   }
@@ -80,8 +80,9 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     const z = city.y - offset;
     const unit = garrisons.get(tileId);
     const highRise = city.owner !== null && city.level >= 6;
-    if (highRise) highRises.add(tileId);
-    const cityTop: MapBadge["position"] = [x - 0.12, floor + (highRise ? 1.24 : 1.05), z - 0.12];
+    const clearance = highRise ? 1.69 : city.owner !== null && city.level === 5 ? 1.36 : 1.05;
+    if (city.owner !== null && city.level >= 5) roofClearance.set(tileId, clearance);
+    const cityTop: MapBadge["position"] = [x - 0.12, floor + clearance, z - 0.12];
     if (city.owner === 0 && city.training) {
       const top = unit ? Math.max(cityTop[1], unitPosition(tileId, unit)[1]) : cityTop[1];
       trainingBadges.set(tileId, {

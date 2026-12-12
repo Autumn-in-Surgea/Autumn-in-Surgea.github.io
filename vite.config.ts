@@ -32,13 +32,13 @@ export default defineConfig({
             purpose: "any",
           },
           {
-            src: "icons/surgea-5b34254e-app-512.png",
+            src: "icons/surgea-harbour-app-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "any",
           },
           {
-            src: "icons/surgea-5b34254e-app-maskable-512.png",
+            src: "icons/surgea-harbour-app-maskable-512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",
@@ -64,9 +64,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          three: ["three", "@react-three/fiber"],
-          react: ["react", "react-dom", "zustand"],
+        // Keep the engine, WebGL renderer and UI runtime independently cacheable.
+        manualChunks(id) {
+          if (!id.includes("/node_modules/")) return;
+          if (id.endsWith("/three/build/three.core.js")) return "three-core";
+          if (id.includes("/three/")) return "three-renderer";
+          if (id.includes("/@react-three/") || id.includes("/react-reconciler/")) return "fiber";
+          if (/\/(react|react-dom|scheduler|zustand)\//.test(id)) return "react";
         },
       },
     },

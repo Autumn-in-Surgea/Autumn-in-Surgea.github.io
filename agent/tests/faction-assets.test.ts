@@ -114,7 +114,7 @@ describe("Danubian cities", () => {
     mesh.material.dispose();
   });
 
-  it("keeps streets open to the ground and lines all four edges with low houses at five and high buildings at six", () => {
+  it("keeps streets open and raises all four edges from a mid-rise district at five to high-rises at six", () => {
     const ray = new Raycaster();
     const origin = new Vector3(), down = new Vector3(0, -1, 0);
     for (const level of [5, 6]) {
@@ -126,7 +126,7 @@ describe("Danubian cities", () => {
       for (const edge of [-0.425, 0.425]) {
         const positions = Array.from({ length: 15 }, (_, i) => (i - 7) * 0.06);
         for (const heights of [positions.map(z => heightAt(edge, z)), positions.map(x => heightAt(x, edge))]) {
-          const street = heights.filter(h => level === 5 ? h > 0.08 && h < 0.31 : h > 0.30);
+          const street = heights.filter(h => level === 5 ? h > 0.20 && h < 0.66 : h > 0.42 && h < 1.15);
           expect(street.length).toBeGreaterThanOrEqual(11);
         }
       }

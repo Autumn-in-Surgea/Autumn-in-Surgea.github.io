@@ -1,186 +1,160 @@
 import type { Resource, Tile } from "../game/types";
+import type { NationId } from "../nations/types";
 import { Miniature } from "./miniature";
+import { persimmons, mineral, sheaf, stag } from "./provisions";
+import { crag, foothills } from "./highlands";
+import { woodlandTree } from "./woodland";
 import { fishShoal, seaStar } from "./tidalResources";
 
-const leaves = {
-  fir: ["#2a4035", "#3d5647", "#59725b"],
-  broadleaf: ["#394b38", "#506248", "#738263"],
-};
-const treeBark = "#6c4f38";
+type Site = "forestEdge" | "forestShrine" | "quarry" | "ridge";
+type LandscapePart = "developed" | "standing" | "removed" | "worked";
+type Point = [number, number, number];
 
-// Short trunks and overlapping facets keep a dense stand below the taller pieces.
-function tree(m: Miniature, x: number, z: number, scale: number, kind: keyof typeof leaves, simple: boolean) {
-  const [shade, body, light] = leaves[kind];
-  const y = (h: number) => h * scale;
-  m.part(simple ? "box" : "octagon", treeBark, x, y(0.108), z, y(0.058), y(0.216), y(0.063));
-  if (kind === "fir") {
-    m.part(simple ? "spire4" : "whorl", shade, x, y(0.225), z, y(0.31), y(0.257), y(0.29), 0, 0.23);
-    if (!simple) m.part("spire", body, x - y(0.015), y(0.306), z, y(0.26), y(0.24), y(0.245), 0, -0.13);
-    m.part(simple ? "spire4" : "spire", light, x - y(0.012), y(0.38), z, y(0.19), y(0.29), y(0.19), 0, 0.28);
-    return;
-  }
-  m.part(simple ? "gem" : "crown", shade, x, y(0.24), z, y(0.29), y(0.2), y(0.27), -0.04, 0.22, 0.05);
-  m.part(simple ? "gem" : "crown", body, x - y(0.03), y(0.345), z - y(0.02), y(0.25), y(0.265), y(0.245), 0, -0.17, 0.15);
-  if (!simple) {
-    m.part("gem", light, x - y(0.051), y(0.431), z - y(0.045), y(0.14), y(0.11), y(0.14), 0, 0.31, 0.18);
-    m.part("crown", light, x + y(0.081), y(0.256), z + y(0.063), y(0.155), y(0.151), y(0.15), 0, -0.37, -0.14);
-  }
+// Keep the same cut of the hillside before, during and after construction.
+export function terrainLayout(tile: Pick<Tile, "id" | "x" | "y">) {
+  return Math.imul(tile.id ^ (tile.x * 313 + tile.y * 617), 0x9e3779b1) >>> 30;
 }
 
-// The playable forest and its worksite use the same trees, in the same places.
-// A construction exchange can keep the surviving trunks on screen throughout.
-type LandscapePart = "developed" | "standing" | "removed" | "worked";
-type Site = "forestEdge" | "forestShrine" | "quarry" | "ridge";
-const trees: readonly [number, number, number, keyof typeof leaves][] = [
-  [-.24, -.23, .96, "fir"], [.11, -.24, .69, "broadleaf"],
-  [-.265, .08, .66, "fir"], [.02, .005, .77, "fir"],
-  [.265, -.09, .55, "fir"], [-.085, .29, .47, "broadleaf"],
+// Ground and tree forms belong to the region. Paint on man-made objects follows
+// the owner. Neither requires an extra roll of the game RNG.
+const woods = {
+  imperia: ["#17615b", "#23805b", "#57aa53", "#ec8d29", "#ffc448"],
+  determia: ["#254869", "#247182", "#53abb1", "#92d5d4", "#ecfcff"],
+  nosta: ["#275650", "#39836b", "#7ba150", "#e38b23", "#ffcf4a"],
+  ida: ["#275942", "#5a9734", "#99c743", "#db5433", "#ff9451"],
+  rina: ["#105460", "#128465", "#47b969", "#86d063", "#b4e172"],
+};
+const trunks = "#75442b";
+const trees = [
+  [.275,-.254], [-.092,-.26], [.28,.042],
+  [.002,.015], [-.302,-.035], [.116,.278],
 ];
 
-function cutStump(m: Miniature, x: number, z: number, d: number, h: number) {
-  m.part("octagon", treeBark, x, h / 2, z, d, h, d * .93);
-  m.part("octagon", "#b99b76", x, h - .002, z, d * .84, .004, d * .79);
-  for (const angle of [.3, 2.5, 4.4]) {
-    m.part("hip", treeBark, x + Math.sin(angle) * d * .42, h * .16,
-      z + Math.cos(angle) * d * .42, d * .27, h * .32, d * .63, 0, angle);
+const canopySizes = [
+  [.81,.94,.73,.79,.66,.52],
+  [.93,.63,.88,.52,.77,.71],
+  [.64,.91,.58,.89,.52,.75],
+  [.89,.71,.90,.70,.80,.41],
+];
+function tree(m: Miniature, id: NationId, index: number, simple: boolean, layout: number) {
+  const [x,z] = trees[index];
+  const s = canopySizes[layout][index];
+  const c = woods[id];
+  const autumn = index === [1,2,4,3][layout] || (layout === 0 && index === 5);
+  const kind = id === "rina" ? "cedar" :
+    id === "ida" ? (autumn ? "maple" : "palm") :
+    id === "determia" || (!autumn && (index % 2 === 0 || id === "nosta")) ? "fir" : "maple";
+  if (!simple) {
+    woodlandTree(m, x, z, s, index*.72 + layout*1.42, kind, c, autumn, id === "determia");
+    return;
+  }
+  function foliage(shape: Parameters<Miniature["part"]>[0], paint: string, h: number, w: number, tall: number,
+    dx = 0, dz = 0, d = w) {
+    m.part(shape, paint, x + dx*s, h*s, z + dz*s, w*s, tall*s, d*s, 0, index * .72);
+  }
+  if (kind === "fir") {
+    foliage("spire4", c[0], .232, .35, .30);
+    foliage("spire4", c[id === "determia" ? 4 : 2], .428, .238, .26);
+  } else if (kind === "maple") {
+    foliage("gem", c[autumn ? 3 : 1], .29, .417, .36);
+    foliage("gem", c[autumn ? 4 : 2], .43, .31, .239, .025, -.024);
+  } else if (kind === "cedar") {
+    for (let i = 0; i < 3; i++) {
+      const dx = i === 1 ? -.056 : .026;
+      foliage("gem", c[autumn ? 2 + i : i], .203+i*.127, .41-i*.068, .186, dx, 0, .33-i*.035);
+    }
+  } else {
+    m.beam(trunks, [x,0,z], [x+.019,.405*s,z], .04*s);
+    for (let i = 0; i < 4; i++) {
+      const a = index + i * Math.PI * 2 / 4;
+      m.part("gem", c[1+i%2], x+.099*s*Math.sin(a), .373*s, z+.099*s*Math.cos(a),
+        .146*s, .094*s, .24*s, .24, a, 0);
+    }
+    foliage("gem", c[2], .45, .148, .195);
   }
 }
 
-function forestStand(m: Miniature, simple: boolean, part: LandscapePart | "native", shrine = false) {
-  const native = part === "native";
-  const standing = native || part === "standing" || part === "developed";
-  const worked = part === "worked" || part === "developed";
-  trees.forEach(([x, z, size, species], i) => {
-    const cleared = i === 3 || (i === 5 && !shrine);
-    if ((native || (cleared ? part === "removed" : standing)) && (!simple || i < 4)) {
-      tree(m, x, z, size, species, simple);
+// These slots are reused in the outgoing, stationary and incoming layers so
+// construction removes exactly the crowns that occupied the clearing.
+function thicket(m: Miniature, id: NationId, simple: boolean, layout: number, part: LandscapePart | "native", shrine = false) {
+  for (const [i,[x,z]] of trees.entries()) {
+    const cut = i === 3 || (i === 5 && !shrine);
+    if (part === "native" || (cut ? part === "removed" : part === "standing" || part === "developed")) {
+      tree(m, id, i, simple, layout);
+    } else if (cut && !simple && (part === "developed" || part === "worked")) {
+      const s = canopySizes[layout][i];
+      m.part("octagon", trunks, x, .038*s, z, .135*s, .076*s, .135*s);
+      m.part("octagon", "#ffcd80", x, .077*s, z, .108*s, .006, .108*s);
     }
-    if (worked && cleared && (!simple || i < 4)) {
-      cutStump(m, x, z, i === 3 ? .09 : .066, i === 3 ? .054 : .037);
-    }
-  });
-  if (simple) return;
-  for (const [x, z, size] of [[-.31,.24,.083],[.05,.17,.105],[.32,-.27,.075]]) {
-    const cleared = x === .05;
-    if (!(native || (cleared ? part === "removed" : standing))) continue;
-    m.part("gem", leaves.broadleaf[0], x, .041, z, size, .08, size * .75, 0, .28);
-    m.part("gem", leaves.fir[2], x + size * .31, .032, z + size * .3, size * .62, .055, size * .63);
   }
 }
 
-export function grove(simple: boolean) {
+export function grove(simple: boolean, layout = 0, region: NationId = "imperia") {
   const m = new Miniature();
-  forestStand(m, simple, "native");
+  thicket(m, region, simple, layout, "native");
   return m.finish();
 }
 
-type Point = [number, number, number];
-
-// Unequal ribs break up the ridgeline. Adjacent rings share the snow line and
-// the two rock strata, avoiding seams or floating caps on the steep near face.
-const rockOutline = [
-  [-0.91,-0.42], [-0.23,-0.97], [0.63,-0.78], [0.99,-0.24],
-  [0.7,0.52], [0.14,0.72], [-0.43,0.94], [-0.97,0.31],
-];
-function crag(m: Miniature, x: number, z: number, width: number, depth: number,
-  height: number, turn: number, highPeak: boolean, simple: boolean,
-  drawFace = (color: string, face: Point[]) => m.face(color, face)) {
-  const yawC = Math.cos(turn), yawS = Math.sin(turn);
-  const contour = (radius: number, h: number, dx: number, dz: number, jag: number): Point[] =>
-    rockOutline.map(([a, b], i) => {
-      const u = width * (radius*a + dx), v = depth * (radius*b + dz);
-      const tooth = [0.1, 0.5, -0.38, -0.16, -0.57, 0.25, 0.69, -0.32][i];
-      return [x + yawC*u - yawS*v, height*(h + jag*tooth), z + yawS*u + yawC*v];
+// A mountain is a stack of broken facets with one continuous, asymmetrical
+// snow line. Different cuts give the five regions visibly different ridges.
+const stone = {
+  imperia: ["#58647c", "#85899a", "#aea8a4", "#fff6df"],
+  determia: ["#435b84", "#7089ac", "#a9d2e3", "#f7ffff"],
+  nosta: ["#6a6577", "#9b8691", "#ccad97", "#fff8e4"],
+  ida: ["#785460", "#b06d58", "#e7a16b", "#ffd597"],
+  rina: ["#395872", "#637e85", "#8da596", "#cedfc7"],
+};
+function ridge(m: Miniature, id: NationId, simple: boolean, layout: number, part: LandscapePart | "native") {
+  const palette = stone[id];
+  function peak(x: number, z: number, r: number, height: number, lean: number) {
+    if (!simple) {
+      crag(m, id, palette, x, z, r, height, lean, layout);
+      return;
+    }
+    const count = 5;
+    const broad = id === "rina" || id === "ida";
+    const snow = id === "determia" ? .49 : id === "nosta" ? .59 : .68;
+    const row = (y: number, width: number, rough: number): Point[] => Array.from({length: count}, (_,i) => {
+      const a = (i / count + lean) * 2 * Math.PI;
+      const y1 = y + (i%2 ? rough : -rough);
+      const b = r * (width + (y-y1) * .76);
+      return [x + Math.cos(a)*b + y1*lean*r, height*y1, z + Math.sin(a)*b*.86 - .05*y1];
     });
-  const bands = [
-    { ring: contour(1, 0.002, 0, 0, 0), color: "#525a61" },
-    { ring: contour(0.91, 0.18, 0.009, -0.02, 0.06), color: "#626970" },
-    { ring: contour(0.58, 0.45, -0.035, -0.1, 0.13), color: "#7c7d80" },
-    { ring: contour(0.34, 0.69, -0.105, -0.16, 0.18), color: highPeak ? "#b6b8b4" : "#989184" },
-    { ring: contour(0.16, 0.88, -0.17, -0.14, 0.09), color: highPeak ? "#cbcbc2" : "#aca394" },
-    { ring: contour(0.07, 1, -0.2, -0.17, 0.025), color: "#c5c6bd" },
-  ];
-  const silhouette = simple ? [bands[0], bands[2], bands[3], bands[5]] : bands;
-  for (let j = 1; j < silhouette.length; j++) {
-    const lower = silhouette[j - 1], upper = silhouette[j];
-    for (let i = 0; i < rockOutline.length; i++) {
-      const k = (i+1) % rockOutline.length;
-      drawFace(lower.color, [lower.ring[i], upper.ring[i], lower.ring[k]]);
-      drawFace(lower.color, [upper.ring[i], upper.ring[k], lower.ring[k]]);
+    const rows = [
+      row(0,1,0),
+      row(snow,broad ? .63 : .414,.097),
+      row(1,broad ? .324 : .087,.015),
+    ];
+    for (let layer = 1; layer < rows.length; layer++) {
+      const lo = rows[layer-1], hi = rows[layer];
+      const ink = layer === rows.length-1 ? 3 : 1;
+      for (let i = 0; i < count; i++) {
+        const j = (i+1)%count;
+        m.face(palette[ink], [lo[i], hi[i], hi[j]]);
+        m.face(palette[ink], [lo[i], hi[j], lo[j]]);
+      }
+    }
+    m.face(broad && id === "rina" ? woods[id][1] : palette[3], rows.at(-1)!.reverse());
+  }
+  if (part === "native" || part === "standing" || part === "developed") {
+    const [left,right,turn,x,z,r] = [
+      [.588,.361,.118,-.093,-.147,.317], [.384,.566,-.054,-.166,-.098,.255],
+      [.518,.251,.144,-.045,-.179,.303], [.583,.464,.03,-.139,-.138,.292],
+    ][layout];
+    peak(x,z,r,left,turn);
+    peak(.218,-.125,layout === 1 ? .249 : .223,right,-turn);
+    if (!simple) {
+      peak(-.329,-.022,.136,layout === 2 ? .382 : .245,.15);
+      foothills(m,palette,id,layout);
     }
   }
-  drawFace(highPeak ? "#d5d4cb" : "#b6afa0", silhouette[silhouette.length-1].ring.slice().reverse());
-}
-
-// Remove only the front of the original ridge at the adit. The clipping planes
-// follow the two timber jambs and the back of the cut. The upper strata and
-// snowcap are emitted with the same vertices, even in the distant terrain LOD.
-const quarryCuts = [[0, -.226, 1], [0, -.034, -1], [2, .035, 1]] as const;
-function splitRock(face: Point[], axis: 0 | 2, edge: number, sign: number) {
-  const inside: Point[] = [], outside: Point[] = [];
-  for (let i = 0; i < face.length; i++) {
-    const a = face[i], b = face[(i + 1) % face.length];
-    const da = sign * (a[axis] - edge), db = sign * (b[axis] - edge);
-    if (da >= 0) inside.push(a);
-    if (da <= 0) outside.push(a);
-    if (da * db < 0) {
-      const t = da / (da - db);
-      const p: Point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-      p[axis] = edge;
-      inside.push(p);
-      outside.push(p);
-    }
-  }
-  return { inside, outside };
-}
-
-function quarryFace(m: Miniature, color: string, face: Point[], part: LandscapePart) {
-  const keep = part === "standing" || part === "developed";
-  if (quarryCuts.some(([axis, edge, sign]) => face.every(p => sign * (p[axis] - edge) <= 0))) {
-    if (keep) m.face(color, face);
-    return;
-  }
-  let cut = face;
-  for (const [axis, edge, sign] of quarryCuts) {
-    const { inside, outside } = splitRock(cut, axis, edge, sign);
-    if (keep && outside.length >= 3) m.face(color, outside);
-    cut = inside;
-    if (cut.length < 3) return;
-  }
-  if (part === "removed") m.face(color, cut);
-  if (part !== "worked" && part !== "developed") return;
-  const back = (p: Point): Point => [p[0], p[1], .035];
-  m.face(color, cut.map(back));
-  for (let i = 0; i < cut.length; i++) {
-    const a = cut[i], b = cut[(i + 1) % cut.length];
-    if (a[0] !== b[0] || (a[0] !== -.226 && a[0] !== -.034)) continue;
-    m.face("#535b63", [b, a, back(a), back(b)]);
+  if (part === "native" || part === "removed") {
+    peak(-.113,.135,.157,.204,-.11);
   }
 }
-
-function mountainSpurs(m: Miniature, simple: boolean, part: LandscapePart | "native", quarry: boolean) {
-  const standing = part === "native" || part === "standing" || part === "developed";
-  const removed = part === "native" || part === "removed";
-  if (quarry && part !== "native") {
-    crag(m, -.115, -.14, .32, .28, .57, 0, true, simple, (color, face) => quarryFace(m, color, face, part));
-  } else if (standing) {
-    crag(m, -.115, -.14, .32, .28, .57, 0, true, simple);
-  }
-  if (standing) crag(m, .19, -.098, .205, .22, .34, .43, false, simple);
-  if (simple) return;
-  if (quarry ? removed : standing) crag(m, -.274, .139, .14, .116, .188, -.28, false, true);
-  if (removed) crag(m, -.045, .203, .093, .085, .118, .21, false, true);
-  for (const [x, z, size] of [[-.293,.286,.072],[-.12,.34,.092],[.265,.134,.095]]) {
-    const onTrack = quarry && x === -.12;
-    if (onTrack ? removed : standing) {
-      m.part("crystal", "#848e94", x, size * .35, z, size, size * .7, size * .83, -.18, .37, -.21);
-    }
-  }
-}
-
-export function mountain(simple: boolean) {
+export function mountain(simple: boolean, layout = 0, region: NationId = "imperia") {
   const m = new Miniature();
-  mountainSpurs(m, simple, "native", false);
+  ridge(m, region, simple, layout, "native");
   return m.finish();
 }
 
@@ -191,140 +165,95 @@ export function siteLandscape(tile: Tile): Site | null {
   return null;
 }
 
-export function developedLandscape(kind: Site, simple: boolean, part: LandscapePart = "developed") {
+export function developedLandscape(kind: Site, simple: boolean, part: LandscapePart = "developed", layout = 0, region: NationId = "imperia") {
   const m = new Miniature();
-  if (kind === "forestEdge" || kind === "forestShrine") forestStand(m, simple, part, kind === "forestShrine");
-  else mountainSpurs(m, simple, part, kind === "quarry");
+  if (kind === "forestEdge" || kind === "forestShrine") thicket(m, region, simple, layout, part, kind === "forestShrine");
+  else ridge(m, region, simple, layout, part);
   return m.finish();
 }
 
-function fruitBush(m: Miniature, x: number, z: number, scale: number) {
-  m.beam(treeBark, [x, 0.008, z], [x - 0.017 * scale, 0.144 * scale, z], 0.026 * scale);
-  m.part("crown", "#4b6044", x, 0.125 * scale, z, 0.164 * scale, 0.132 * scale, 0.15 * scale, 0, 0.31);
-  m.part("crown", "#677747", x - 0.028 * scale, 0.175 * scale, z - 0.018 * scale,
-    0.104 * scale, 0.089 * scale, 0.101 * scale, 0, -0.31);
-  for (const [i, [dx, y, dz, width]] of [[-0.05, 0.141, 0.058, 0.043], [0.028, 0.197, 0.034, 0.035],
-    [0.058, 0.136, 0.046, 0.039]].entries()) {
-    m.part("gem", i === 1 ? "#b97951" : "#ab5141", x + dx * scale, y * scale, z + dz * scale,
-      width * scale, width * 0.91 * scale, width * scale, 0.13, i * 0.4, -0.16);
-  }
+export function resourceTurn(kind: Resource, tile: Tile) {
+  return kind === "fruit" || kind === "starfish" ? terrainLayout(tile) * Math.PI / 2 : 0;
 }
 
-// Three pairs of low bushes leave the square's centre open for its piece.
-function orchard(m: Miniature) {
-  for (const [x, z, scale] of [[-0.15, -0.172, 0.68], [0.174, -0.12, 0.69], [-0.10, 0.205, 0.72]]) {
-    fruitBush(m, x - 0.016, z - 0.025, scale);
-    fruitBush(m, x + 0.020, z + 0.043, scale * 0.71);
-  }
-}
-
-function wheatPatch(m: Miniature, centerX: number, centerZ: number, scale: number) {
-  for (const [dx, dz, height, lean] of [[-0.042, -0.017, 0.175, -0.021],
-    [0.009, -0.037, 0.235, 0.012], [0.036, 0.033, 0.202, 0.022]]) {
-    const x = centerX + dx, z = centerZ + dz, h = height * scale;
-    const top = x + lean;
-    m.beam("#8d7543", [x, 0.008, z], [top, h, z], 0.013, 0.011);
-    m.part("gem", "#9d8c53", x + lean * 0.37 + 0.017, h * 0.46, z, 0.025, 0.095, 0.021, 0.12, 0.22, -0.57);
-    for (let row = 0; row < 2; row++) {
-      const spread = 0.021 - row * 0.004, rise = h - 0.04 + row * 0.03;
-      for (const side of [-1, 1]) {
-        m.part("gem", side === 1 ? "#bc9a56" : "#a87e42",
-          top + side * spread * 0.77, rise, z - side * spread * 0.64, 0.039, 0.069, 0.044, 0, 0.69, -side * 0.63);
-      }
+function orchard(m: Miniature, simple: boolean) {
+  // A crescent of bright persimmons and two leaves on each.
+  for (const [x,z,a] of [[-.123,-.168,-.25],[.12,-.177,.32],[-.095,.19,.17]]) {
+    if (!simple) { persimmons(m, x, z, a); continue; }
+    m.part("crown", "#24774a", x,.052,z,.206,.1,.204);
+    for (const d of [-1,1]) {
+      const ox = x + d*.044;
+      m.part("crown", d === 1 ? "#ff7a1a" : "#ed3930",ox,.104,z+.017*d,.115,.108,.129);
+      m.part("gem","#8cd14a",ox-.008,.157,z+.014*d,.092,.038,.057,0,a,.36);
     }
-    m.part("gem", "#cbb176", top + lean * 0.1, h + 0.024, z, 0.026, 0.059, 0.027, 0, 0.2, -lean);
   }
 }
-
-export function standingWheat(m: Miniature) {
-  for (const [x, z, scale] of [[-0.146, -0.15, 0.81], [0.132, -0.14, 0.91],
-    [-0.135, 0.123, 0.76], [0.119, 0.13, 0.86]]) wheatPatch(m, x, z, scale);
-}
-
-export const orePigments = { bedrock: "#505b63", copper: "#a66949", glint: "#c89a72" } as const;
-
-function orePocket(m: Miniature, x: number, z: number, scale: number, angle: number) {
-  m.part("crown", orePigments.bedrock, x, 0.041 * scale, z, 0.199 * scale, 0.082 * scale, 0.153 * scale, -0.09, angle);
-  for (const [dx, dz, width, height, tilt] of [[-0.046, 0.021, 0.063, 0.088, 0.46],
-    [0.008, 0.029, 0.078, 0.108, -0.29], [0.051, -0.013, 0.052, 0.07, 0.32]]) {
-    const ox = x + dx * scale, oz = z + dz * scale, w = width * scale, h = height * scale;
-    const y = h * 0.70;
-    m.part("gem", orePigments.copper, ox, y, oz, w, h, w * 0.82, 0.15, angle, tilt);
-    m.part("gem", orePigments.glint, ox + 0.008, y + 0.012, oz + 0.01,
-      w * 0.64, h * 0.69, w * 0.69, 0.14, angle + 0.03, tilt);
+export function standingWheat(m: Miniature, simple = false) {
+  for (const [index,[x,z]] of [[-.146,-.15],[.132,-.14],[-.135,.123],[.119,.13]].entries()) {
+    if (!simple) { sheaf(m,x,z,index); continue; }
+    for (const i of [-1,0,1]) {
+      const h = i === 0 ? .254 : .209, a = x+i*.084;
+      m.beam("#bb7521", [x,.006,z], [a,h,z+.027*i], .026);
+      m.part("crystal", i === 0 ? "#ffdd50" : "#efa322", a, h-.024, z+.027*i,.068,.163,.071,0,.24,-i*.42);
+      m.part("gem", "#fff5a0", a+i*.018,h+.029,z+.032*i,.061,.062,.051,0,0,-i*.4);
+      m.part("gem", "#ffcc36", x+.042*i,.103,z+.033,.042,.122,.046,.39,0,-i*.65);
+    }
   }
 }
-
-// A mine works the centre pocket into its wagon. Both remaining seams retain
-// their natural coordinates and paint, including during construction playback.
-const orePockets = [
-  [-.147, .289, .78, .18], [.077, .368, 1, -.09], [.343, .176, .77, .34],
-] as const;
-export function oreVein(m: Miniature, omitted?: number) {
-  orePockets.forEach(([x, z, scale, angle], i) => {
-    if (i !== omitted) orePocket(m, x, z, scale, angle);
-  });
+export const orePigments = { bedrock: "#453e56", copper: "#ef782b", glint: "#ffca55" } as const;
+const ores = [[-.147,.289,.83],[.077,.351,1],[.342,.176,.79]];
+function vein(m: Miniature, i: number, simple: boolean) {
+  const [x,z,s] = ores[i];
+  if(!simple) return mineral(m,x,z,s,orePigments);
+  m.part("crown", orePigments.bedrock,x,.045*s,z,.245*s,.093*s,.182*s);
+  for (const d of [0,-1,1]) {
+    m.part("crystal", d === 0 ? orePigments.glint : orePigments.copper,
+      x+d*.062*s,(d ? .079 : .099)*s,z+.026*d,.088*s,.147*s,.085*s,0,.4,-d*.52);
+  }
 }
-
-export function mineSeams(section: "remaining" | "extracted") {
+export function oreVein(m: Miniature, omitted?: number, simple = false) {
+  for (let i = 0; i < ores.length; i++) if (i !== omitted) vein(m,i,simple);
+}
+export function mineSeams(section: "remaining" | "extracted", simple = false) {
   const m = new Miniature();
-  if (section === "remaining") oreVein(m, 1);
-  else orePocket(m, ...orePockets[1]);
+  if (section === "remaining") oreVein(m, 1, simple);
+  else vein(m,1,simple);
   return m.finish();
 }
-
-function carveDeer(m: Miniature, x: number, z: number, size: number, heading: number, adult: boolean) {
-  const cos = Math.cos(heading), sin = Math.sin(heading);
-  function place([a, y, b]: Point): Point {
-    return [x + size * (a * cos + b * sin), y * size, z + size * (-a * sin + b * cos)];
+function deer(m: Miniature, simple: boolean) {
+  if (!simple) {
+    stag(m,-.185,.294,.918,.145,true);
+    stag(m,-.041,.384,.644,-.34,false);
+    stag(m,.299,.207,.776,.33,true);
+    stag(m,.357,.307,.568,.95,false);
+    return;
   }
-  function part(shape: "crown" | "gem", color: string, at: Point,
-    width: number, height: number, depth: number, lean = 0) {
-    m.part(shape, color, ...place(at), width * size, height * size, depth * size, 0, heading, lean);
-  }
-  function beam(color: string, from: Point, to: Point, width: number) {
-    m.beam(color, place(from), place(to), width * size);
-  }
-  part("crown", adult ? "#946343" : "#a77a54", [-0.018, 0.155, 0], 0.193, 0.105, 0.097);
-  part("crown", "#a67851", [0.045, 0.163, 0], 0.123, 0.109, 0.091, -0.12);
-  part("gem", "#d0b996", [-0.099, 0.177, 0], 0.075, 0.067, 0.061, -0.48);
-  beam("#a47550", [0.067, 0.151, 0], [0.118, 0.249, 0.004], 0.054);
-  part("gem", "#c2a47a", [0.109, 0.215, 0.013], 0.046, 0.075, 0.055, -0.39);
-  part("crown", "#b79067", [0.133, 0.255, 0.009], 0.10, 0.066, 0.058, -0.4);
-  part("gem", "#654738", [0.176, 0.242, 0.015], 0.04, 0.027, 0.037, -0.32);
-  for (const side of [-1, 1]) {
-    const hock: Point = [-0.080, 0.076, side * 0.034];
-    beam("#8a6246", [-0.053, 0.14, side * 0.028], hock, 0.029);
-    beam("#704e3c", hock, [-0.066 + side * 0.013, 0.012, side * 0.039], 0.019);
-    beam("#704e3c", [0.051, 0.142, side * 0.033], [0.06 - side * 0.016, 0.012, side * 0.037], 0.02);
-    part("gem", "#b48661", [0.101, 0.282, side * 0.032], 0.041, 0.065, 0.029, 0.6);
-    if (adult) {
-      beam("#a99171", [0.11, 0.277, side * 0.019], [0.081, 0.323, side * 0.045], 0.016);
-      beam("#c0a688", [0.081, 0.323, side * 0.045], [0.049, 0.347, side * 0.062], 0.013);
-      beam("#c0a688", [0.081, 0.323, side * 0.045], [0.092, 0.353, side * 0.054], 0.013);
-    } else {
-      part("gem", "#d0b996", [-0.028, 0.201, side * 0.035], 0.034, 0.023, 0.024);
+  for (const [x,z,s] of [[-.196,.26,1],[.256,.224,.78]]) {
+    const coat = "#ce6a29", foot = "#62332a";
+    const p = (dx:number, h:number, dz:number):Point => [x+dx*s,h*s,z+dz*s];
+    m.part("bevel",coat,...p(0,.112,0),.158*s,.096*s,.086*s);
+    m.part("crown","#ffebbc",...p(.081,.138,0),.047*s,.057*s,.076*s);
+    for (const d of [-1,1]) {
+      for (const a of [-1,1]) m.beam(foot,p(.059*d,0,.035*a), p(.049*d,.096,.031*a),.023*s);
+      m.part("gem",coat,...p(-.078,.221,d*.039),.047*s,.057*s,.038*s,.46);
+      m.part("box","#281c23",...p(-.119,.191,d*.037),.017*s,.018*s,.009*s);
     }
+    m.part("bevel",coat,...p(-.087,.158,0),.064*s,.1*s,.06*s);
+    m.part("bevel","#f79d42",...p(-.107,.19,0),.105*s,.076*s,.079*s);
+    m.part("bevel","#fff1ca",...p(-.152,.17,0),.052*s,.043*s,.056*s);
+    m.box(foot,...p(-.179,.179,0),.022*s,.021*s,.028*s);
+    for (const a of [-.031,.017,.041]) m.part("gem","#fff3da",...p(a,.155,.019),.024*s,.023*s,.031*s);
   }
 }
-
-function deer(m: Miniature) {
-  // Two small pairs occupy gaps on the front lip, clear of the tree crowns.
-  carveDeer(m, -0.18, 0.336, 0.63, -0.10, true);
-  carveDeer(m, -0.066, 0.407, 0.48, 0.22, false);
-  carveDeer(m, 0.258, 0.138, 0.58, -0.84, true);
-  carveDeer(m, 0.336, 0.210, 0.49, -0.63, false);
-}
-
-export function resourceModel(kind: Resource) {
-  if (kind === "fish") return fishShoal();
-  if (kind === "starfish") return seaStar();
+export function resourceModel(kind: Resource, simple = false) {
+  if (kind === "fish") return fishShoal(simple);
+  if (kind === "starfish") return seaStar(simple);
   const m = new Miniature();
   switch (kind) {
-    case "fruit": orchard(m); break;
-    case "crop": standingWheat(m); break;
-    case "ore": oreVein(m); break;
-    case "animal": deer(m); break;
+    case "fruit": orchard(m,simple); break;
+    case "crop": standingWheat(m,simple); break;
+    case "ore": oreVein(m,undefined,simple); break;
+    case "animal": deer(m,simple); break;
   }
   return m.finish();
 }

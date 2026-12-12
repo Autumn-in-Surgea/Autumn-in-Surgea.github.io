@@ -1,42 +1,44 @@
 # 国家资源包
 
-`imperia/`、`determia/`、`nosta/`、`ida/`、`rina/` 分别保存五国的资料。国家目录登记资料、模型和棋子帽型，也可定义独立的地块资产。
+每国一个目录。规则、地图和 AI 通过 [registry.ts](registry.ts) 读取国家资料，棋盘和开局预览通过 [models.ts](models.ts) 选择模型与地貌。下表中的特色造型沿用现有兵种 ID 和数值。
 
-| 文件 | 内容 |
+| 国家目录 | 棋盘色与徽记 | 城市地标 | 兵人和舰船辨识点 |
+| --- | --- | --- | --- |
+| [帝国](imperia/) | 靛紫、殿宇 | 辽构宽檐、青岛街角旅馆、汉口商埠穹顶、沪津钟楼与退台高楼 | 金边翼帽，突击步兵背旗 |
+| [狄忒弥亚](determia/) | 钴蓝、立方体 | 成对信号塔、银白立柱与计算核心 | 双镜测量盔，战壕工兵带冰蓝分片盾 |
+| [诺斯塔](nosta/) | 琥珀金、松树 | 木构会馆、陡山墙与球顶钟楼 | 毛皮帽，胸甲骑兵骑白马 |
+| [艾达](ida/) | 绯红、火焰 | 浅色拱廊、珊瑚红圆顶与双塔 | 羽饰贝雷帽，猎兵有双飘带 |
+| [铃亚](rina/) | 翡翠绿、风帆 | 层叠灯楼与观测仪环 | 双角航海帽，侦察船两侧有浮架 |
+
+## 国家资料和归属
+
+- 各国的 `index.ts` 维护名称、首都、配色、`modelSet`、`terrainVariant` 和图片路径。`opening` 记录开局科技、单位、星星、首都等级及公平模式资源保底。`notices` 保存开局与初次接触提示。调整造型时保留这些开局配置。
+- 城市、设施和单位随当前所有者换装。城市屋面与界面使用 `color`，边界、设施和棋子的阵营色使用 `boardColor`。旧档中的五国按国家 ID 取当前模型色，自定义势力通过 `danubian` 使用帝国造型和自己的颜色。
+- 地貌与中立村落随地块。新地图按最近的初始据点分配 `terrainVariant`，自定义势力采用帝国地貌。易主不改变地块变体。旧档保留原有 ID，缺少该字段时补为 `imperia`。
+
+## 修改模型
+
+各国的 `models.ts` 导出 `models` 和 `terrain`。前者组合 `nationalUnits(id)`、`nationalCity(id)` 和 `nationalBuilding(id)`，后者提供地区地貌。
+
+| 目标 | 文件与入口 |
 | --- | --- |
-| `index.ts` | 国家 ID、中英文名、首都名、配色、开局配置、提示文案、模型键、地块变体 ID |
-| `logo.png` | 网页和 PWA 共用的透明徽标，五国原图存放在 `设定/` |
-| `models.ts` | 导出部队、船舰、城市、建设设施和行动徽标高度，以及该国的地块资产入口 `terrain` |
-| `headwear.ts` | 该国的棋子帽型，步兵、骑手和乘员共用 |
-| `fleet.ts` | 该国舰船的色板、舰桥设备、旗形与旗面图案 |
-| `terrain.ts` | 自定义地块造型时提供格面和底座、自然地形、资源、遗迹、灯塔和表面点缀。共享资产见 `imperia/terrain.ts` |
+| 兵人 | [\_shared/pawns/](./_shared/pawns/) 按国家、兵种和朝向缓存主体与阵营色两个网格。`sculpt.ts` 定义制服配色和几何，`body.ts` 装配身体，`head.ts` 组合各国 `headwear.ts` 与统一脸模，`hair.ts` 构造发束和编发，`face.ts` 绘制表情图集，`equipment.ts`、`land.ts` 负责持物、坐骑与车辆。 |
+| 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
+| 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityBlocks.ts` 排街区，`cityMasonry.ts` 提供共用构件与配色。村落和一至六级城市各有四种布局，由地图种子与坐标决定。七级起沿用六级外观。 |
+| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`ruralKit.ts` 处理国别屋面与墙体，`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
+| 地貌 | [imperia/terrain.ts](imperia/terrain.ts) 集中定义五国格面和地貌入口。[landscape.ts](../scene/landscape.ts) 根据地区和坐标选择树种、山脊与配色。施工前后使用同一布局，保留的树木和岩层原地不动。水面、资源、遗迹与灯塔共用造型。 |
 
-`opening.technologies` 是开局已研究的科技 ID，可填多项。`unit` 是初始兵种 ID，`stars` 是初始星星，`cityLevel` 是首都等级。公平模式可用 `fairDeposit` 配置首都周围对应的地形、资源和数量。`notices.opening` 是该国玩家的开局提示，`notices.firstContact` 是其他玩家第一次遇到该国时看到的文案。
+## 徽记、肖像与图集
 
-`boardColor` 指定本国的高亮识别色，通用于领土边界、陆军圆盘和舰船条带及旗帜。`color` 供城市和界面使用。读入旧档时，棋盘识别色按国家 ID 读取当前资源包。
+从仓库根目录运行 `npm run dev`，浏览器工具直接渲染当前模型。
 
-## 地块资产
+- [兵人图集](http://127.0.0.1:5173/agent/scripts/figure-atlas.html) 可以切换兵种。更新选国页时，选择「各国初始兵种」，点选各国兵人，将 256 × 256 的透明 PNG 保存为对应目录下的 `portrait.png`。
+- [城市图集](http://127.0.0.1:5173/agent/scripts/city-atlas.html) 并排展示五国村落与各级城市，可切换四种街区、首都旗与城墙并保存 PNG。
+- [地貌图集](http://127.0.0.1:5173/agent/scripts/terrain-atlas.html) 展示四种林地和山岭布局、六类资源、遗迹与灯塔。可切换远景模型。
+- [insignia.mjs](../../agent/scripts/insignia.mjs) 保存徽记矢量原稿。运行 `node agent/scripts/insignia.mjs` 会重写五国的 192 × 192 `logo.png` 和 `public/icons/` 下的安装图标。重绘时需让 Node 能加载 `sharp`，可通过 `NODE_PATH` 指向其所在的 `node_modules`。常规构建直接使用仓库内的 PNG。
 
-`terrainVariant` 指定地块使用的国家资产包。公平和故事模式在开图时按最近的开局据点为每个坐标分配变体。自由模式的匿名势力使用帝国变体。五国当前均配置为 `imperia`。
+## 添加国家与验证
 
-变体 ID 随地块存档。占领、砍伐、烧林和种林只更新各自的规则字段。缺少变体字段的旧档会补为 `imperia`。当前棋盘和开局预览统一使用帝国地块资产，ID 仍留给未来的地貌和自然资源包。城市和部队使用当前归属的模型包，中立村落按地块的变体 ID 选择所属国风格。
-
-## 部队造型
-
-五国在各自的 `models.ts` 中调用 `nationalUnits(id)`。共享的风格 B 人物和装备位于 `_shared/pawns/`。修改帽型用本国的 `headwear.ts`，修改职业动作与持物用 `roles.ts` 和 `equipment.ts`，修改马匹、炮组与装甲车的组合用 `land.ts`。七种舰船在 `_shared/pawns/fleet.ts` 中装配，各国的舰桥、旗形和涂装由本国目录的 `fleet.ts` 定义。自由模式的匿名势力使用帝国造型和该势力的棋盘色。
-
-单位在首次显示时合并为主体和阵营色两个网格，后续同国同兵种复用。选择描边、战斗动作与点击检测共用对局中的模型。
-
-## 城市和设施样式
-
-帝国在 `imperia/structures.ts` 登记各级城市的四种样式。城市最高的主楼由共享模型绘制，帝国按发展阶段更换整套配楼、街巷和院落，分别定义在 `liaoCities.ts`、`civicCities.ts` 和 `bundCities.ts`。地图种子和坐标决定样式索引，同一格在读档、升级和回放中选取相同索引。旧档也可即时计算。其他国家可在模型包上提供 `structureVariantCount`，并在 `city` 工厂使用最后一个参数。各类设施在每一发展档统一使用一个帝国造型与配色。设施和道路共用所属城市的档位。城市 1–2 级显示初建设施，3–4 级显示成套工场，5 级起显示带专门生产线、转运设施或配楼的新区。扩建工场保留原生地形，单独添加建筑体量。资源地块与设施共用原生树群、山脊、麦穗和矿脉的造型与坐标。新的地块包应提供已开发地形的常驻部分、清除部分与新增部分，以及矿场保留和采出的矿脉，供施工回放复用。港口、桥梁和道路仍沿地形和连接方向放置。
-
-## 添加国家
-
-1. 复制一个国家目录。给 `index.ts` 设置独立的 `id` 和 `modelSet`，填写资料并替换 `logo.png`。徽标以透明 PNG 导入，当前显示资源为 192 × 192。科技、兵种、地形和资源 ID 参考游戏配置与类型。
-2. 在 `types.ts` 的 `NationId` 中加入国家 ID，在 `registry.ts` 的 `registered` 登记资料包，在 `models.ts` 以新 `modelSet` 键注册模型入口。
-3. 在 `_shared/pawns/sculpt.ts` 中登记帽型，在本国的 `fleet.ts` 中配置舰船配色、旗形与甲板设备，再在 `_shared/pawns/fleet.ts` 中登记。可沿用已有国别的设计。将本国的 `models.ts` 指向所需的 `nationalUnits(...)` 入口。
-4. 从该国的 `models.ts` 导出 `terrain`，并在上级目录 `models.ts` 的 `TERRAIN_ASSETS` 中按国家 ID 注册。可共享帝国资产，也可在本国的 `terrain.ts` 中从 `imperialTerrain` 展开改写需要的资产。若开图时要分配本国变体，将本国 `index.ts` 的 `terrainVariant` 指向本国 ID。地形工厂沿用棋格的标准尺寸和海陆标高。
-5. 公平模式会读取新登记的国家。加入故事模式还需要在固定地图里配置首都位置。运行 `npm test` 和 `npm run build` 验证。
-
-已发布的国家 ID 也用来解析存档里的地块变体。规则、生成器与 AI 读取国家配置，棋盘和开局预览读取渲染资产。
+1. 在 [types.ts](types.ts) 扩充 `NationId`，保留已发布 ID 供读档使用。复制国家目录，更新资料、徽记和肖像，并在 `registry.ts` 的 `registered` 登记。加入故事模式还需在 [storyGeography.ts](../game/map/storyGeography.ts) 指定首都。
+2. 在 `models.ts` 的 `MODEL_SETS` 和 `TERRAIN_ASSETS` 注册新入口。为兵人登记 `uniforms`、`milliners`、`ports`，为建筑补齐 `finishes`、`landmarks`、旗面、街屋和设施屋顶。新增地貌时同步配置格面、林木、山岩及施工变体。
+3. 运行 `npm test`、`npm run build` 和 `npm run verify:pwa`。[回归测试](../../agent/tests/) 中的 `national-units`、`national-cities`、`national-improvements` 检查五国模型差异与棋格边界，`terrain-sculptures` 和 `faction-assets` 覆盖地貌、归属与读档。最后用[五国沙盘](http://127.0.0.1:5173/agent/scripts/board-atlas.html)和各类图集检查小尺寸下的轮廓和配色。

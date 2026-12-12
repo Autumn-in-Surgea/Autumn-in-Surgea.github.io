@@ -1,18 +1,19 @@
 import emblem from "./logo.png";
-import { DEFAULT_TERRAIN_VARIANT, type NationPack } from "../types";
+import portrait from "./portrait.png";
+import { type NationPack } from "../types";
 
 export const nation = {
   id: "determia",
   name: "狄忒弥亚",
   english: "Determia",
   capital: "定衡",
-  color: "#758b99",
-  boardColor: "#a8daff",
-  lightColor: "#d0d8db",
+  color: "#148aec",
+  boardColor: "#148aec",
+  lightColor: "#c4e5ff",
   description: "西北的银灰文明。",
-  images: { emblem },
+  images: { emblem, portrait },
   modelSet: "determia",
-  terrainVariant: DEFAULT_TERRAIN_VARIANT,
+  terrainVariant: "determia" as const,
   opening: {
     technologies: ["strategy"],
     unit: "defender",

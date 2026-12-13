@@ -3,10 +3,11 @@ import { ChevronDown, MapPinned } from "lucide-react";
 import { TECHNOLOGIES } from "../game";
 import type { GameState } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
-import { HEROES, HERO_IDS } from "../game/story/heroes";
-import { getDistricts } from "./StoryControl";
+import { getHeroUnitName, HEROES, HERO_IDS } from "../game/story/heroes";
 import { HeroFace } from "./StoryHeroes";
 import { StoryAtlas } from "./StoryAtlas";
+import "./story.css";
+import "./story-sections.css";
 
 export function StoryOpening({ game }: { game: GameState }) {
   const [expanded, setExpanded] = useState(false);
@@ -14,9 +15,9 @@ export function StoryOpening({ game }: { game: GameState }) {
   if (!campaign) return null;
   const player = game.players[0];
   const cities = game.cities.filter(city => city.owner === 0);
-  const { summary, transport } = getDistricts(game, 0);
   const capital = cities.find(city => city.capitalOf === 0);
   const roster = HERO_IDS.filter(id => HEROES[id].nation === player.civilization);
+  const units = game.units.filter(unit => unit.owner === 0 && unit.heroId);
   return (
     <section className="story-opening" aria-label="开局配置">
       <div>
@@ -33,16 +34,15 @@ export function StoryOpening({ game }: { game: GameState }) {
           </div>
           <dl className="story-facts">
             <div><dt>首都</dt><dd>{capital?.name} · {capital?.level} 级</dd></div>
-            <div><dt>辖区</dt><dd>{cities.length} 城 · {summary}</dd></div>
-            <div><dt>交通</dt><dd>{transport}</dd></div>
+            <div><dt>辖区</dt><dd>{cities.length} 城</dd></div>
             <div><dt>国库</dt><dd>{player.resources} 星</dd></div>
-            <div><dt>和约</dt><dd>{player.peaceWith.map(id => game.players[id].name).join("、") || "无"}</dd></div>
+            {player.peaceWith.length > 0 && <div><dt>和约</dt><dd>{player.peaceWith.map(id => game.players[id].name).join("、")}</dd></div>}
             {game.options.mode === "score" && <div><dt>计分</dt><dd>五国同分开局</dd></div>}
           </dl>
         </div>
         <dl>
-          <div><dt>人物</dt><dd>{roster.map(id => HEROES[id].name).join("、")}</dd></div>
-          <div><dt>科技</dt><dd>{player.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、") || "无"}</dd></div>
+          <div><dt>人物</dt><dd>{units.map(getHeroUnitName).join("、")}</dd></div>
+          {player.technologies.length > 0 && <div><dt>科技</dt><dd>{player.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、")}</dd></div>}
         </dl>
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           <MapPinned size={16} aria-hidden="true" />地图预览 · {game.options.size} × {game.options.size} · {game.cities.length} 城
@@ -51,7 +51,7 @@ export function StoryOpening({ game }: { game: GameState }) {
       </div>
       <div data-expanded={expanded}>
         <StoryAtlas game={game} />
-        <p>{game.options.size} × {game.options.size} · {game.cities.length} 城 · 全图视野</p>
+        <p>地图全开 · 军情随视野更新</p>
       </div>
     </section>
   );

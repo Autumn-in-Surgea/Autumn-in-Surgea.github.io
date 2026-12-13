@@ -1,4 +1,6 @@
+import { UNITS } from "../data/config";
 import { distance } from "../map/generate";
+import { isUnitVisible } from "../rules/sight";
 import type { NationId } from "../../nations/types";
 import type { GameState, HeroId, Unit, UnitType } from "../types";
 
@@ -16,12 +18,12 @@ interface Hero {
 // the institute in Determia while remaining a native of Nosta.
 export const HEROES = {
   myoukin: {
-    name: "华明瑾", nation: "imperia", role: "华氏继承人 · 潮汐感应者", city: "衡宁", type: "mindBender",
-    skill: "金丝雀", description: "在本国领土时，研究费用 −2 星。与折葉相邻再减 1 星。",
+    name: "华明瑾", nation: "imperia", role: "华氏继承人 · 潮汐感应者", city: "中京", type: "mindBender",
+    skill: "金丝雀 · 听潮", description: "本土研究 −3 星。陆地视野 2 格，登船按船种。",
   },
   oriha: {
-    name: "折葉", nation: "imperia", role: "华氏侍从 · 潮汐绝缘体", city: "衡宁", type: "mindBender",
-    skill: "寸步不离", description: "回合开始时，相邻友军生命 +2，明瑾改为 +5。",
+    name: "折葉", nation: "imperia", role: "华氏侍从 · 潮汐绝缘体", city: "中京", type: "mindBender",
+    skill: "寸步不离", description: "回合开始时，自身生命 +5，相邻友军 +2。",
   },
   batu: {
     name: "巴图", nation: "imperia", role: "安全委员会高级监察官", city: "漠海", type: "defender",
@@ -40,7 +42,7 @@ export const HEROES = {
     skill: "港区调度", description: "驻本国港口或相邻格，每回合 +2 星。",
   },
   tangxu: {
-    name: "唐栩", nation: "imperia", role: "先进技术研究所研究生", city: "衡宁", type: "rider",
+    name: "唐栩", nation: "imperia", role: "先进技术研究所研究生", city: "中京", type: "rider",
     skill: "巡回检修", description: "回合开始时，2 格内己方舰船和重型装甲车生命 +4。",
   },
   eirin: {
@@ -62,6 +64,28 @@ export const HEROES = {
 } as const satisfies Record<string, Hero>;
 
 export const HERO_IDS = Object.keys(HEROES) as HeroId[];
+
+export function findHeroUnit(s: GameState, id: HeroId): Unit | undefined {
+  return s.units.find(u => u.heroId === id || u.companionId === id);
+}
+
+export function getHeroUnitName(unit: Pick<Unit, "type" | "heroId" | "companionId">): string {
+  if (!unit.heroId) return UNITS[unit.type].name;
+  const name = HEROES[unit.heroId].name;
+  return unit.companionId ? `${name} × ${HEROES[unit.companionId].name}` : name;
+}
+
+export function getHeroSkill(s: GameState, id: HeroId): Pick<Hero, "skill" | "description"> {
+  // Old saves can retain one survivor. The roster must not reveal unseen losses.
+  if (id === "myoukin" || id === "oriha") {
+    const unit = findHeroUnit(s, "myoukin") ?? findHeroUnit(s, "oriha");
+    if (unit && !unit.companionId && isUnitVisible(s, unit, 0)) return id === "myoukin"
+      ? { skill: "金丝雀", description: "本土研究 −2 星。" }
+      : { skill: "寸步不离", description: "回合开始时，相邻友军生命 +2。" };
+  }
+  const { skill, description } = HEROES[id];
+  return { skill, description };
+}
 
 function onHomeGround(s: GameState, u: Unit) {
   return s.tiles[u.y * s.options.size + u.x].owner === u.owner;
@@ -89,7 +113,7 @@ function heroYield(s: GameState, u: Unit): number {
 }
 
 function researchDiscount(s: GameState, u: Unit, tier: number) {
-  if (u.heroId === "myoukin" && onHomeGround(s, u)) return inRange(s, u, "oriha", 1) ? 3 : 2;
+  if (u.heroId === "myoukin" && onHomeGround(s, u)) return u.companionId === "oriha" ? 3 : 2;
   if (u.heroId === "sera" && tier >= 2 && onHomeGround(s, u)) return 2;
   return 0;
 }
@@ -116,8 +140,9 @@ export function heroDefense(s: GameState, u: Unit) {
 
 function repairAmount(source: Unit, target: Unit) {
   if (target.owner !== source.owner) return 0;
-  if (source.heroId === "oriha" && target.id !== source.id && distance(source, target) <= 1)
-    return target.heroId === "myoukin" ? 5 : 2;
+  if (source.companionId === "oriha" && source.id === target.id) return 5;
+  if ((source.heroId === "oriha" || source.companionId === "oriha") && target.id !== source.id && distance(source, target) <= 1)
+    return 2;
   if (source.heroId === "tangxu" && (target.carried || target.type === "giant") && distance(source, target) <= 2)
     return 4;
   return 0;
@@ -125,20 +150,22 @@ function repairAmount(source: Unit, target: Unit) {
 
 export function restoreAllies(s: GameState) {
   for (const u of s.units) {
-    if (u.owner !== s.currentPlayer || (u.heroId !== "oriha" && u.heroId !== "tangxu")) continue;
+    if (u.owner !== s.currentPlayer || (u.heroId !== "oriha" && u.companionId !== "oriha" && u.heroId !== "tangxu")) continue;
     for (const ally of s.units)
       ally.hp = Math.min(ally.maxHp, ally.hp + repairAmount(u, ally));
   }
 }
 
-export function getHeroStatus(s: GameState, unit: Unit): string {
-  switch (unit.heroId) {
+export function getHeroStatus(s: GameState, unit: Unit, id = unit.heroId): string {
+  switch (id) {
     case "myoukin": case "sera":
       return onHomeGround(s, unit)
-        ? `${unit.heroId === "sera" ? "二、三级" : ""}研究 −${researchDiscount(s, unit, 2)} 星` : "境外，研究无减免";
+        ? `${id === "sera" ? "二、三级" : ""}研究 −${researchDiscount(s, unit, 2)} 星` : "境外";
     case "yuqian": case "eirin": case "mira":
       return `收入 +${heroYield(s, unit)} 星 / 回合`;
-    case "oriha": case "tangxu":
+    case "oriha":
+      return `${unit.companionId ? "自身 +5 · " : ""}相邻友军 ${s.units.filter(ally => ally.id !== unit.id && repairAmount(unit, ally)).length} 支`;
+    case "tangxu":
       return `范围内 ${s.units.filter(ally => repairAmount(unit, ally)).length} 支单位`;
     case "batu": return `守护 ${s.units.filter(ally => ally.owner === unit.owner && distance(unit, ally) <= 1).length} 支单位`;
     case "mio": return `引航 ${s.units.filter(ally => ally.owner === unit.owner && ally.carried && distance(unit, ally) <= 2).length} 艘船`;

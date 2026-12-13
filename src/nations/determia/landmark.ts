@@ -1,170 +1,203 @@
 import { porcelain, type Lot } from "../_shared/danubian/cityMasonry";
-import { lantern, skylight } from "../_shared/danubian/cityRoofs";
+import { ribbon, terrace } from "./blocks";
 
-// A measuring scale runs between the buttresses. Its counterweights are
-// raised independently; the stroke catches the light on the deeper notch.
-function gauge(lot: Lot, y: number, h: number, span: number, d: number, count: number) {
-  const { stone, dark, accent } = lot.p;
-  lot.relief(dark, true, d, 0, span, y, y + h, .015);
+const lantern = "#ffd481";
+const iron = "#48515b";
+
+// Recess the front doors behind a concrete brow. The amber transom and
+// enamel nameboard are low enough to be seen under it from the board camera.
+function entrance(lot: Lot, lintel: number) {
+  const { dark, stone, roof } = lot.p;
+  lot.course(dark, 0, .065, .95, .855);
+  lot.course(stone, .065, lintel, .893, .79);
+  lot.window(dark, false, .395, -.06, .415, .064, lintel);
+  lot.window(lantern, false, .404, -.06, .358, lintel * .52, lintel * .82);
+  lot.course(roof, lintel - .044, lintel, .57, .17, -.06, .45);
+  lot.steps(false, .39, -.06, .421, .068, .154);
   if (lot.simple) return;
-  for (let i = 0; i < count; i++) {
-    const u = span * ((i + .5) / count - .5);
-    const mark = (i % 3) * h * .22;
-    lot.relief(stone, true, d + .014, u, .018, y + h * .125, y + h * .861, .019);
-    lot.relief(accent, true, d + .034, u, span / count * .68, y + mark + h * .149, y + mark + h * .413, .02);
-  }
+  for (const x of [-.3, .18]) lot.relief(stone, false, .39, x, .068, .064, lintel, .11);
+  for (const x of [-.157, -.06, .037]) lot.relief(iron, false, .396, x, .015, .064, lintel * .823, .023);
+  lot.relief(porcelain, false, .531, -.06, .204, lintel - .035, lintel - .01, .01);
+  ribbon(lot, true, .447, 0, .65, .109, lintel - .039, 4);
 }
 
-function entry(lot: Lot, offset: number, top: number) {
-  const { glass, roof, accent, stone, dark } = lot.p;
-  lot.steps(false, offset, 0, .375, .084, .09);
-  lot.relief(dark, false, offset, 0, .239, .077, top, .021);
-  if (lot.simple) return;
-  const h = top - .08;
-  for (const s of [-1, 1]) {
-    lot.relief(glass, false, offset + .021, s * .051, .088, .084, top - h * .235, .011);
-    lot.relief(stone, false, offset, s * .138, .043, .079, top, .045);
-    lot.relief(accent, false, offset + .034, s * .012, .011, .087, top - h * .24, .006);
-  }
-  lot.relief(roof, false, offset, 0, .38, top - h * .17, top - h * .08, .092);
-  lot.relief(accent, false, offset + .012, 0, .151, top - h * .074, top, .031);
-}
-
-// A calibration hall and its twin signal pylons predate the computation core.
-function signalHall(lot: Lot, stage: number) {
-  const { roof, stone, glass, dark, accent } = lot.p;
-  lot.course(dark, 0, .09, .96, .95);
-  lot.course(stone, .09, .51, .92, .91);
-  lot.course(glass, .18, .375, .94, .94);
-  lot.course(roof, .485, .663, 1, 1, 0, 0, "hip");
-  lot.course(dark, .641, .713, .61, .597);
-  if (!lot.simple) {
-    for (const side of [true, false]) {
-      for (const s of [-1, 1]) {
-        for (const u of [.184, .313, .438]) {
-          lot.relief(stone, side, .452, u * s, .037, .068, .471, .046);
-          lot.relief(roof, side, .451, u * s, .056, .066, .127, .061);
-        }
-        for (const u of [.249, .379])
-          lot.window(accent, side, .47, s * u, .088, .222, .259);
-      }
-      lot.relief(roof, side, .452, 0, .996, .427, .466, .047);
-      lot.relief(stone, side, .438, 0, 1.02, .464, .496, .069);
-      for (const u of [-.355, -.238, -.117, 0, .117, .238, .355])
-        lot.line(roof, lot.wall(side, u, .497, .498), lot.wall(side, u * .43, .657, .197), .021);
-    }
-    gauge(lot, .137, .262, .318, .473, 4);
-  }
-  entry(lot, .47, .418);
-  if (stage === 1) {
-    lot.course(stone, .705, .885, .49, .487);
-    lot.course(roof, .867, .921, .572, .556);
-    lot.course(accent, .749, .846, .501, .504);
-    if (lot.simple) lot.course(glass, .921, 1, .421, .372);
-    else {
-      for (const s of [-1, 1]) {
-        for (const side of [true, false]) {
-          lot.relief(roof, side, .245, s * .19, .061, .702, .882, .029);
-          lot.relief(stone, side, .247, s * .061, .023, .703, .87, .023);
-        }
-      }
-      skylight(lot.wing(0, 0, .396, .409), .927, .073);
-    }
-  } else {
-    for (const s of [-1, 1]) {
-      const x = s * .322;
-      lot.course(stone, .108, .922, .173, .652, x);
-      lot.course(roof, .874, 1, .235, .712, x);
-      lot.course(dark, .548, .849, .121, .677, x);
-      lot.course(accent, .587, .803, .067, .698, x);
-      if (lot.simple) continue;
-      for (const y of [.57, .689, .823]) lot.relief(glass, false, .34, x, .168, y, y + .029, .04);
-      lot.course(glass, .974, 1.008, .118, .587, x);
-      for (const z of [-.174, 0, .174]) lot.course(accent, .994, 1.014, .106, .121, x, z);
-      if (s < 0) gauge(lot, .586, .243, .516, .41, 6);
-    }
-    lot.course(glass, .67, .79, .47, .47);
-    lot.course(accent, .78, .884, .34, .34);
-  }
-}
-
-// Cobalt curtain walls, fluted piers and the suspended computation core.
-export function observatory(lot: Lot, stage: number) {
-  if (stage <= 2) return signalHall(lot, stage);
-  const { roof, stone, glass, dark, accent } = lot.p;
-  const base = [.29, .34, .42, .46][stage - 3];
-  lot.course(dark, 0, .07, .96, .93);
-  lot.course(roof, .07, base, .9, .86);
-  lot.course(stone, base - .044, base, 1, .96);
-  lot.course(glass, base, .70, .61, .65);
-  entry(lot, .43, base - .043);
+// The first clock house still has the low, wide bays of a municipal workshop.
+function clockHouse(lot: Lot, level: number) {
+  const { stone, trim, roof, glass, dark } = lot.p;
+  const second = level === 2;
+  entrance(lot, .308);
+  lot.course(trim, .305, .359, .961, .902);
+  lot.course(stone, .359, .615, .905, .835);
   for (const side of [true, false]) {
-    const depth = side ? .305 : .325;
-    lot.window(accent, side, depth, 0, .089, base + .033, .655);
-    if (!lot.simple) {
-      for (const s of [-1, 1]) {
-        lot.relief(stone, side, depth, .076 * s, .023, base, .695, .043);
-        lot.relief(roof, side, depth, .178 * s, .068, base, .699, .079);
-      }
-      for (let i = 0; i < stage; i++) {
-        const y = base + (.691 - base) * (i + .3) / stage;
-        lot.relief(dark, side, depth + .006, 0, .339, y, y + .012, .013);
-        lot.relief(stone, side, depth + .017, 0, .111, y + .012, y + .02, .01);
-      }
-    }
+    const offset = side ? .453 : .418;
+    ribbon(lot, side, offset, 0, side ? .756 : .838, .386, .569, side ? 5 : 6);
+    if (second && !lot.simple) for (let i = -2; i <= 2; i++)
+      lot.relief(stone, side, offset, i * .173, .048, .307, .618, .061);
   }
-  for (const s of [-1, 1]) {
-    const top = s < 0 ? .60 : .80;
-    lot.course(stone, .03, top, .182, .65, s * .36);
-    lot.course(porcelain, .09, top - .067, .115, .118, s * .36, .35);
-    lot.course(roof, top - .021, top + .067, .22, .59, s * .36);
-    lot.course(roof, .08, top - .11, .12, .53, s * .444);
-    lot.course(stone, base, top + .115, .091, .61, s * .225);
-    if (stage >= 4) lot.course(dark, base, top - .03, .142, .24, s * .274, -.33);
-    if (stage >= 5) lot.course(roof, top - .13, top + .15, .13, .15, s * .37, -.25);
-    if (lot.simple) continue;
-    lot.relief(glass, false, .41, s * .36, .065, .125, top - .129, .018);
-    lot.relief(accent, false, .429, s * .36, .027, .163, top - .156, .009);
-    for (const y of [.15, .297, .421]) lot.relief(roof, false, .418, s * .36, .097, y, y + .019, .023);
-    lot.course(dark, top + .052, top + .077, .142, .483, s * .36);
-    for (const z of [-.148, 0, .148])
-      lot.course(accent, top + .073, top + .085, .091, .098, s * .36, z);
-    lot.relief(roof, false, .333, s * .256, .064, base + .014, top + .054, .047);
-    lot.relief(dark, false, .366, s * .252, .056, top + .052, top + .094, .016);
-    lot.line(stone, [s * .228, top + .085, .274], [s * .227, top + .009, .428], .059);
-  }
-  gauge(lot, .129, .303, .461, .505, 6);
-  lot.course(dark, .68, .734, .65, .66);
-  lot.course(accent, .724, .753, .58, .57);
-  lot.course(roof, .749, .829, .49, .47, 0, 0, "hip");
-  if (stage === 4) {
-    lantern(lot, .801, .925, .435, stone, glass);
-    lot.course(dark, .908, .938, .511, .511, 0, 0, "octagon");
-    lot.course(accent, .926, 1, .54, .54, 0, 0, "octagon");
-    if (!lot.simple) {
-      lot.course(glass, .978, 1.013, .359, .359, 0, 0, "octagon");
-      lot.course(accent, 1.01, 1.021, .273, .273, 0, 0, "octagon");
-    }
-  } else if (stage === 6) {
-    lot.course(stone, .75, .94, .35, .35);
-    lot.course(roof, .855, .982, .41, .41, 0, 0, "hip");
-    lot.course(accent, .95, 1, .15);
-    if (!lot.simple) {
-      lot.course(dark, .804, .861, .36);
-      for (const s of [-1, 1]) {
-        lot.line(stone, [s * .196, .861, .196], [s * .079, .982, .079], .032);
-        lot.line(stone, [s * .196, .861, -.196], [s * .079, .982, -.079], .032);
-        lot.course(accent, .819, .844, .102, .391, s * .079);
-      }
-    }
+  lot.course(dark, .596, .629, .987, .941);
+  lot.course(stone, .629, .675, 1, .98);
+  lot.course(roof, .675, .702, .95, .926);
+
+  const clock = second ? lot.wing(.266, .261, .362, .342) : lot.wing(-.217, -.04, .42, .398);
+  if (second) {
+    // An off-centre stair tower and a long daylit drafting room.
+    clock.course(stone, .067, .96, 1, 1);
+    clock.course(roof, .132, .745, .193, .067, .281, .507);
+    clock.window(glass, false, .5, -.09, .273, .147, .648);
+    const attic = lot.wing(-.136, -.081, .59, .613);
+    attic.course(stone, .701, .852, 1, 1);
+    ribbon(attic, true, .5, 0, .833, .727, .82, 4);
+    ribbon(attic, false, .5, 0, .858, .727, .82, 4);
+    terrace(attic, .852, .889, trim);
   } else {
-    lot.course(accent, .794, 1, .27, .27, 0, 0, "gem");
-    if (!lot.simple) {
-      lot.course(glass, .889, .908, .275, .275, 0, 0, "octagon");
-      for (const s of [-1, 1]) {
-        lot.line(porcelain, [s * .161, .822, 0], [s * .198, .898, 0], .029);
-        lot.line(porcelain, [s * .198, .898, 0], [s * .113, .952, 0], .029);
+    clock.course(stone, .694, .967, 1, 1);
+    if (!lot.simple) for (const z of [-.27, .022]) {
+      lot.course(iron, .702, .726, .304, .157, .203, z);
+      lot.course(glass, .726, .77, .266, .147, .203, z, "hip");
+    }
+  }
+  clock.course(dark, .943, .963, 1.035, 1.035);
+  clock.course(second ? roof : stone, .963, 1, 1.095, 1.095);
+  clock.clock(.824, .503, second ? .606 : .535, !lot.simple);
+}
+
+// North lights on the drawing rooms. Their sawtooth profile is also the
+// repeated industrial motif on the outlying works.
+function roofLights(lot: Lot, low: number, high: number) {
+  const { stone, glass } = lot.p;
+  for (let i = 0; i < 3; i++) {
+    const x = -.5 + i / 3;
+    lot.face(glass, [x, low, -.5], [x, low, .5], [x, high, .5], [x, high, -.5]);
+    lot.face(stone, [x, high, -.5], [x, high, .5], [x + .306, low, .5], [x + .306, low, -.5]);
+    lot.face(stone, [x, low, .5], [x + .306, low, .5], [x, high, .5]);
+  }
+}
+
+// A folded haunch with sloping inner face. The shadow under the wider head
+// survives the low-detail pass and reads as a real overhang at map scale.
+function haunch(lot: Lot, x: number, z: number, bottom: number, top: number, span: number) {
+  const { trim, stone } = lot.p;
+  const corners = (k: number, y: number) => [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(
+    ([u, v]): [number, number, number] => [x + u * k, y, z + v * k]);
+  const base = corners(span * .5, bottom), head = corners(span * .78, top);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    lot.face(i % 2 ? trim : stone, base[i], base[j], head[j], head[i]);
+  }
+}
+
+function assemblyHall(lot: Lot, stage: number) {
+  const { roof, stone, trim, glass, dark } = lot.p;
+  const institute = stage === 4;
+  entrance(lot, .231);
+  // Solid flank, striped in-situ ribs and the set-back glazed lobby.
+  lot.course(stone, .224, .62, .789, .682, .025, -.056);
+  ribbon(lot, true, .37, -.06, .592, .259, .593, 5);
+  ribbon(lot, false, .285, 0, .733, .254, .566, 6);
+  for (const s of [-1, 1]) {
+    lot.course(stone, .04, .578, .16, .211, s * .334, .319);
+    lot.relief(trim, false, .421, s * .334, .147, .129, .5, .031);
+    haunch(lot, s * .334, .32, .493, .611, .194);
+  }
+  for (let i = 0; i < 5; i++) {
+    const z = -.373 + .156 * i;
+    lot.course(stone, .084, .6, .102, .067, -.39, z);
+    if (!lot.simple) lot.line(stone, [-.408, .427, z], [-.467, .608, z], .07);
+  }
+  // The public gallery sits on a deep transverse beam, slightly off axis.
+  lot.course(dark, .586, .617, .999, .93);
+  lot.course(stone, .617, .853, 1.038, .973);
+  ribbon(lot, true, .52, 0, .841, .684, .802, 7);
+  ribbon(lot, false, .487, -.073, .694, .684, .802, 6);
+  terrace(lot, .852, .89, roof);
+  if (institute) {
+    const stair = lot.wing(.298, .11, .274, .768);
+    stair.course(trim, .363, .981, .971, .922);
+    stair.course(stone, .497, .985, .995, .993);
+    stair.course(roof, .685, .961, .217, .081, .299, .51);
+    stair.window(glass, false, .497, -.135, .271, .592, .93);
+    terrace(stair, .979, 1, dark);
+    lot.wing(-.256, .013, .466, 1).clock(.736, .487, .414, false);
+    roofLights(lot.wing(-.112, 0, .47, .68), .89, .946);
+  } else {
+    // Early flat-roofed service penthouse.
+    const attic = lot.wing(.142, -.131, .502, .56);
+    attic.course(stone, .886, .969, 1, 1);
+    ribbon(attic, true, .5, 0, .805, .892, .949, 3);
+    terrace(attic, .965, 1, trim);
+    lot.course(roof, .632, .84, .16, .047, .36, .498);
+    lot.window(glass, false, .521, .36, .063, .665, .807);
+  }
+}
+
+// The two banks of lifts run diagonally across the lot. Leave the gap
+// between them open along the board's line of sight (-X, +Z).
+function exchange(lot: Lot, stage: number) {
+  const { stone, trim, glass, roof, dark } = lot.p;
+  const tall = stage === 6;
+  const shoulder = tall ? .72 : .654;
+  lot.course(stone, 0, .261, .871, .872);
+  for (const side of [true, false]) {
+    for (let f = 0; f < 2; f++) ribbon(lot, side, .436, 0, .764, .032 + f * .13, .102 + f * .13, 4);
+  }
+  lot.course(trim, .245, .283, .955);
+  lot.course(roof, .283, .303, .927);
+  lot.course(dark, .303, .307, .81);
+  for (const s of [-1, 1]) {
+    const pier = lot.wing(s * .269, s * .269, .34, .34);
+    pier.course(stone, .244, shoulder, 1, 1);
+    haunch(lot, s * .269, s * .269, shoulder - .092, shoulder, .332);
+    for (const side of [true, false]) {
+      const stripe = side ? -.193 : .192;
+      pier.window(side === (s < 0) ? roof : glass, side, .501, stripe, .272, .3, shoulder - .063);
+      if (!lot.simple) {
+        pier.relief(trim, side, .497, -stripe, .16, .285, shoulder - .042, .084);
+        for (let i = 0; i < 4; i++) {
+          const y = .331 + (shoulder - .419) * i / 3;
+          pier.window(iron, side, .511, stripe, .281, y, y + .009);
+        }
       }
     }
   }
+  if (tall) {
+    // Lower reading rooms between the towers leave a second open slot.
+    lot.course(trim, .398, .417, .927, .913);
+    lot.course(stone, .417, .477, .902, .872);
+    for (const side of [true, false]) ribbon(lot, side, side ? .451 : .436, 0, .81, .425, .464, 5, 3);
+    lot.course(roof, .477, .484, .861, .839);
+    lot.course(glass, .484, .49, .74, .702);
+  }
+  lot.course(dark, shoulder - .015, shoulder + .009, .982);
+  lot.course(stone, shoulder + .009, .914, 1.014, .988);
+  // Blue metal sun-breakers on the west elevation frame the clock on the south.
+  ribbon(lot, true, .507, 0, .883, shoulder + .032, .88, 5);
+  for (let i = -2; i <= 2; i++)
+    lot.relief(roof, true, .505, i * .19, .083, shoulder + .017, .909, .083);
+  const dial = lot.wing(-.17, 0, .612, 1);
+  lot.relief(trim, false, .494, -.17, .61, shoulder + .009, .912, .028);
+  dial.clock((shoulder + .91) / 2, .525, .74, false);
+  terrace(lot, .912, .943, roof);
+  if (tall) {
+    // The taller hoist house is carried by the eastern pier. Its roof
+    // breaks the symmetry of the bridge when viewed across the city.
+    const lift = lot.wing(.305, .294, .294, .533);
+    lift.course(stone, shoulder - .056, .98, 1, 1);
+    lift.course(roof, .98, 1, 1.087, 1.069);
+    lift.window(glass, false, .501, 0, .54, shoulder - .036, .966);
+    if (!lot.simple) for (let i = 0; i < 5; i++)
+      lift.relief(trim, false, .498, 0, .548, .705 + i * .056, .716 + i * .056, .036);
+    roofLights(lot.wing(-.115, -.061, .524, .597), .943, .988);
+  } else {
+    ribbon(lot, false, .494, .318, .241, .694, .875, 3, 1);
+    const stair = lot.wing(.088, -.109, .394, .71);
+    stair.course(stone, .939, .99, 1, 1);
+    ribbon(stair, true, .501, 0, .864, .949, .981, 4);
+    stair.course(dark, .988, 1, 1.046, 1.04);
+  }
+}
+
+export function civicLandmark(lot: Lot, stage: number) {
+  if (stage <= 2) clockHouse(lot, stage);
+  else if (stage <= 4) assemblyHall(lot, stage);
+  else exchange(lot, stage);
 }

@@ -1,4 +1,5 @@
 import { BUILDINGS, DEFAULT_OPTIONS } from "../data/config";
+import { sightByPlayer } from "../rules/sight";
 import { createGame } from "../rules/engine";
 import { capitalNetwork } from "../rules/waterConnections";
 import type { City, GameState, MonumentId, Resource, Terrain } from "../types";
@@ -61,10 +62,12 @@ export function createEditorDraft(template: "preview" | "story" = "preview"): Ga
   let draft = createGame({ ...DEFAULT_OPTIONS, scenario: "story" }, template === "story" ? "play" : "editor");
   const { size } = draft.options;
   draft.units = [];
+  const sight = sightByPlayer(draft);
+  for (const player of draft.players) player.visible = sight[player.id];
   draft.events = [];
   if (template === "story") {
     delete draft.story;
-    for (const city of draft.cities) delete city.control;
+    for (const city of draft.cities) city.population = 0;
     return draft;
   }
   for (const tile of draft.tiles) {
@@ -138,17 +141,20 @@ function refreshDraft(s: GameState): GameState {
     const capitalOf = c.owner !== null && capitals[c.owner] === c ? c.owner : null;
     const connected = c.owner !== null && capitalOf === null && networks[c.owner].has(centerId(s, c));
     const borderExpanded = c.territory.some(i => distance(s.tiles[i], c) > 1);
-    return c.capitalOf === capitalOf && c.connected === connected && c.connectionRewarded === connected &&
-      c.borderExpanded === borderExpanded ? c : { ...c, capitalOf, connected, connectionRewarded: connected, borderExpanded };
+    return c.capitalOf === capitalOf && c.connected === connected &&
+      c.borderExpanded === borderExpanded ? c : { ...c, capitalOf, connected, borderExpanded };
   });
   const monuments = s.players.map(() => new Set<MonumentId>());
   for (const tile of s.tiles) if (tile.owner !== null && tile.building && BUILDINGS[tile.building].monument)
     monuments[tile.owner].add(tile.building as MonumentId);
+  const sight = sightByPlayer({ ...s, cities });
   const players = s.players.map(p => {
+    const visible = sight[p.id];
     const eliminated = !capitals[p.id], builtMonuments = [...monuments[p.id]];
-    if (eliminated === p.eliminated && builtMonuments.length === p.builtMonuments.length &&
+    if (visible.length === p.visible.length && visible.every((id, i) => id === p.visible[i]) &&
+      eliminated === p.eliminated && builtMonuments.length === p.builtMonuments.length &&
       builtMonuments.every((m, i) => m === p.builtMonuments[i])) return p;
-    return { ...p, eliminated, builtMonuments };
+    return { ...p, eliminated, builtMonuments, visible };
   });
   // A map with no player-zero cities is editable, but cannot represent a
   // playing match in the shared GameState schema. Reassigning a city revives it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, canApplyAction, getIncome, getSpendableStars, runAiTurnDetailed, validateAction } from "../../src/game";
+import { applyAction, canApplyAction, getIncome, getSpendableStars, runAiTurnDetailed, updateVisibility, validateAction } from "../../src/game";
 import {
   advanceCampaign, getCampaignAiAction, getCampaignIncome, getCampaignProject, getCampaignView, isValidCampaign,
 } from "../../src/game/story/campaign";
@@ -35,7 +35,7 @@ describe("故事议程", () => {
     expect(first.poll).toMatchObject({ round: 4, status: "0 国公开记录" });
     expect(first.choices[0]).toMatchObject({
       effect: "国库 −4 星 · 每回合 +1 星 · 公开记录",
-      next: "设施净增 3（不含道路）",
+      next: "设施净增 3",
     });
     const next = view(choose(s));
     expect(next.objective).toBe(first.choices[0].next);
@@ -99,25 +99,46 @@ describe("故事议程", () => {
     const next = choose(s);
     expect(next.players[partner.id].resources).toBe(partner.resources + 3);
     expect(view(next)).toMatchObject({ stage: 3, lead: "linling" });
-    expect(view(choose(s, 1))).toMatchObject({ stage: 3, lead: "tangxu" });
+    const capitalTask = choose(s, 1);
+    expect(view(capitalTask)).toMatchObject({ stage: 3, lead: "tangxu" });
+    expect(view(capitalTask).task?.assistance).toContain("中京");
+    const original = view(capitalTask).progress;
+    capitalTask.cities.find(c => c.capitalOf === 0)!.name = "衡宁";
+    const restored = deserializeGame(serializeGame(capitalTask));
+    expect(view(restored).task?.assistance).toContain("衡宁");
+    expect(view(restored).progress).toBe(original);
   });
 
-  it("内廷路线可以用开局国库打通嘉原，巴图协查达标并在结局减免行政开销", () => {
+  it("内廷路线可以用开局国库打通漠海，巴图协查达标并在结局减免行政开销", () => {
     let s = choose(start(), 1);
-    const before = getIncome(s, 0);
+    const startGrowth = s.cities.find(c => c.name === "漠海")!.population;
     expect(view(s)).toMatchObject({ lead: "batu", target: 2, progress: 1 });
-    for (const [x, y] of [[15, 23], [16, 23], [17, 23], [18, 22], [19, 21]]) {
+    for (const [x, y] of [[16, 23], [16, 22]]) {
       const result = applyAction(s, { type: "ROAD", tileId: y * s.options.size + x });
       expect(result.ok).toBe(true);
       s = result.state;
     }
-    expect(s.cities.find(c => c.name === "嘉原")?.connected).toBe(true);
-    expect(getIncome(s, 0)).toBeGreaterThanOrEqual(before);
-    expect(view(s).progress).toBe(1);
+    const checkRoad = (connected: boolean) => {
+      const city = s.cities.find(c => c.name === "漠海")!;
+      expect(city.connected).toBe(connected);
+      expect(city.population).toBe(startGrowth + Number(connected));
+      expect(getCampaignView(s, 0)).toMatchObject({ progress: connected ? 2 : 1, choices: [] });
+    };
+    checkRoad(true);
+    const income = getIncome(s, 0);
+    const guard = addUnit(s, 1, "warrior", 17, 22);
+    s.currentPlayer = guard.owner;
+    const move = (x: number) => {
+      const result = applyAction(s, { type: "MOVE", unitId: guard.id, to: 22 * s.options.size + x });
+      expect(result.ok, result.error).toBe(true);
+      s = result.state;
+    };
+    move(16);
+    checkRoad(false);
+    expect(getIncome(s, 0)).toBe(income);
     for (let i = 0; i < s.players.length; i++) s = applyAction(s, { type: "END_TURN" }).state;
-    expect(s.cities.find(c => c.name === "嘉原")?.control?.value).toBe(30);
-    expect(view(s).history.some(entry => entry.text.includes("嘉原控制动摇"))).toBe(true);
-    expect(view(s)).toMatchObject({ progress: 2, choices: [] });
+    move(17);
+    checkRoad(true);
     advance(s, 4);
     s = choose(s, 1);
     advance(s, 10);
@@ -144,7 +165,7 @@ describe("故事议程", () => {
     advance(s, 18);
     const done = view(s);
     expect(done).toMatchObject({ phase: "地方历法", stage: 4, choices: [], deadline: null });
-    expect(done.history).toHaveLength(18 + (s.story!.controlLog?.length ?? 0));
+    expect(done.history).toHaveLength(18);
     advanceCampaign(s);
     expect(view(deserializeGame(serializeGame(s)))).toEqual(done);
   });
@@ -253,75 +274,53 @@ describe("故事议程", () => {
     }
   });
 
-  it("各国的失联城市暂停贡献任务进度，AI 建设也会避开失联辖区", () => {
+  it("AI 可在未通首都的松津建港，设施立即计入调查进度", () => {
     const s = choose(start("rina"));
     const town = s.cities.find(c => c.name === "松津")!;
-    const quay = town.territory.map(id => s.tiles[id]).find(t => t.terrain === "shallow" && !t.building)!;
-    quay.building = "port";
-    expect(view(s).progress).toBe(2);
-    town.control = { value: 29, recipient: null };
-    expect(view(s).progress).toBeLessThan(2);
-    const action = getCampaignProject(s, canApplyAction);
-    expect(action?.type).toBe("BUILD");
-    if (action?.type === "BUILD") expect(town.territory).not.toContain(action.tileId);
-    town.control.value = 30;
-    expect(view(s).progress).toBe(2);
+    expect(town.connected).toBe(false);
+    expect(view(s).progress).toBe(1);
+    const action = getCampaignProject(s, (state, candidate) => candidate.type === "BUILD" &&
+      town.territory.includes(candidate.tileId) && canApplyAction(state, candidate));
+    expect(action).toMatchObject({ type: "BUILD", building: "port" });
+    const next = applyAction(s, action!).state;
+    expect(view(next)).toMatchObject({ progress: 2, task: { gain: 1 } });
+    expect(getCampaignProject(next, canApplyAction)).toBeNull();
   });
 
-  it("港口易手、被围、失联或遭截税都会使联合预警失去该港潮报", () => {
+  it("港口易手、被围或断路会暂停潮报，敌军靠近时仍正常通报", () => {
     let s = start();
-    // 打通扬浦、丹阳到大台的驿道，随后占住大台西侧的必经道路。
+    // 打通扬浦、望川到大台的驿道，随后占住大台西侧的必经道路。
     s.players[0].resources = 30;
-    for (let x = 22; x < 28; x++) {
-      const road = applyAction(s, { type: "ROAD", tileId: 28 * s.options.size + x });
+    for (let x = 20; x < 27; x++) {
+      const road = applyAction(s, { type: "ROAD", tileId: 27 * s.options.size + x });
       expect(road.ok, road.error).toBe(true);
       s = road.state;
     }
     advance(s, 4);
     const town = (name: string) => s.cities.find(c => c.name === name)!;
-    for (const name of ["大台", "春州", "丰化", "千华"]) town(name).control = { value: 80, recipient: null };
     expect(view(s).poll?.status).toContain("4 港通报");
     const settled = view(s).world;
+    const near = town("丰化");
+    addUnit(s, 0, "warrior", near.x + 1, near.y);
+    expect(view(s).poll?.status).toContain("4 港通报");
     const port = town("春州");
     const enemy = s.units.find(u => u.owner === 1 && !u.hidden)!;
     enemy.x = port.x;
     enemy.y = port.y;
-    town("丰化").control = { value: 29, recipient: null };
     expect(town("大台").connected).toBe(true);
-    addUnit(s, 1, "warrior", 29, 27);
+    const guard = addUnit(s, 1, "warrior", 29, 27);
     town("千华").owner = 0;
     expect(view(s).world).toBe(settled);
-    expect(view(s).poll?.status).toContain("0 港通报");
-    for (const impact of ["春州被围", "丰化失联", "大台被截税", "千华易手"]) expect(view(s).poll?.detail).toContain(impact);
+    expect(view(s).poll?.status).toContain("1 港通报");
+    for (const impact of ["春州", "大台断路", "千华易手"]) expect(view(s).poll?.detail).toContain(impact);
+    updateVisibility(s);
+    expect(view(s).poll?.detail).toContain("春州被围");
+    expect(getCampaignView(s, 4)?.poll?.detail).not.toContain("春州被围");
     advance(s, 10);
-    expect(s.story!.reports[1].ports).toBe(0);
-    town("丰化").control!.value = 88;
-    expect(s.story!.reports[1].ports).toBe(0);
-  });
-
-  it("年表根据事发时的归属追溯截税和恢复，拒绝越界或逆序的控制度记录", () => {
-    const s = start();
-    s.round = 3;
-    const c = s.cities.find(city => city.name === "漠海")!;
-    const crisis = { round: 1, cityId: c.id, owner: 0, value: 20, recipient: 1 };
-    const contact = { ...crisis, round: 2, value: 36, recipient: null };
-    const safe = { ...contact, value: 65 };
-    s.story!.controlLog = [crisis, contact, safe];
-    const log = view(deserializeGame(serializeGame(s))).history;
-    expect(log[0].text).toContain("漠海恢复稳固");
-    expect(log[1].text).toContain("恢复联络");
-    expect(log[1].text).toContain("停止截税");
-    expect(log[2].text).toContain("漠海失联");
-    expect(log[2].text).toContain(s.players[1].name + "截税");
-    for (const invalid of [
-      [contact, crisis], Array(61).fill(crisis), [null], [{ ...safe, value: 101 }], [{ ...safe, value: -1 }],
-      [{ ...safe, owner: 9 }], [{ ...safe, recipient: 1 }], [{ ...contact, recipient: 0 }],
-      [{ ...contact, recipient: 5 }], [{ ...safe, round: 4 }],
-      [{ ...safe, cityId: "missing-city" }],
-    ]) {
-      const bad = { ...s, story: { ...s.story, controlLog: invalid } };
-      expect(() => deserializeGame(JSON.stringify({ format: "autumn-v2", game: bad }))).toThrow();
-    }
+    expect(s.story!.reports[1].ports).toBe(1);
+    s.units = s.units.filter(u => u !== guard);
+    expect(s.story!.reports[1].ports).toBe(1);
+    expect(view(s).history.find(e => e.round === 10 && e.playerId === null)?.text).toContain("1 港通报");
   });
 
   it("拒绝损坏、重复和伪造进度的议程存档", () => {

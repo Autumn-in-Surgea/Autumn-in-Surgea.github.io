@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAction, canApplyAction, distance, getCityIncome, getCityUnitCount, getIncome, getMovement,
-  getReachableTiles, getTechCost, getTerrainDefense, getUnitUpkeep, tileAt, validateAction,
+  applyAction, canApplyAction, distance, getCityCapacity, getCityIncome, getCityUnitCount, getIncome, getMovement,
+  getReachableTiles, getTechCost, getTerrainDefense, getUnitUpkeep, populationNeeded, tileAt, validateAction,
   type GameState, type HeroId, type Unit,
 } from "../../src/game";
-import { HEROES, HERO_IDS, getHeroIncome } from "../../src/game/story/heroes";
-import { isWeakFrontier } from "../../src/game/story/control";
+import { findHeroUnit, HEROES, HERO_IDS, getHeroIncome } from "../../src/game/story/heroes";
 import { serializeGame, deserializeGame } from "../../src/store/save";
 import { newGame } from "./helpers";
 
 const start = () => newGame({ scenario: "story", civilization: "imperia" });
-const hero = (s: GameState, id: HeroId) => s.units.find(u => u.heroId === id)!;
+const hero = (s: GameState, id: HeroId) => findHeroUnit(s, id)!;
 function relocate(u: Unit, x: number, y: number) {
   Object.assign(u, { x, y });
 }
@@ -19,6 +18,8 @@ describe("故事人物与边疆", () => {
   it("五国接手的是同一批有驻地的独立人物，快慢模式均免维护", () => {
     const s = start();
     expect(HERO_IDS).toHaveLength(11);
+    expect(s.units.filter(u => u.heroId)).toHaveLength(10);
+    expect(hero(s, "myoukin")).toBe(hero(s, "oriha"));
     expect(new Set(s.units.map(u => tileAt(s, u).id)).size).toBe(s.units.length);
     for (const id of HERO_IDS) {
       const u = hero(s, id);
@@ -37,28 +38,21 @@ describe("故事人物与边疆", () => {
     expect(newGame().units.some(u => u.heroId)).toBe(false);
   });
 
-  it("边城恢复控制后可正常征兵，旧存档的 100 点仍受交通上限限制", () => {
+  it("边城按城级纳税和征兵，计入全国研究费用", () => {
     const s = start();
-    const border = s.cities.filter(c => isWeakFrontier(s, c));
-    expect(border).toHaveLength(14);
-    expect(border.every(c => !c.connected && getCityIncome(s, c.id) === Math.floor(c.level / 5))).toBe(true);
-    const town = border.find(c => c.name === "孤泉")!;
+    const town = s.cities.find(c => c.name === "孤泉")!;
+    expect(town.connected).toBe(false);
+    expect(getCityIncome(s, town.id)).toBe(town.level);
+    expect(getCityCapacity(town)).toBe(town.level);
+    expect(populationNeeded(town)).toBe(town.level + 1);
     const train = { type: "TRAIN" as const, cityId: town.id, unitType: "defender" as const };
-    expect(validateAction(s, train)).toContain("失联");
+    expect(canApplyAction(s, train)).toBe(true);
     expect(canApplyAction(s, { ...train, unitType: "warrior" })).toBe(true);
     const cost = getTechCost(s, 0, "hunting");
     town.incomeBonus = 8;
-    town.control!.value = 60;
-    expect(getTechCost(s, 0, "hunting")).toBe(cost + 1);
-    expect(getCityIncome(s, town.id)).toBe(6);
-    expect(canApplyAction(s, train)).toBe(true);
-    town.control!.value = 100;
-    expect(getCityIncome(s, town.id)).toBe(7);
-    town.connected = true;
-    expect(getCityIncome(s, town.id)).toBe(8);
-    town.control!.value = 20;
+    expect(getCityIncome(s, town.id)).toBe(town.level + 8);
     town.owner = 1;
-    expect(isWeakFrontier(s, town)).toBe(true);
+    expect(getTechCost(s, 0, "hunting")).toBe(cost - 1);
   });
 
   it("明瑾与折葉协同，塞拉只减高阶科技费用，调度和档案人员需要守在当地", () => {
@@ -66,8 +60,6 @@ describe("故事人物与边疆", () => {
     const oriha = hero(s, "oriha"), sera = hero(s, "sera");
     const discounted = getTechCost(s, 0, "hunting");
     relocate(oriha, 0, 0);
-    expect(getTechCost(s, 0, "hunting")).toBe(discounted + 1);
-    relocate(hero(s,"myoukin"), 1, 0);
     expect(getTechCost(s, 0, "hunting")).toBe(discounted + 3);
     const tier1 = getTechCost(s, sera.owner, "hunting"), tier2 = getTechCost(s, sera.owner, "forestry");
     relocate(sera, 2, 0);
@@ -126,9 +118,8 @@ describe("故事人物与边疆", () => {
     const s = newGame({ scenario:"story", civilization:"rina" });
     const mio = hero(s, "mio");
     const port = s.tiles.find(t => t.owner === 0 && t.building === "port" && distance(mio, t) <= 2)!;
-    const startAt = s.tiles.find(t => t.owner === 0 && distance(t,port) === 1 && (t.terrain === "plain" || t.terrain === "forest")
-      && !s.units.some(u => u !== mio && distance(u,t) === 0))!;
-    relocate(mio, startAt.x, startAt.y);
+    const startAt = s.tiles[mio.y * s.options.size + mio.x];
+    expect(distance(startAt, port)).toBe(1);
     expect(getReachableTiles(s, mio.id)).toContain(port.id);
     const boarded = applyAction(s, { type:"MOVE", unitId:mio.id, to:port.id });
     const after = deserializeGame(serializeGame(boarded.state));

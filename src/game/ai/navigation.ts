@@ -1,8 +1,6 @@
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
-import { getControlEffects } from "../story/control";
-import { roadCuts } from "../story/roadCuts";
 import type { City, GameState, Tile, Unit } from "../types";
 import { frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
@@ -49,21 +47,6 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
     const count = (threats.cityPressure.get(city.id) ?? 0) >= 10 ? 2 : 1;
     for (const u of candidates.slice(0, count)) orders.set(u.id, city);
   }
-  // A connected city can still be cut off. Use the observer's road network
-  // once per order pass so unseen roadblocks cannot influence assignments.
-  if (s.story) {
-    const cuts = roadCuts(k.view, k.player);
-    for (const city of k.ownCities) {
-      const control = getControlEffects(k.view, city, cuts);
-      if (!control || control.besieged || control.band === "稳固" || reserveForDelivery(s, k, city) ||
-        threats.cityPressure.has(city.id)) continue;
-      const guard = k.own.filter(u => !u.upkeep && !u.heroId && !orders.has(u.id) &&
-        !UNITS[u.type].skills.includes("water") && distance(u, city) <= 1 &&
-        (u.capturedTurn === null && !UNITS[u.type].skills.includes("infiltrate")))
-        .sort((a,b) => distance(a,city) - distance(b,city))[0];
-      if (guard) orders.set(guard.id, city);
-    }
-  }
   return orders;
 }
 
@@ -98,17 +81,16 @@ function routeCost(s: GameState, k: Knowledge, u: Unit, from: Tile, to: Tile): n
     return 1;
   }
   const ground = naval ? { ...u, type: u.carried?.type ?? "warrior" as const } : u;
-  return movementCost(k.view, ground, from, to) / UNITS[ground.type].movement;
+  return movementCost(k.view, ground, from, to, k.occupants) / UNITS[ground.type].movement;
 }
 
-/** Income after capture, limited to properties currently visible to the AI.
- * A surveyed town outside vision still represents at least one star per turn. */
+/** Surveyed city levels and buildings stay on the map after the army leaves. */
 export function captureIncome(s: GameState, k: Knowledge, city: City): number {
   const id = city.y * s.options.size + city.x;
-  if (city.owner === null || !k.visible.has(id)) return 1;
-  let income = city.level + city.incomeBonus + Math.min(0, city.population);
+  if (city.owner === null || !k.known.has(id)) return 1;
+  let income = city.level + city.incomeBonus;
   for (const id of city.territory) {
-    if (!k.visible.has(id)) continue;
+    if (!k.known.has(id)) continue;
     const tile = s.tiles[id];
     if (tile.building !== "market" || tile.owner !== city.owner) continue;
     income += observableMarketIncome(s, k, tile);

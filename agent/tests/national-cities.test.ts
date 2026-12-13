@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { OrthographicCamera, Vector3, type BufferGeometry } from "three";
+import { Mesh, OrthographicCamera, Raycaster, Vector3, type BufferGeometry } from "three";
 import { MODEL_SETS, structureVariant } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
+import { glazes, Lot } from "../../src/nations/_shared/danubian/cityMasonry";
+import { civicLandmark } from "../../src/nations/determia/landmark";
+import { nation as determia } from "../../src/nations/determia";
+import { cityRoofHeight } from "../../src/scene/buildingVisualTier";
+import { Miniature, miniatureMaterial } from "../../src/scene/miniature";
 
 function fingerprint(geometry: BufferGeometry, attribute: string) {
   const data = geometry.getAttribute(attribute).array;
@@ -12,6 +17,31 @@ function fingerprint(geometry: BufferGeometry, attribute: string) {
 }
 
 describe("national skylines", () => {
+  it("keeps Determia's roof aligned with development tokens at both zoom levels", () => {
+    for (const simple of [false, true]) for (let level = 0; level <= 6; level++) {
+      const geometry = MODEL_SETS.determia.city(determia.color, level, false, false, 0, simple);
+      geometry.computeBoundingBox();
+      expect(geometry.boundingBox!.max.y).toBeCloseTo(cityRoofHeight(level), 4);
+      geometry.dispose();
+    }
+  });
+
+  it.each([5, 6])("preserves the opening between the piers of Determia's level %i clock tower", level => {
+    // Isolate the central lot from the surrounding streets. Look horizontally
+    // along the board diagonal at the clock, through the void and at the gallery.
+    for (const simple of [false, true]) {
+      const model = new Miniature();
+      civicLandmark(new Lot(model, glazes("determia", determia.color), 0, 0, 1, 1, 1, simple), level);
+      const landmark = new Mesh(model.finish(), miniatureMaterial);
+      const solid = (height: number) => new Raycaster(new Vector3(-1, height, 1),
+        new Vector3(1, 0, -1).normalize()).intersectObject(landmark).length > 0;
+      expect(solid(.82)).toBe(true);
+      expect(solid(.53)).toBe(false);
+      expect(solid(.44)).toBe(level === 6);
+      landmark.geometry.dispose();
+    }
+  });
+
   it("selects all four district layouts for every nation", () => {
     for (const nation of NATIONS) {
       const models = MODEL_SETS[nation.id];

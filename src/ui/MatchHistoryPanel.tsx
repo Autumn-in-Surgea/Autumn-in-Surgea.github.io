@@ -5,7 +5,7 @@ import type { GameOptions } from "../game/types";
 import { getNation } from "../nations/registry";
 import { hasSavedGame, useGameStore } from "../store/gameStore";
 import { Modal } from "./Common";
-import { difficultyOptions, mapLabels, scenarioLabels } from "./Menu";
+import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
 import "./match-history.css";
 
 const timestamp = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short" });
@@ -79,7 +79,7 @@ function FreeSettings({ options }: { options: GameOptions }) {
   );
 }
 
-export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
+export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
   const history = useGameStore(state => state.matchHistory);
   const hasGame = useGameStore(state => !!state.game);
   const busy = useGameStore(state => state.busy || !!state.playbackStep);
@@ -111,7 +111,7 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
     const { exportSave, game } = useGameStore.getState();
     const raw = exportSave();
     if (!raw) {
-      setSaveStatus("没有可导出的存档。");
+      setSaveStatus("请先保存对局。");
       return;
     }
     const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
@@ -128,7 +128,7 @@ export function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
 
   async function importFile(selected: File) {
     if (selected.size > 8_000_000) {
-      setSaveStatus("存档不能超过 8 MB。");
+      setSaveStatus("存档上限 8 MB。");
       return;
     }
     const id = ++request.current;

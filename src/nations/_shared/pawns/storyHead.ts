@@ -1,6 +1,7 @@
 import type { HeroId } from "../../../game/types";
 import { bob, fringe, lock, temple } from "./hair";
 import { flower } from "./storyCostume";
+import { myoukinHair } from "./myoukinHair";
 import { gilt, glint, ink, pearl, sides, type Figure, type Point } from "./sculpt";
 
 // The heads use the army's curved face and pose. With the regulation hats
@@ -41,19 +42,6 @@ function headband(f: Figure, color: string, width: number, high: number) {
   f.panel(pearl,[arch(-width*.63,.008),arch(-width*.78,.006)]);
 }
 
-function glasses(f: Figure) {
-  for (const s of sides) {
-    const rim = (i: number): Point => {
-      const a = i*Math.PI/10;
-      return [s*(.086+.073*Math.cos(a)),-.032+.062*Math.sin(a),-.207+.006*Math.cos(a)];
-    };
-    for (let i=0;i<20;i++) f.rod(gilt,rim(i),rim(i+1),.009,6);
-    f.rod(gilt,rim(0),[s*.217,-.019,-.118],.012);
-    f.bead(glint,s*.153,-.056,-.205,.011,.013,.013);
-  }
-  f.rod(gilt,[-.016,-.022,-.21],[.016,-.022,-.21],.009,6);
-}
-
 function maidBonnet(f: Figure) {
   headband(f,f.colors.shade,.052,.244);
   for (let i=-6;i<=6;i++) {
@@ -64,9 +52,14 @@ function maidBonnet(f: Figure) {
     },[.23,0,-angle]);
   }
   for (const s of sides) {
-    for (const v of sides) f.bead(f.colors.scarf,s*.247,.076+v*.026,-.04,.055,.069,.079);
-    f.bead(gilt,s*.263,.076,-.075,.03);
-    f.rod(f.colors.scarf,[s*.249,.055,-.039],[s*.266,-.04,-.021],.026,4);
+    for (const v of sides) {
+      f.at([s*.25,.074,-.039],() => {
+        f.loft(f.colors.scarf,[[.004,.012,.013],[.039,.029,.034],[.051,.021,.026]],8);
+        f.bead("#b45362",0,.037,-.025,.018,.032,.021);
+      },[-.46,0,v*s*1.12]);
+      f.rod(f.colors.scarf,[s*.249,.069,-.039],[s*(.26+v*.018),-.047+v*.009,-.038-v*.022],.025,4);
+    }
+    f.bead(gilt,s*.255,.071,-.072,.024);
   }
 }
 
@@ -210,9 +203,10 @@ export function storyHead(f: Figure, id: HeroId, afloat: boolean) {
   const short = id === "oriha" || id === "sera" || id === "mira" || id === "linling";
   bob(f,short ? -.135 : -.191);
   crown(f);
+  if (id === "myoukin") return myoukinHair(f,afloat);
   for (const s of sides) {
     if (!short && id !== "yuqian")
-      longHair(f,s,afloat ? -.224 : id === "myoukin" ? -.377 : id === "eirin" ? -.252 : -.297);
+      longHair(f,s,afloat ? -.224 : id === "eirin" ? -.252 : -.297);
     temple(f,s,short);
     fringe(f,s*.141,s*.151,s*.163,.056,.003);
     fringe(f,s*.092,s*.106,s*.125,.055,.049);
@@ -227,10 +221,10 @@ export function storyHead(f: Figure, id: HeroId, afloat: boolean) {
     fringe(f,.023,.109,.145,.039,.019,.011);
     fringe(f,-.009,-.011,-.113,.059,.047);
     fringe(f,.074,.013,-.036,.046,.017,.013);
-  } else if (id === "myoukin" || id === "mio" || id === "yuqian") {
+  } else if (id === "mio" || id === "yuqian") {
     fringe(f,.047,.042,.104,.054,.051);
     fringe(f,-.057,-.074,-.093,.068,.034);
-    fringe(f,.009,.048,-.021,.073,id === "myoukin" ? -.007 : .012,.008);
+    fringe(f,.009,.048,-.021,.073,.012,.008);
     fringe(f,-.003,-.014,.043,.027,.025,.025);
   } else {
     fringe(f,-.065,-.114,-.143,.06,.047);
@@ -241,9 +235,6 @@ export function storyHead(f: Figure, id: HeroId, afloat: boolean) {
   }
 
   switch (id) {
-    case "myoukin":
-      headband(f,f.colors.shade,.053,.251);
-      return glasses(f);
     case "oriha": return maidBonnet(f);
     case "linling": return detectiveHat(f);
     case "yuqian":

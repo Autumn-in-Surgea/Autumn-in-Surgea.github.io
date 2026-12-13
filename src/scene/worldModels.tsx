@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { Vector3, type BufferGeometry, type Group, type MeshStandardMaterial } from "three";
 import { windmillHub, windmillRotor } from "../nations/_shared/danubian/workyards";
 import { usePlaybackClock } from "./playbackClock";
-import type { BuildingId, City, Player, Tile } from "../game/types";
+import type { BuildingId, City, Player, Resource, Tile } from "../game/types";
 import { resourceTurn, siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { getNation, factionForOwner } from "../nations/registry";
@@ -102,6 +102,15 @@ function DriftingShoal({ tileId, children }: { tileId: number; children: ReactNo
   return <group ref={school}>{children}</group>;
 }
 
+// Faction-specific groves contain the same resources. Share both the mesh
+// and its glow while allowing a nation to supply its own sculptor later.
+function resourceSculpture(tile: Tile, kind: Resource, simple: boolean, highlight = false) {
+  const terrain = getTerrainAssets(tile.terrainVariant);
+  const variant = terrain.resource === representativeTerrain.resource ? "shared" : tile.terrainVariant;
+  return <Sculpture modelKey={`resource:${variant}:${kind}:${simple}`}
+    build={() => terrain.resource(kind, simple)} highlight={highlight} />;
+}
+
 export const Resources = memo(function Resources({ tile, highlight, animate, simple }: {
   simple: boolean;
   tile: Tile;
@@ -110,8 +119,7 @@ export const Resources = memo(function Resources({ tile, highlight, animate, sim
 }) {
   const kind = tile.resource;
   if (!kind || tile.cityId || tile.building) return null;
-  const model = <Sculpture modelKey={`resource:${tile.terrainVariant}:${kind}:${simple}`}
-    build={() => getTerrainAssets(tile.terrainVariant).resource(kind, simple)} highlight={highlight} />;
+  const model = resourceSculpture(tile,kind,simple,highlight);
   if (kind === "fish" && animate) return <DriftingShoal tileId={tile.id}>{model}</DriftingShoal>;
   const turn = resourceTurn(kind, tile);
   return turn ? <group rotation-y={turn}>{model}</group> : model;
@@ -121,10 +129,11 @@ export function NativeStock({ tile, kind, section, simple }: {
   simple: boolean;
   tile: Tile; kind: "crop" | "ore"; section: "remaining" | "extracted";
 }) {
-  if (kind === "crop" && section === "extracted") return null;
+  if (kind === "crop") return section === "extracted" ? null : resourceSculpture(tile,kind,simple);
   const terrain = getTerrainAssets(tile.terrainVariant);
-  return <Sculpture modelKey={`stock:${tile.terrainVariant}:${kind}:${section}:${simple}`}
-    build={() => kind === "crop" ? terrain.resource("crop", simple) : terrain.mineSeams(section, simple)} />;
+  const variant = terrain.mineSeams === representativeTerrain.mineSeams ? "shared" : tile.terrainVariant;
+  return <Sculpture modelKey={`stock:${variant}:${kind}:${section}:${simple}`}
+    build={() => terrain.mineSeams(section, simple)} />;
 }
 
 export const CityModel = memo(function CityModel({ city, players, seed, terrainVariant, simple }: {

@@ -3,6 +3,7 @@ import { lighthouseModel, ruinModel } from "../../scene/architecture";
 import { tileCap, tilePlinth } from "../../scene/BoardFrame";
 import { developedLandscape, grove, mineSeams, mountain, resourceModel } from "../../scene/landscape";
 import type { TerrainAssets } from "../terrainAssets";
+import { getTerrainColor } from "../terrainColors";
 import type { NationId } from "../types";
 
 // Folded leaves have a sunlit midrib and a darker underside. Use the same
@@ -38,14 +39,14 @@ function makeWaves() {
 }
 const waves = makeWaves();
 const shell = { cap: tileCap, plinth: tilePlinth, plinthColor: "#bc9061" };
-function landscape(id: NationId, plain: string, forest: string, rock: string, grassInk: string): TerrainAssets {
+function landscape(id: NationId, grassInk: string): TerrainAssets {
   return {
     shells: {
-      plain: { ...shell, color: plain },
-      forest: { ...shell, color: forest },
-      mountain: { ...shell, color: rock, plinthColor: "#818299" },
-      shallow: { ...shell, color: "#41bcca", plinthColor: "#207fa0" },
-      deep: { ...shell, color: "#2575b3", plinthColor: "#224c86" },
+      plain: { ...shell, color: getTerrainColor(id,"plain") },
+      forest: { ...shell, color: getTerrainColor(id,"forest") },
+      mountain: { ...shell, color: getTerrainColor(id,"mountain"), plinthColor: "#818299" },
+      shallow: { ...shell, color: getTerrainColor(id,"shallow"), plinthColor: "#207fa0" },
+      deep: { ...shell, color: getTerrainColor(id,"deep"), plinthColor: "#224c86" },
     },
     details: id === "imperia" ? { forest: grove, mountain } : {
       forest: (simple,layout) => grove(simple,layout,id),
@@ -65,8 +66,8 @@ function landscape(id: NationId, plain: string, forest: string, rock: string, gr
   };
 }
 
-export const imperialTerrain = landscape("imperia", "#a3c774", "#75af69", "#9ba5a1", "#779949");
-export const determiaTerrain = landscape("determia", "#a7cbbb", "#79ada4", "#a6b4c9", "#70a08e");
-export const nostaTerrain = landscape("nosta", "#d3cc83", "#a9b164", "#b3aa94", "#a29752");
-export const idaTerrain = landscape("ida", "#bdcf71", "#84b768", "#c0a392", "#91a343");
-export const rinaTerrain = landscape("rina", "#89d09b", "#5db788", "#86b6ac", "#56a77a");
+export const imperialTerrain = landscape("imperia", "#779949");
+export const determiaTerrain = landscape("determia", "#70a08e");
+export const nostaTerrain = landscape("nosta", "#a29752");
+export const idaTerrain = landscape("ida", "#91a343");
+export const rinaTerrain = landscape("rina", "#56a77a");

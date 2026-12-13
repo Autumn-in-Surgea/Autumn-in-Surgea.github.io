@@ -16,18 +16,20 @@ export function sampleCityNameplate(from: CityNameplateDetails, to: CityNameplat
   const t = clampProgress(progress);
   if (t === 1) return to;
   const easing = easeInOut(t);
-  const levelUp = to.capacity > from.capacity;
+  const levelUp = to.needed > from.needed;
   const fillingOldMeter = levelUp && t < 0.38;
-  // A level-up first fills the old bar, then rolls into the new slots.
-  const population = fillingOldMeter
-    ? from.population + (from.capacity - from.population) * easeOut(t / 0.38)
+  const level = fillingOldMeter || (to.needed < from.needed && t < 0.5) ? from : to;
+  // Fill the old development threshold before changing both level-dependent values.
+  const development = fillingOldMeter
+    ? from.development + (from.needed - from.development) * easeOut(t / 0.38)
     : levelUp
-      ? to.population * easeOut((t - 0.38) / 0.62)
-      : from.population + (to.population - from.population) * easing;
+      ? to.development * easeOut((t - 0.38) / 0.62)
+      : from.development + (to.development - from.development) * easing;
   return {
-    population,
-    units: from.units + (to.units - from.units) * easing,
-    capacity: fillingOldMeter || (to.capacity < from.capacity && t < 0.5) ? from.capacity : to.capacity,
+    development,
+    needed: level.needed,
+    units: Math.round(from.units + (to.units - from.units) * easing),
+    capacity: level.capacity,
     income: Math.round(from.income + (to.income - from.income) * easeOut(t)),
   };
 }

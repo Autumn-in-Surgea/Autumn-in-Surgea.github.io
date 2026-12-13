@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
 import { neighbors } from "../game/map/generate";
-import { getCityControl } from "../game/story/control";
-import { roadCuts } from "../game/story/roadCuts";
 import type { GameState, Terrain } from "../game/types";
 
 const terrain: Record<Terrain, string> = {
@@ -45,7 +43,6 @@ export function StoryAtlas({ game }: { game: GameState }) {
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#f9dfae";
     ctx.stroke();
-    const cuts = roadCuts(game);
     for (const city of game.cities) {
       const x = (city.x + .5) * step, y = (city.y + .5) * step;
       ctx.beginPath();
@@ -61,38 +58,6 @@ export function StoryAtlas({ game }: { game: GameState }) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#19364c";
       ctx.stroke();
-      const control = getCityControl(game, city, cuts);
-      if (!control) continue;
-      if (control.band !== "稳固") {
-        ctx.beginPath();
-        if (control.weak) {
-          ctx.moveTo(x - 8, y - 8);
-          ctx.lineTo(x + 8, y + 8);
-          ctx.moveTo(x + 8, y - 8);
-          ctx.lineTo(x - 8, y + 8);
-        } else {
-          ctx.moveTo(x - 10, y);
-          ctx.lineTo(x + 10, y);
-        }
-        ctx.strokeStyle = "#fff6e1";
-        ctx.lineWidth = 10;
-        ctx.stroke();
-        ctx.strokeStyle = control.weak ? "#a1311f" : "#af6508";
-        ctx.lineWidth = 6;
-        ctx.stroke();
-      }
-      if (control.blockaded && control.recipient !== null) {
-        ctx.beginPath();
-        ctx.moveTo(x + 10, y + 7);
-        ctx.lineTo(x + 10, y - 14);
-        ctx.lineTo(x + 29, y - 7);
-        ctx.lineTo(x + 10, y);
-        ctx.fillStyle = game.players[control.recipient].color;
-        ctx.fill();
-        ctx.strokeStyle = "#142f43";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
     }
     for (const city of game.cities) {
       if (city.capitalOf === null) continue;
@@ -117,7 +82,7 @@ export function StoryAtlas({ game }: { game: GameState }) {
             <i style={{ background: player.color }} />{player.name}
           </span>
         ))}
-        <span className="story-legend"><b>◇</b>首都 <b>−</b>动摇 <b>×</b>失联 <b>⚑</b>封路国</span>
+        <span className="story-legend"><b>◇</b>首都</span>
       </figcaption>
     </figure>
   );

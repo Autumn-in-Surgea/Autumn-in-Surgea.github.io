@@ -28,7 +28,8 @@ describe("story map editor draft", () => {
     expect(draft.options.size).toBe(64);
     expect(draft.units).toEqual([]);
     expect(draft.events).toEqual([]);
-    expect(game.units).toHaveLength(25);
+    expect(game.units).toHaveLength(24);
+    expect(game.units.find(unit => unit.heroId === "myoukin")?.companionId).toBe("oriha");
     expect(draft.story).toBeUndefined();
     expect(draft.cities.map(city => city.name)).toEqual(game.cities.map(city => city.name));
     expect(new Set(draft.cities.map(city => city.name)).size).toBe(45);
@@ -39,7 +40,7 @@ describe("story map editor draft", () => {
       expect(draft.cities.find(city => city.name === name)).toMatchObject({ x, y });
     }
     expect(draft.tiles.filter(tile => tile.owner !== null)).toHaveLength(5);
-    expect(draft.players.every(player => player.visible.length === draft.tiles.length)).toBe(true);
+    expect(draft.players.every(player => player.visible.length === 9 && player.explored.length === draft.tiles.length)).toBe(true);
   });
 
   it("clips circular brushes at board edges", () => {
@@ -101,7 +102,7 @@ describe("编辑器辖区与设施", () => {
     expect(() => deserializeGame(raw)).toThrow();
     const s = createEditorDraft("story");
     expect(s.cities).toHaveLength(45);
-    expect(s.cities.every(c => c.owner !== null && c.territory.length && !c.control)).toBe(true);
+    expect(s.cities.every(c => c.owner !== null && c.territory.length && !("control" in c))).toBe(true);
     expect(s.cities.find(c => c.name === "大台")!.level).toBe(4);
     expect(s.tiles.filter(t => t.building === "port")).toHaveLength(12);
     expect(s.tiles.some(t => t.road)).toBe(true);

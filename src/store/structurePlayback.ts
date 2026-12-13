@@ -59,6 +59,16 @@ export function planStructurePlayback(before: GameState, after: GameState) {
   if (before === after) return { structures, structureDuration };
   const wasVisible = new Set(before.players[0].visible);
   const wasExplored = new Set(before.players[0].explored);
+  const visible = new Set(after.players[0].visible);
+  // A home order can change a surveyed farm, road or city outside troop
+  // sight. Only the live field of view can reveal an opponent's construction.
+  const observed = before.currentPlayer === 0 && after.currentPlayer === 0
+    ? after.players[0].explored.filter(id => {
+      const tile = after.tiles[id];
+      return tile.owner === 0 || (tile.owner === null && tile.road) ||
+        (visible.has(id) && (wasVisible.has(id) || !wasExplored.has(id)));
+    })
+    : after.players[0].visible.filter(id => wasVisible.has(id) || !wasExplored.has(id));
   const oldTiers = buildTileTiers(before.cities, before.tiles.length);
   const newTiers = buildTileTiers(after.cities, after.tiles.length);
   const oldCities = new Map(before.cities.map(city => [city.id, city]));
@@ -68,9 +78,8 @@ export function planStructurePlayback(before: GameState, after: GameState) {
   // also changes the silhouette of roads on the eight neighbouring squares.
   const changedConnections = new Set<number>();
   const size = after.options.size;
-  for (const id of after.players[0].visible) {
+  for (const id of observed) {
     const wasKnown = wasExplored.has(id);
-    if (wasKnown && !wasVisible.has(id)) continue;
     const tile = after.tiles[id];
     if ((wasKnown && hasRoadModel(before.tiles[id])) === hasRoadModel(tile)) continue;
     for (let y = Math.max(0, tile.y - 1); y <= Math.min(size - 1, tile.y + 1); y++)
@@ -78,10 +87,9 @@ export function planStructurePlayback(before: GameState, after: GameState) {
         changedConnections.add(y * size + x);
   }
 
-  for (const id of after.players[0].visible) {
+  for (const id of observed) {
     const old = before.tiles[id], tile = after.tiles[id];
     const discovered = !wasExplored.has(id);
-    if (!wasVisible.has(id) && !discovered) continue;
     if (!hasRoadModel(tile) && !hasRoadModel(old) && !tile.building && !old.building) continue;
     const oldCity = old.cityId ? oldCities.get(old.cityId) : undefined;
     const newCity = tile.cityId ? newCities.get(tile.cityId) : undefined;

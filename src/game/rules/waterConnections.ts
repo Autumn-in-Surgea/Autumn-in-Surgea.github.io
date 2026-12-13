@@ -9,7 +9,7 @@ export function portRoutes(
   { tiles, options }: MapState,
   origin: Tile,
   player: Player,
-  explored: ReadonlySet<number>,
+  explored: ReadonlySet<number> | undefined,
   blocked?: ReadonlySet<number>,
 ): number[][] {
   const maximumSeaSteps = cityRates(player).seaRange;
@@ -23,7 +23,7 @@ export function portRoutes(
     const { steps, diagonals } = origins.get(tile.id)!;
     if (steps === maximumSeaSteps) continue;
     for (const next of neighbors(tiles, options.size, tile)) {
-      if (blocked?.has(next.id) || !explored.has(next.id) || !isWater(next) || !friendlyOwner(next.owner) ||
+      if (blocked?.has(next.id) || (explored && !explored.has(next.id)) || !isWater(next) || !friendlyOwner(next.owner) ||
         (next.terrain === "deep" && !canSailDeep)) continue;
       const nextDiagonals = diagonals + Number(tile.x !== next.x && tile.y !== next.y);
       const reached = origins.get(next.id);
@@ -76,7 +76,8 @@ export function capitalNetwork(
       }
     }
     if (tile.building === "port") {
-      explored ??= new Set(p.explored);
+      // A fully surveyed map allows every water tile to be considered.
+      if (p.explored.length !== s.tiles.length) explored ??= new Set(p.explored);
       for (const route of portRoutes(s, tile, p, explored, blocked)) {
         const destination = route[route.length - 1];
         if (network.has(destination)) continue;

@@ -82,7 +82,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const regulars = units.filter(u => !u.independent && !UNITS[u.type].skills.includes("independent"));
   const armySize = regulars.length + cities.filter((c) => c.training).length;
   const tiles = cities.flatMap((c) => c.territory.map((id) => s.tiles[id]))
-    .filter((t) => t.owner === p.id && k.visible.has(t.id));
+    .filter((t) => t.owner === p.id && k.known.has(t.id));
   const empty = tiles.filter((t) => !t.building && !t.cityId && !t.ruin);
   const cityByTile = new Map(cities.flatMap((c) => c.territory.map((id) => [id, c] as const)));
   const remaining = s.options.mode === "score" ? Math.max(1, s.options.maxRounds - s.round) : 20;
@@ -99,7 +99,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   // recruits. Do not wait indefinitely for a port without a legal shore.
   const coastal = ports.length > 0 || ((access === "sea" || water > k.known.size * 0.16) &&
     empty.some(t => t.terrain === "shallow" && (k.occupants.get(t.id)?.owner ?? p.id) === p.id &&
-      neighbors(s.tiles, s.options.size, t).some(n => k.visible.has(n.id) && n.owner === p.id && !isWater(n))));
+      neighbors(s.tiles, s.options.size, t).some(n => k.known.has(n.id) && n.owner === p.id && !isWater(n))));
   const island = competitive && coastal && (access === "sea" ||
     (water > k.known.size * .42 && k.cities.length === cities.length));
   const naval = units.filter((u) => UNITS[u.type].skills.includes("water"));
@@ -168,7 +168,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         competitive && type !== "warrior" && charge <= available + netIncome);
     }
   }
-  for (const id of k.visible) {
+  for (const id of k.known) {
     const t = s.tiles[id];
     if (getVisibleResource(s, t, p.id) === "starfish") offer({ type: "HARVEST", tileId: id }, 110);
   }
@@ -180,7 +180,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     const resource = getVisibleResource(s, t, p.id);
     if (resource === "fruit" || resource === "fish" || resource === "animal")
       offer({ type: "HARVEST", tileId: t.id }, growthValue(c, 1, 2), 2, competitive);
-    const nearby = neighbors(s.tiles, s.options.size, t).filter(v => k.visible.has(v.id));
+    const nearby = neighbors(s.tiles, s.options.size, t).filter(v => k.known.has(v.id));
     const adjacent = nearby.filter(v => v.owner === p.id);
     for (const b of availableBuildings) {
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;

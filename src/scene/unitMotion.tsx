@@ -8,6 +8,7 @@ import type { Strike, TravelLeg } from "./combatMotion";
 import { carryStrikes, collapseDuration, impactRecoil, sampleAttackPose, strikeMotionEndsAt, strikeReadyAt } from "./combatMotion";
 import { terrainHeight } from "./models";
 import { planUnitTurns, unitFacingAt, unitFacingYaw } from "./unitFacing";
+import { activeLeg, lastSighting, legEndsAt, sightFraction } from "./unitSight";
 import {
   carryHeight,
   pickUpPulse,
@@ -62,7 +63,6 @@ export function usePresentedUnits(
     strikes: Strike[];
     issuedAt: number;
     journeys: Map<string, TravelLeg[]>;
-    hiddenJourneys: Set<string>;
   },
   playback: PlaybackClock,
   reducedMotion: boolean,
@@ -76,10 +76,11 @@ export function usePresentedUnits(
   );
   useLayoutEffect(() => {
     const before = previous.current;
-    if (before === game) return;
+    if (before === game && !reducedMotion) return;
     previous.current = game;
     const revision = ++serial.current;
     if (
+      reducedMotion ||
       before.options.seed !== game.options.seed ||
       before.options.size !== game.options.size ||
       game.nextId < before.nextId ||
@@ -119,12 +120,22 @@ export function usePresentedUnits(
         current.map((record) => [record.unit.id, record]),
       );
       const result: PresentedUnit[] = [];
-      for (const unit of game.units) {
-        if (!preview && !isUnitVisible(game, unit, 0)) continue;
-        const old = oldUnits.get(unit.id);
-        const record = existing.get(unit.id);
+      for (const currentUnit of game.units) {
+        const old = oldUnits.get(currentUnit.id);
+        const record = existing.get(currentUnit.id);
+        const journey = combat.journeys.get(currentUnit.id);
+        const last = journey?.at(-1);
+        const inSight = preview || isUnitVisible(game, currentUnit, 0, visibleNow);
+        // The unit may have crossed the whole field of view in one move.
+        // Build its temporary model from information available on the route.
+        let unit = currentUnit;
+        if (!inSight) {
+          if (!last?.exited) continue;
+          const damage = impacts.get(unit.id)?.reduce((sum, hit) => sum + hit.damage, 0);
+          unit = lastSighting(record?.unit ?? old ?? currentUnit, last, damage);
+        }
         const hadVisibility =
-          !!old && (preview || isUnitVisible(before, old, 0));
+          !!old && (preview || isUnitVisible(before, old, 0, visibleBefore));
         const moved = !!old && (old.x !== unit.x || old.y !== unit.y);
         const attack = attacks.get(unit.id)?.[0];
         const attackFirst = !!(
@@ -134,10 +145,8 @@ export function usePresentedUnits(
           attack.from.x === old.x &&
           attack.from.y === old.y
         );
-        const journey = combat.journeys.get(unit.id);
-        const observedMove = journey || combat.hiddenJourneys.has(unit.id);
         const ids =
-          !observedMove && moved && old
+          !journey && moved && old && hadVisibility && (preview || unit.owner === 0)
             ? getMovementPath(
                 before,
                 old.id,
@@ -145,23 +154,12 @@ export function usePresentedUnits(
               )
             : [];
         // Advancing after a melee kill is a direct adjacent combat step, not a MOVE command.
-        const path = journey
-          ? journey.flatMap((leg) => leg.path)
-          : ids.length
-            ? ids.map((id) => ({
-                x: before.tiles[id].x,
-                y: before.tiles[id].y,
-              }))
-            : !observedMove &&
-                attackFirst &&
-                old &&
-                Math.max(Math.abs(old.x - unit.x), Math.abs(old.y - unit.y)) ===
-                  1
-              ? [
-                  { x: old.x, y: old.y },
-                  { x: unit.x, y: unit.y },
-                ]
-              : undefined;
+        const path = ids.length
+          ? ids.map((id) => ({ x: before.tiles[id].x, y: before.tiles[id].y }))
+          : !journey && attackFirst && old &&
+              Math.max(Math.abs(old.x - unit.x), Math.abs(old.y - unit.y)) === 1
+            ? [{ x: old.x, y: old.y }, { x: unit.x, y: unit.y }]
+            : undefined;
         const safePath =
           !!path &&
           hadVisibility &&
@@ -176,7 +174,7 @@ export function usePresentedUnits(
                 game.options.size,
               ),
             ));
-        const hit = impacts.has(unit.id) || (!!old && unit.hp < old.hp);
+        const hit = impacts.has(unit.id) || (hadVisibility && !!old && unit.hp < old.hp);
         const appeared = !record || !hadVisibility;
         if (!moved && !journey && !attack && !hit && !appeared) {
           result.push({ ...record!, unit });
@@ -185,7 +183,7 @@ export function usePresentedUnits(
         const cue: UnitCue = {
           serial: revision,
           issuedAt: combat.issuedAt,
-          initialHp: old?.hp,
+          initialHp: hadVisibility ? old?.hp : undefined,
           attacks: [
             ...carryStrikes(
               record?.cue.attacks,
@@ -202,18 +200,28 @@ export function usePresentedUnits(
             ),
             ...(impacts.get(unit.id) ?? []),
           ],
-          journey: safePath ? journey : undefined,
+          journey,
           path: safePath ? path : undefined,
-          from: moved && safePath ? { x: old!.x, y: old!.y } : undefined,
+          from: journey?.[0]?.from ?? (moved && safePath ? { x: old!.x, y: old!.y } : undefined),
           attackFirst,
           hit,
-          appear: appeared || (moved && !safePath),
+          appear: !journey && (appeared || (moved && !safePath)),
           trained: !old,
           dying: false,
         };
         result.push(presentUnit(unit, cue, record, reducedMotion));
       }
-      for (const record of current) {
+      // A previously unseen piece can enter sight and die in the same
+      // exchange. Start the death sequence at its witnessed leg, never at
+      // the unobserved origin in the previous rule snapshot.
+      for (const [id, hits] of impacts) {
+        if (newIds.has(id) || existing.has(id) || !hits.some(hit => hit.lethal)) continue;
+        const old = oldUnits.get(id);
+        const leg = combat.journeys.get(id)?.at(-1);
+        if (old && leg && !leg.exited)
+          existing.set(id, presentUnit(lastSighting(old, leg), idleCue(revision)));
+      }
+      for (const record of existing.values()) {
         if (newIds.has(record.unit.id)) continue;
         if (record.cue.dying) {
           if (
@@ -228,19 +236,11 @@ export function usePresentedUnits(
         const lethal = hits?.find((strike) => strike.lethal);
         const at = lethal?.at ?? death?.at ?? record.unit;
         const journey = combat.journeys.get(record.unit.id);
-        if (
-          (!death && !lethal) ||
-          (!preview &&
-            record.unit.owner !== 0 &&
-            !lethal &&
-            !visibleNow.has(at.y * game.options.size + at.x))
-        )
-          continue;
+        if (!death && !lethal) continue;
         const cue: UnitCue = {
           ...idleCue(revision),
           journey,
           from: journey?.[0].from,
-          path: journey?.flatMap((leg) => leg.path),
           issuedAt: combat.issuedAt,
           attacks: [
             ...carryStrikes(
@@ -275,7 +275,7 @@ export function usePresentedUnits(
           !(
             record.unit.id === unitId &&
             record.cue.serial === cueSerial &&
-            record.cue.dying
+            (record.cue.dying || record.cue.journey?.at(-1)?.exited)
           ),
       ),
     );
@@ -306,6 +306,8 @@ interface Track {
     path: MotionPath;
     start: number;
     duration: number;
+    entered?: boolean;
+    exited?: boolean;
     swap?: boolean;
     advanceAfter?: number;
     handoff?: ReturnType<typeof strikeTransform>;
@@ -350,6 +352,7 @@ export function useUnitMotion(
   const root = useRef<THREE.Group>(null);
   const model = useRef<THREE.Group>(null);
   const label = useRef<THREE.Group>(null);
+  const presence = useRef(1);
   const target = unitBoardPosition(game, record.unit, offset);
   const initial = useRef<MotionVector>(
     record.cue.from && playback.time - record.cue.issuedAt < 800
@@ -427,6 +430,8 @@ export function useUnitMotion(
         return {
           start: leg.start,
           duration: leg.duration,
+          entered: leg.entered,
+          exited: leg.exited,
           swap: leg.swap,
           advanceAfter: leg.advanceAfter,
           path: createMotionPath(leg.path.map((point) => unitBoardPosition(game, point, offset)), leg.passing),
@@ -445,6 +450,8 @@ export function useUnitMotion(
     // Track changes are tied to snapshot cues, never to incidental UI rerenders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record.cue.serial, record.unit.id, offset]);
+  // For the pair, update the yaw before UnitModel chooses the matching
+  // sculpt. A one-frame delay would turn the shared base end-on at impact.
   useFrame(() => {
     if (!root.current || !model.current) return;
     const state = track.current;
@@ -452,12 +459,16 @@ export function useUnitMotion(
     const facing = unitFacingAt(record.turns, reducedMotion ? Infinity : elapsed, record.initialFacing);
     const yaw = unitFacingYaw[facing];
     if (reducedMotion) {
+      const removed = state.dying || state.legs.at(-1)?.exited;
       root.current.position.fromArray(state.to);
+      model.current.visible = !removed;
+      if (label.current) label.current.visible = !removed;
+      presence.current = removed ? 0 : 1;
       model.current.position.set(0, 0, 0);
       label.current?.position.set(0, 0, 0);
       model.current.rotation.set(0, yaw, 0);
       model.current.scale.setScalar(1);
-      if (state.dying && !state.finished) {
+      if (removed && !state.finished) {
         state.finished = true;
         onFinish(record.unit.id, state.serial);
       }
@@ -468,20 +479,17 @@ export function useUnitMotion(
     let moveDuration = state.moveDuration;
     let swap = false;
     let handoff: Track["legs"][number]["handoff"];
-    if (state.legs.length) {
-      let leg = state.legs[0];
-      for (
-        let i = 1;
-        i < state.legs.length && elapsed >= state.legs[i].start;
-        i++
-      )
-        leg = state.legs[i];
+    const leg = activeLeg(state.legs, elapsed);
+    if (leg) {
       path = leg.path;
       moveDelay = leg.start;
       moveDuration = leg.duration;
       swap = !!leg.swap;
       handoff = leg.handoff;
     }
+    presence.current = leg ? sightFraction(leg, elapsed) : 1;
+    model.current.visible = presence.current > .1;
+    if (label.current) label.current.visible = presence.current > .8;
     const moveTime = elapsed - moveDelay;
     const glideDuration = moveDuration * 0.8;
     state.segment = handoff
@@ -546,12 +554,14 @@ export function useUnitMotion(
       (attack?.z ?? 0) * remaining + (contact?.z ?? 0) * knockback + (fall?.z ?? 0) * fallSlide,
     );
     label.current?.position.copy(model.current.position);
-    const scale = spawnScale * deathScale;
+    const scale = spawnScale * deathScale * easeInOut((presence.current - .1) / .72);
     model.current.scale.set(scale*(1+squash*.56), scale*(1-squash), scale*(1+squash*.56));
-    if (state.dying && death >= 1 && !state.finished) {
+    const last = state.legs.at(-1);
+    const departed = last?.exited && elapsed >= legEndsAt(last);
+    if (((state.dying && death >= 1) || departed) && !state.finished) {
       state.finished = true;
       onFinish(record.unit.id, state.serial);
     }
-  });
-  return { root, model, label, initial: initial.current };
+  }, record.unit.companionId ? -1 : 0);
+  return { root, model, label, presence, initial: initial.current };
 }

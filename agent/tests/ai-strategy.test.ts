@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, distance, getAiBudget, getArmyTarget, getIncome, getReachableTiles, isWater, runAiTurnDetailed, TECHNOLOGIES, UNITS } from '../../src/game';
+import { applyAction, distance, getAiBudget, getArmyTarget, getIncome, getReachableTiles, isWater, runAiTurnDetailed, TECHNOLOGIES, UNITS, updateVisibility } from '../../src/game';
 import { observe, buildThreatMap, incomingDamage } from '../../src/game/ai/knowledge';
 import { captureIncome } from '../../src/game/ai/navigation';
 import type { GameState, Unit, UnitType } from '../../src/game/types';
@@ -73,6 +73,9 @@ describe('visible tactical decisions distinguish AI difficulty', () => {
   it('uses escape to get a rider outside a visible stationary catapult threat after a kill', () => {
     const state = tactical(), rider = addUnit(state, 0, 'rider', 4,4), victim = addUnit(state, 1, 'warrior', 5,4), catapult = addUnit(state, 1, 'catapult', 7,4);
     victim.hp = 1;
+    const lookout = addUnit(state, 0, 'warrior', 7, 3);
+    lookout.moved = lookout.attacked = true;
+    updateVisibility(state);
     const result = runAiTurnDetailed(state), survivor = result.state.units.find(unit => unit.id === rider.id)!;
     expect(result.state.units.some(unit => unit.id === victim.id)).toBe(false);
     expect(survivor).toBeDefined(); expect(distance(survivor, catapult)).toBeGreaterThan(UNITS.catapult.range);
@@ -182,12 +185,13 @@ describe('economic foresight', () => {
     for (const tile of [market, producer, source]) tile.owner = 1;
     market.building = 'market';
     producer.building = 'forge';
-    state.players[0].visible = state.players[0].visible.filter((id) => id !== source.id);
+    state.players[0].visible = [];
+    state.players[0].explored = state.players[0].explored.filter((id) => id !== source.id);
     expect(captureIncome(state, observe(state), rival)).toBe(1);
     source.terrain = 'mountain';
     source.building = 'mine';
     expect(captureIncome(state, observe(state), rival)).toBe(1);
-    state.players[0].visible.push(source.id);
+    state.players[0].explored.push(source.id);
     expect(captureIncome(state, observe(state), rival)).toBe(2);
   });
 
@@ -252,12 +256,13 @@ describe('economic foresight', () => {
     state.options.quickMode = true;
     state.players[0].technologies = ['organization', 'hunting', 'climbing', 'riding', 'strategy'];
     state.players[0].resources = 13;
-    state.cities[0].level = 2;
+    state.cities[0].level = 3;
     for (const [x,y] of [[4,4],[4,5]]) {
       const unit = addUnit(state, 0, 'warrior', x, y);
       unit.moved = unit.attacked = true;
     }
-    addUnit(state, 1, 'warrior', 6, 6);
+    addUnit(state, 1, 'warrior', 5, 6);
+    updateVisibility(state);
     const result = runAiTurnDetailed(state);
     expect(result.actions).toContainEqual({ type: 'RESEARCH', techId: 'archery' });
     expect(result.actions).toContainEqual({ type: 'TRAIN', cityId: state.cities[0].id, unitType: 'archer' });
@@ -407,9 +412,9 @@ describe('slow-mode maintenance decisions', () => {
     state.options.quickMode = false;
     state.players[0].resources = 10;
     state.players[0].technologies = ['climbing', 'archery'];
-    addUnit(state, 0, 'archer', 4, 4);
-    // A damaged capital earns one star, fully committed to its archer.
-    state.cities[0].population = -1;
+    // The independent archer costs the only star earned by this town.
+    addUnit(state, 0, "archer", 4, 4).independent = true;
+    state.cities[0].capitalOf = null;
     expect(getIncome(state, 0)).toBe(1);
     const committed = runAiTurnDetailed(state);
     expect(committed.actions.some(action => action.type === 'TRAIN')).toBe(false);

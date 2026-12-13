@@ -3,6 +3,18 @@ import { bark, gilt, glass, pale, plank, stone, type Site } from "./ruralKit";
 
 export function votiveLight(site: Site, x: number, y: number, z: number, h: number) {
   const { m, coat, ridge, wall } = site;
+  if (site.nation === "determia") {
+    // Cast bollard with an amber lantern behind two iron uprights.
+    m.box(site.trim,x,y+h*.092,z,h*.494,h*.184,h*.494);
+    m.box(wall,x,y+h*.397,z,h*.288,h*.428,h*.288);
+    m.box(ridge,x,y+h*.589,z,h*.445,h*.083,h*.445);
+    m.box("#ffd18a",x,y+h*.771,z,h*.316,h*.31,h*.316);
+    for (const end of [-1,1])
+      m.box(ridge,x+end*h*.17,y+h*.769,z+end*h*.17,h*.058,h*.32,h*.058);
+    m.box(ridge,x,y+h*.934,z,h*.547,h*.093,h*.547);
+    m.box(coat,x,y+h*.997,z,h*.348,h*.063,h*.348);
+    return;
+  }
   m.part("hip",wall,x,y+h*.097,z,h*.651,h*.194,h*.651);
   m.box(ridge,x,y+h*.346,z,h*.205,h*.373,h*.205);
   m.box(plank,x,y+h*.536,z,h*.511,h*.116,h*.511);

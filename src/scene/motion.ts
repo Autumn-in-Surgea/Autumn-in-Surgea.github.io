@@ -1,6 +1,7 @@
 import type { Strike, TravelLeg } from "./combatMotion";
 import type { UnitFacing, UnitTurn } from "./unitFacing";
-import type { GameEvent, GameState, Position, Unit } from "../game/types";
+import type { Position, Unit } from "../game/types";
+export { freshPlaybackEvents as getFreshEvents } from "../workers/combatEvents";
 
 export type MotionVector = [number, number, number];
 export const clampProgress = (value: number) => Math.max(0, Math.min(1, value));
@@ -74,14 +75,6 @@ export interface PresentedUnit {
   initialFacing: UnitFacing;
   turns: readonly UnitTurn[];
 }
-export function getFreshEvents(
-  previous: GameState,
-  current: GameState,
-): GameEvent[] {
-  const lastId = previous.events.at(-1)?.id ?? 0;
-  return current.events.filter((event) => event.id > lastId);
-}
-
 export interface MotionPath {
   points: MotionVector[];
   lengths: number[];

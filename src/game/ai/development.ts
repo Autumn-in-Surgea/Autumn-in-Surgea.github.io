@@ -105,7 +105,7 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
     else targets.set(tile.id, city);
   }
   if (!targets.size) return;
-  const pop = cityRates(s.players[k.player]).connectionPopulation;
+  const pop = cityRates(s.players[k.player]).connectionDevelopment;
   const layers = Array.from({ length: Math.min(6, Math.floor(budget / 3)) + 1 }, () => [] as Tile[]);
   layers[0].push(...connected);
   const first = new Map(connected.map(t => [t.id, -1]));
@@ -121,7 +121,7 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
         if (!best || score > best.score) best = { tileId: step, score };
       }
       for (const next of neighbors(s.tiles, s.options.size, tile)) {
-        if (!k.visible.has(next.id) || first.has(next.id) ||
+        if (!k.known.has(next.id) || first.has(next.id) ||
           (next.owner !== null && next.owner !== k.player)) continue;
         const free = !!next.cityId || next.road || next.building === "bridge" || next.building === "port";
         if (!free && (!layers[cost+1] || isWater(next) || next.terrain === "mountain" ||

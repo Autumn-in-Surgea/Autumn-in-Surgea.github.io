@@ -5,7 +5,7 @@
 | 国家目录 | 棋盘色与徽记 | 城市地标 | 兵人和舰船辨识点 |
 | --- | --- | --- | --- |
 | [帝国](imperia/) | 靛紫、殿宇 | 辽构宽檐、青岛街角旅馆、汉口商埠穹顶、沪津钟楼与退台高楼 | 金边翼帽，突击步兵背旗 |
-| [狄忒弥亚](determia/) | 钴蓝、立方体 | 成对信号塔、银白立柱与计算核心 | 双镜测量盔，战壕工兵带冰蓝分片盾 |
+| [狄忒弥亚](determia/) | 钴蓝、立方体 | 暖灰混凝土、架空钟楼和锯齿形采光顶 | 铜章大檐帽、茶色护目镜、木甲板和铜箍烟囱 |
 | [诺斯塔](nosta/) | 琥珀金、松树 | 木构会馆、陡山墙与球顶钟楼 | 毛皮帽，胸甲骑兵骑白马 |
 | [艾达](ida/) | 绯红、火焰 | 浅色拱廊、珊瑚红圆顶与双塔 | 羽饰贝雷帽，猎兵有双飘带 |
 | [铃亚](rina/) | 翡翠绿、风帆 | 层叠灯楼与观测仪环 | 双角航海帽，侦察船两侧有浮架 |
@@ -24,8 +24,8 @@
 | --- | --- |
 | 兵人 | [\_shared/pawns/](./_shared/pawns/) 按国家、兵种和朝向缓存主体与阵营色两个网格。`sculpt.ts` 定义制服配色和几何，`body.ts` 装配身体，`head.ts` 组合各国 `headwear.ts` 与统一脸模，`hair.ts` 构造发束和编发，`face.ts` 绘制表情图集，`equipment.ts`、`land.ts` 负责持物、坐骑与车辆。 |
 | 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
-| 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityBlocks.ts` 排街区，`cityMasonry.ts` 提供共用构件与配色。村落和一至六级城市各有四种布局，由地图种子与坐标决定。七级起沿用六级外观。 |
-| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`workRoof.ts` 共用工场坡面并按国家造屋脊，`ruralKit.ts` 处理厂房、门窗与仪式屋顶，`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
+| 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityBlocks.ts` 排街区，`cityMasonry.ts` 提供共用构件与配色。[狄忒弥亚街楼](determia/blocks.ts)另含仓库、门楼和角楼。村落和一至六级城市各有四种布局，由地图种子与坐标决定。七级起沿用六级外观。 |
+| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`workRoof.ts` 共用工场坡面并按国家造屋脊，`ruralKit.ts` 处理厂房、门窗与仪式屋顶，[狄忒弥亚构件](./_shared/danubian/determiaWorks.ts)提供采光顶和混凝土门廊。`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
 | 地貌 | [imperia/terrain.ts](imperia/terrain.ts) 集中定义五国格面和地貌入口。[landscape.ts](../scene/landscape.ts) 根据地区和坐标选择树种、山脊与配色。施工前后使用同一布局，保留的树木和岩层原地不动。水面、资源、遗迹与灯塔共用造型。 |
 
 ## 徽记、肖像与图集

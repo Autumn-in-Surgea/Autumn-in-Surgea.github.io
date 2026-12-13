@@ -9,7 +9,7 @@ export const ink = "#243057";
 // stay local, so two custom factions can use the same architect.
 const finishes = {
   imperia: { stone: "#ffdc9e", trim: "#de4834", dark: "#34276a", glass: "#285581", accent: "#32b7b0" },
-  determia: { stone: "#d4edff", trim: "#819fd2", dark: "#202c74", glass: "#2260c4", accent: "#4fe6ff" },
+  determia: { stone: "#d7cfc0", trim: "#a19b8a", dark: "#343f4c", glass: "#496779", accent: "#e18a3b" },
   nosta:    { stone: "#ffeac1", trim: "#ad442a", dark: "#522d49", glass: "#335579", accent: "#fffef4" },
   ida:      { stone: "#fff3cc", trim: "#ff9953", dark: "#712c65", glass: "#414790", accent: "#37cbcf" },
   rina:     { stone: "#e9ffe9", trim: "#2095a1", dark: "#0b3f56", glass: "#145279", accent: "#97ffe8" },

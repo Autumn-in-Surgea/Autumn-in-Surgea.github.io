@@ -35,7 +35,7 @@ export class AiWorkerClient {
     const response = await this.request("RUN_TURN", state);
     if (response.type !== "TURN_COMPLETE") throw new Error("AI 未返回回合状态。");
     if (response.combatEvents)
-      rememberCombatEvents(response.state, response.combatEvents, response.moves, state);
+      rememberCombatEvents(response.state, response.combatEvents, response.moves, state, response.effects);
     return response.state;
   }
 

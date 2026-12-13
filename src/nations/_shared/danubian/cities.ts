@@ -2,7 +2,8 @@ import { cityRoofHeight } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import type { NationId } from "../../types";
 import { imperialLandmarks } from "../../imperia/landmark";
-import { observatory } from "../../determia/landmark";
+import { depot, gatehouse } from "../../determia/blocks";
+import { civicLandmark } from "../../determia/landmark";
 import { guildhall } from "../../nosta/landmark";
 import { arcades } from "../../ida/landmark";
 import { tideTower } from "../../rina/landmark";
@@ -11,11 +12,12 @@ import { Lot, gilt, glazes, porcelain, type Glazes } from "./cityMasonry";
 
 const landmarks: Record<NationId, (lot: Lot, level: number) => void> = {
   imperia: (lot, level) => imperialLandmarks[level - 1](lot),
-  determia: observatory, nosta: guildhall, ida: arcades, rina: tideTower,
+  determia: civicLandmark, nosta: guildhall, ida: arcades, rina: tideTower,
 };
 
 function village(lot: Lot) {
   const { country, roof, stone, trim, dark } = lot.p;
+  if (country === "determia") return depot(lot);
   lot.facade(stone, 0, .526, .826, .858, 1, 3);
   lot.course(dark, 0, .093, .873, .871);
   lot.course(trim, .43, .537, .912, .883);
@@ -38,10 +40,6 @@ function village(lot: Lot) {
     lot.course(roof, .523, .81, 1, 1, 0, 0, "hip");
     lot.course(stone, .81, .91, .34, .36);
     lot.course(roof, .91, 1, .49, .48, 0, 0, "hip");
-  } else if (country === "determia") {
-    lot.course(roof, .537, .773, 1, 1, 0, 0, "hip");
-    lot.course(trim, .765, .82, .49, .49);
-    for (const x of [-.29, .29]) lot.course(dark, .51, 1, .121, .164, x, -.14);
   } else {
     lot.gable(roof, .521, 1, 1, 1, trim);
     lot.window(stone, false, .501, 0, .16, .58, .784);
@@ -93,13 +91,14 @@ function standard(m: Miniature, p: Glazes, stage: number, height: number, simple
 }
 
 function fortifications(m: Miniature, p: Glazes, simple: boolean) {
-  const stone = "#afb2bc";
+  const stone = p.country === "determia" ? p.trim : "#afb2bc";
   const edge = .531;
   for (const s of [-1, 1]) {
     m.box(stone, s * edge, .070, 0, .045, .14, edge * 2);
     m.box(p.dark, s * edge, .14, 0, .050, .025, edge * 2);
     m.box(stone, 0, .070, s * edge, edge * 2, .14, .046);
     m.box(p.dark, 0, .14, s * edge, edge * 2, .025, .050);
+    if (p.country === "determia") continue;
     for (const t of [-1, 1]) {
       const x = s * edge, z = t * edge;
       m.part("octagon", porcelain, x, .096, z, .114, .192, .114);
@@ -118,6 +117,7 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
       }
     }
   }
+  if (p.country === "determia") return gatehouse(new Lot(m, p, 0, 0, 1, 1, 1, simple), edge);
   m.box(porcelain, 0, .091, edge, .229, .182, .071);
   m.box(p.dark, 0, .067, edge + .037, .118, .134, .006);
   m.part("hip", p.roof, 0, .209, edge, .272, .066, .109);

@@ -7,7 +7,8 @@ export interface Assignment {
   headline: string;
   description: string;
   lead: HeroId;
-  city: string;
+  /** null follows the original capital, including its name in older saves. */
+  city: string | null;
   measure: "works" | "levels" | "science" | "ports" | "ships" | "links";
   target: number;
 }
@@ -30,11 +31,11 @@ interface Chronicle {
 export const CAMPAIGNS: Record<NationId, Chronicle> = {
   imperia: {
     title: "迟到的诏令",
-    intro: "帝国仍掌握大台港和南方粮道。衡宁的诏令传到地方时，往往已错过时机。",
+    intro: "帝国掌握大台港和南方粮道，帝都的诏令却常常迟到。",
     trait: "层层转呈 · 每 2 城每回合耗费 1 星，最多 12 星。",
     lead: "myoukin",
     partner: "rina",
-    opening: "华氏府邸一夜送来两封潮报。开港令还在路上，第二封已预告退潮。观测所请求查阅原件。",
+    opening: "华氏府邸连夜送来两封潮报。开港令还在路上，退潮预报已到。观测所请求查阅原件。",
     openingGoal: "决定谁能查阅潮报",
     decisions: [
       ["向各省公开潮报", "仍由内廷裁定"],
@@ -43,18 +44,18 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
     ],
     investigations: [
       { headline: "港钟快了七分", description: "大台的值班簿上，同一条船靠岸了两次。调度科想在其他港区复核这段记录。", lead: "yuqian", city: "大台", measure: "works", target: 3 },
-      { headline: "关口的第二道令", description: "漠海守关人收到两份相反的批文。嘉原、漠海通往衡宁的驿道中断，守军无法核实。", lead: "batu", city: "漠海", measure: "links", target: 2 },
+      { headline: "关口的第二道令", description: "漠海守关人收到两份相反的批文，急需打通嘉原、漠海通往帝都的驿道。", lead: "batu", city: "漠海", measure: "links", target: 2 },
     ],
     responses: [
-      { headline: "两岸同刻", description: "千华的潮表采用船只过灯塔的时刻。要让两套历法相认，大台得先让各港的记录能彼此查验。", lead: "linling", city: "大台", measure: "ports", target: 2 },
-      { headline: "绯红大会的样机", description: "研究所提出用巡检机记录故障时刻。衡宁须先让不同城区试用，才能决定由谁签发下一份潮报。", lead: "tangxu", city: "衡宁", measure: "levels", target: 4 },
+      { headline: "两岸同刻", description: "千华以船只过灯塔的时刻记潮。大台提议让各港互查记录，对齐两套历法。", lead: "linling", city: "大台", measure: "ports", target: 2 },
+      { headline: "绯红大会的样机", description: "研究所想用巡检机记录故障时刻。帝都决定先在各区试用，再定潮报签发人。", lead: "tangxu", city: null, measure: "levels", target: 4 },
     ],
     relief: { description: "航路失序，华氏府邸提议把两封潮报的副本分别留给内陆各站。", measure: "links", target: 2 },
-    endings: ["地方港务厅获准直接签发潮报，衡宁留存原件。", "驿道沿线撤去三道用印手续，衡宁得以减轻各省的转呈负担。"],
+    endings: ["地方港务厅获准直接签发潮报，帝都留存原件。", "驿道沿线撤去三道用印手续，帝都得以减轻各省的转呈负担。"],
   },
   determia: {
     title: "误差以外",
-    intro: "计算核心调度着狄忒弥亚的日常生活。百余人报告同一次震颤，仪器却毫无记录。",
+    intro: "狄忒弥亚靠计算核心调度日常事务。百余人同时感到震颤，仪器读数为零。",
     trait: "精密排程 · 4 城以内每回合 +2 星，5 城起 +1 星。",
     lead: "sera",
     partner: "nosta",
@@ -67,10 +68,10 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
     ],
     investigations: [
       { headline: "怀表慢了一拍", description: "研究组找出一份来自丰化的旧记录。机械怀表的误差，恰好与这次人群的感受吻合。", lead: "eugene", city: "定衡", measure: "science", target: 2 },
-      { headline: "没有坏掉的表", description: "复算又是零。校验员提议先在多个设施的交班簿上逐项比对，检查被舍去的尾数。", lead: "sera", city: "定衡", measure: "works", target: 3 },
+      { headline: "没有坏掉的表", description: "复算仍是零。校验员提议比对各处交班簿，找出舍去的尾数。", lead: "sera", city: "定衡", measure: "works", target: 3 },
     ],
     responses: [
-      { headline: "附在总表后的纸页", description: "来自不同城市的观察无法折算成同一个数。新表要为居民口述留出一页空白。", lead: "sera", city: "定衡", measure: "levels", target: 3 },
+      { headline: "附在总表后的纸页", description: "各城的观测结果有出入。新表要为居民口述留出一页空白。", lead: "sera", city: "定衡", measure: "levels", target: 3 },
       { headline: "断讯的一夜", description: "研究院计划让公共系统在断开核心的一夜里独立工作。各区需要各自保管记录。", lead: "eugene", city: "定衡", measure: "works", target: 4 },
     ],
     relief: { description: "海上传来的钟讯迟迟未到，研究院开始研制独立计时器。", measure: "science", target: 2 },
@@ -78,7 +79,7 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   },
   nosta: {
     title: "空站仍在报时",
-    intro: "丰化仍按旧人口表拨付校务和车站经费。北江自治市要求兑现独立之初的承诺。",
+    intro: "丰化沿用旧人口表拨付校务和车站经费。北江自治市要求兑现独立时的承诺。",
     trait: "旧日福利 · 保有丰化每回合 +1 星。第二章起，议案通过前空站补贴每回合 −2 星。",
     lead: "eirin",
     partner: "determia",
@@ -95,14 +96,14 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
     ],
     responses: [
       { headline: "两本户籍簿", description: "同一户人家在两处登记，孩子却在两地都领不到车票。法政学院提议试行跨境登记。", lead: "eirin", city: "丰化", measure: "science", target: 3 },
-      { headline: "由谁来守站", description: "北江各市愿意轮流接手夜班。市政厅希望先有足够的常住居民来支撑这张班表。", lead: "eirin", city: "丰化", measure: "levels", target: 4 },
+      { headline: "由谁来守站", description: "北江各市愿轮流值夜。市政厅要按沿线常住居民人数排班。", lead: "eirin", city: "丰化", measure: "levels", target: 4 },
     ],
     relief: { description: "海运中断的消息传来，旧站房可以临时接纳滞留旅客。", measure: "works", target: 3 },
     endings: ["丰化的第一张异地月票上，盖着两个市政厅的印章。", "最后一班车照常开出。站房钥匙由沿线居民轮流保管。"],
   },
   ida: {
     title: "群岛的最后一轨",
-    intro: "渡轮的汽笛和岛上的风雨被编进一首合奏。唱片传到了春州，绯川保存原谱的工坊却要关门了。",
+    intro: "渡轮的汽笛与岛上的风雨编成了合奏。唱片传到春州，绯川保存原谱的工坊却要关门了。",
     trait: "灵感浪潮 · 奇数回合 +3 星，偶数回合 −1 星。",
     lead: "mira",
     partner: "imperia",
@@ -114,7 +115,7 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
       ["共建开放曲库", "设立岛民工坊"],
     ],
     investigations: [
-      { headline: "给纸带留一份副本", description: "学生们抄得下旋律，却抄不出那几声汽笛。各岛需要能照着原孔距刻录纸带的工坊。", lead: "mira", city: "绯川", measure: "works", target: 3 },
+      { headline: "给纸带留一份副本", description: "学生们想保留那几声汽笛。各岛需要能按原孔距刻录纸带的工坊。", lead: "mira", city: "绯川", measure: "works", target: 3 },
       { headline: "把舞台搬到海上", description: "船长愿意在渡轮靠岸时为乐手让出前甲板。巡演还缺几条能带人往返的船。", lead: "mira", city: "绯川", measure: "ships", target: 2 },
     ],
     responses: [
@@ -126,7 +127,7 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   },
   rina: {
     title: "地图之外的航路",
-    intro: "千华新版的海图删去了几段旧水道。船家仍循着海风和口传地名驶过那里。",
+    intro: "千华新版海图略去几段旧水道。船家仍循着海风和口传地名领航。",
     trait: "海上往来 · 每个和约或使馆伙伴每回合 +1 星，最多 2 星。孤立时 −1 星。",
     lead: "mio",
     partner: "imperia",
@@ -142,7 +143,7 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
       { headline: "逆流而行", description: "千华的船家要等风向改变后再走一遍旧道，来回记录潮位与礁石的位置。", lead: "mio", city: "千华", measure: "ships", target: 2 },
     ],
     responses: [
-      { headline: "一条海峡，两处起点", description: "大台与千华从相反方向标记海峡。要让海外船员读懂新图，测绘队还得校准换算方法。", lead: "mio", city: "千华", measure: "science", target: 3 },
+      { headline: "一条海峡，两处起点", description: "大台与千华从相反方向标记海峡。测绘队要为海外船员校准换算方法。", lead: "mio", city: "千华", measure: "science", target: 3 },
       { headline: "岸边的注脚", description: "各地保留自己的图例。千华大学愿把沿岸的手稿整理成一套供旅人借阅的图志。", lead: "mio", city: "千华", measure: "works", target: 4 },
     ],
     relief: { description: "外海风讯骤然中断，测绘队改从沿岸码头逐段校图。", measure: "ports", target: 2 },

@@ -150,7 +150,7 @@ export function MapEditorPanel({
                   {draft.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </label>
-              <div>等级<Magnitude key={city.id} label="城市等级" value={city.level} min={1} max={99} update={onLevel} /></div>
+              <div>城级<Magnitude key={city.id} label="城市等级" value={city.level} min={1} max={99} update={onLevel} /></div>
             </div>
             {!shortcut && <Rename key={city.id + city.name} city={city} rename={onRename} />}
             <p className="editor-description">{shortcut ? "请先指定城市归属。" : "改为中立将清除辖区和建筑，保留道路。可撤销。"}</p>

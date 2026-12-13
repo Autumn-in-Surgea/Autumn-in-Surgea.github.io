@@ -206,7 +206,7 @@
   background: var(--chrome-raised);
 }
 
-.menu-page :is(.primary, .secondary, .danger, .pwa-button) {
+.menu-page :is(.primary, .secondary, .pwa-button) {
   border-radius: 3px;
 }
 
@@ -230,13 +230,10 @@
   background: #fff6dd;
 }
 
-.menu-page :is(.settings-game, .about-note) {
+.menu-page .settings-game {
   border: 1px solid #b8a37b8c;
   border-radius: 3px;
   background: #e9dec869;
-}
-
-.menu-page .settings-game {
   margin: 6px 0 12px;
   padding: 8px 10px;
 }
@@ -347,12 +344,6 @@
 
 .menu-page .new-setup .civ-card {
   padding: 6px;
-}
-
-.menu-page .civ-emblem {
-  width: 33px;
-  height: 36px;
-  margin-bottom: 2px;
 }
 
 .menu-page .new-setup .setup-grid {

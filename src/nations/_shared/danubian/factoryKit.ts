@@ -66,7 +66,7 @@ export function serviceBay(site: Site, x: number, y: number, z: number, w: numbe
   }
   m.box(ridge,x,eave,z+.401*d,w*.933,.025,.021);
   m.box(materials.glass,x,y+h*.834,z+d*.372,w*.88,h*.157,.02);
-  m.box(patina,x,y+h*.899,z,w,.021,d,-Math.atan2(h*.159,d));
+  m.box(site.nation === "determia" ? materials.stone : patina,x,y+h*.899,z,w,.021,d,-Math.atan2(h*.159,d));
   m.box(coat,x,y+h*.972,z+d*.483,w,.037,.019);
   for (const dx of [-.42,-.14,.14,.42]) {
     m.box(pale,x+w*dx,y+h*.834,z+d*.39,.012,h*.171,.009);

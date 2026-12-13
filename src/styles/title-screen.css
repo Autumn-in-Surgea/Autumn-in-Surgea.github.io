@@ -1,6 +1,16 @@
+/* Use only the menu glyphs at startup. Panels and the board use the full face. */
+@font-face {
+  font-family: "Harbour Menu";
+  src: url("../assets/fonts/harbour-menu.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+.menu-shell, .menu-tools {
+  font-family: "Harbour Menu", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
 .app.is-menu {
   min-height: 0;
-  background: #f8eddc url("../assets/autumn-harbour.png") 55% 35% / cover no-repeat;
+  background: #f8eddc url("../assets/autumn-harbour.webp") 55% 35% / cover no-repeat;
 }
 .menu-shell {
   --title-width: clamp(328px, 34vw, 512px);

@@ -73,6 +73,7 @@ describe("unit upkeep", () => {
   it("forecasts both queues and starts billing on delivery, never while training", () => {
     const game = upkeepBattlefield();
     const city = game.cities[0];
+    city.level = 2;
     const raft = addUnit(game, 0, "raft", 2, 2);
     Object.assign(tileAt(game, raft), { terrain: "shallow", building: "port" });
     raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
@@ -91,8 +92,8 @@ describe("unit upkeep", () => {
       expect(getPendingUpkeep(planned, 0)).toBe(2 - count);
       expect(getActiveUpkeep(planned, 0)).toBe(count);
     }
-    expect(planned.players[0].resources).toBe(balance + 6 - 1);
-    expect(apply(planned, END).players[0].resources).toBe(balance + 6 - 3);
+    expect(planned.players[0].resources).toBe(balance + 9 - 1);
+    expect(apply(planned, END).players[0].resources).toBe(balance + 9 - 3);
   });
 
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {

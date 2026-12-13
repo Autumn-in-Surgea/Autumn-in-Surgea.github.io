@@ -39,6 +39,25 @@ function notebook(f: Figure, cover: string, plum = false) {
   },[.11,-.1,-.26]);
 }
 
+function foldedLinen(f: Figure) {
+  f.at([.024,.28,-.241], () => {
+    for (let i=0;i<3;i++) {
+      f.block(i === 1 ? "#ecdae2" : "#fff8f4",0,i*.035,0,.248-i*.007,.042,.139);
+      f.block("#f7e9e5",0,i*.035,-.07,.19,.023,.008);
+    }
+    f.block(f.colors.scarf,.054,.032,-.074,.027,.105,.009);
+    f.block(f.colors.scarf,.054,.092,0,.027,.009,.152);
+    f.rod(gilt,[-.082,.093,-.053],[-.053,.093,.011],.008,5);
+    f.at([-.048,.094,.019],()=>flower(f,0,0,0,.016,"#eebb64"), [Math.PI/2,0,0]);
+    f.bead("#dc9935",-.079,.094,-.012,.021,.008,.015);
+    f.bead("#dc9935",-.048,.094,-.022,.02,.008,.014);
+    for (const s of sides) {
+      f.bead(f.colors.scarf,.054+.021*s,.101,.018,.045,.019,.037);
+    }
+    f.bead(gilt,.054,.106,.018,.017);
+  },[.089,.04,-.047]);
+}
+
 function lapels(f: Figure) {
   for (const s of sides) {
     f.rod(f.colors.trim,[s*.118,.393,-.063],[0,.289,-.135],.031,4);
@@ -132,19 +151,30 @@ function charts(f: Figure) {
 export function storyCostume(f: Figure, id: HeroId): Hands {
   const { shade, trim, scarf } = f.colors;
   const collar = id === "oriha" || id === "eugene" ? pearl : scarf;
-  f.loft(collar,[[.36,.139,.117],[.383,.14,.118],[.411,.11,.092]],16);
+  if (id === "myoukin" || id === "oriha")
+    f.loft(collar,[[.365,.111,.106],[.382,.125,.111],[.414,.11,.079]],16);
+  else f.loft(collar,[[.36,.139,.117],[.383,.14,.118],[.411,.11,.092]],16);
   f.bead(enamel,0,.34,-.132,.036,.046,.018);
   switch (id) {
     case "myoukin":
       skirt(f,shade,pearl);
       cape(f);
+      f.loft("#fff5fa",[[.173,.084,.028,0,-.137],[.252,.048,.023,0,-.124],
+        [.357,.068,.034,0,-.111],[.398,.043,.023,0,-.101]],14);
       for (const s of sides) {
-        f.bead(shade,s*.032,.366,-.152,.068,.047,.028);
-        f.rod(shade,[0,.364,-.146],[s*.041,.281,-.127],.037,4);
+        f.rod(trim,[s*.081,.177,-.142],[s*.04,.278,-.136],.009,5);
+        f.bead("#413775",s*.038,.373,-.161,.083,.055,.031);
+        f.rod(shade,[0,.378,-.159],[s*.039,.294,-.157],.029,4);
       }
-      flower(f,-.113,.365,-.121,.021);
+      f.bead("#292649",0,.373,-.181,.049,.042,.036);
+      f.rod(gilt,[-.052,.334,-.144],[-.081,.312,-.132],.008,5);
+      f.rod(gilt,[-.081,.312,-.132],[-.124,.361,-.131],.008,5);
+      flower(f,-.118,.365,-.135,.023);
       notebook(f,shade,true);
-      return [[-.176,.26,-.127],[.113,.239,-.207]];
+      // The lenses turn with the head even on solo pieces. Keep the thumb
+      // just outside the rim on either heading.
+      return [f.paired ? [-.179,.552,-.239] : f.facing === "left"
+        ? [-.239,.527,-.135] : [-.131,.515,-.278], [.113,.239,-.207]];
     case "oriha":
       skirt(f,shade,pearl);
       f.loft("#fffcf6",[[.188,.185,.022,0,-.137],[.252,.132,.023,0,-.116],
@@ -152,9 +182,18 @@ export function storyCostume(f: Figure, id: HeroId): Hands {
       for (const s of sides) {
         f.rod(pearl,[s*.12,.38,-.091],[s*.078,.266,-.126],.041,6);
         f.bead(scarf,s*.034,.357,-.146,.07,.054,.034);
+        if (f.paired) {
+          f.rod(scarf,[0,.351,-.159],[s*.038,.302,-.16],.023,5);
+          for (let i=0;i<5;i++)
+            f.bead("#fff4f0",s*(.09+.013*i),.293+.024*i,-.118+.006*i,.046,.048,.034);
+        }
       }
       f.bead(gilt,0,.357,-.163,.031);
       for (let i=-4;i<=4;i++) f.bead(pearl,i*.036,.19,-.145,.05,.041,.02);
+      if (f.paired) {
+        foldedLinen(f);
+        return [[-.054,.243,-.256],[.104,.242,-.251]];
+      }
       for (let i=0;i<3;i++) {
         f.block(i%2 ? "#f1e1e9" : "#fff9f6",0,.259+i*.033,-.239,.193,.034,.116);
         f.block(gilt,.055,.259+i*.033,-.299,.012,.03,.006);

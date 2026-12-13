@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAction, distance, getCityIncome, getIncome, getTechCost, runAiTurnDetailed, UNITS,
+  applyAction, distance, getCityIncome, getIncome, getTechCost, runAiTurnDetailed, UNITS, updateVisibility,
   type GameState,
 } from "../../src/game";
 import { addCity, addUnit, battlefield, newGame } from "./helpers";
@@ -79,9 +79,10 @@ describe.each(["normal","hard"] as const)("%s coordinated play", difficulty => {
     game.cities[0].incomeBonus = 1;
     addCity(game,3,6,0).level = 2;
     for (const y of [2,3,4]) {
-      addUnit(game,0,"warrior",4,y);
+      addUnit(game,0,"warrior",8,y);
       addUnit(game,1,"archer",9,y);
     }
+    updateVisibility(game);
     const purchases = [];
     // Hold the existing front still to isolate budgeting and production.
     for (let i = 0; i < 5; i++) {
@@ -121,6 +122,9 @@ describe.each(["normal","hard"] as const)("%s coordinated play", difficulty => {
     const victim = addUnit(game,1,"warrior",6,4);
     victim.hp = 2;
     const ranged = addUnit(game,1,"catapult",8,4);
+    const lookout = addUnit(game, 0, "warrior", 7, 3);
+    lookout.moved = lookout.attacked = true;
+    updateVisibility(game);
     const result = run(game);
     expect(result.actions.slice(0,3).map(a => a.type)).toEqual(["MOVE","ATTACK","MOVE"]);
     expect(result.state.units.some(u => u.id === victim.id)).toBe(false);
@@ -147,6 +151,7 @@ describe.each(["normal","hard"] as const)("%s coordinated play", difficulty => {
     const game = tactical(difficulty), city = game.cities[0];
     game.options.quickMode = false;
     game.players[0].resources = 1;
+    city.level = 2;
     city.training = { unitType: "rider", readyRound: game.round + 1 };
     const guard = addUnit(game,0,"defender",city.x,city.y);
     const rival = addUnit(game,1,"warrior",city.x+3,city.y);

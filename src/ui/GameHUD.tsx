@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Settings2, Trophy, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
-import type { Action, GameState, HeroId } from "../game/types";
+import type { Action, GameState, HeroId, Unit } from "../game/types";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
 import { useGameStore } from "../store/gameStore";
@@ -14,6 +14,7 @@ import "../styles/game-hud.css";
 
 interface Props {
   selectionRequest: number;
+  selectedUnit?: Unit;
   upgradePending: boolean;
   game: GameState;
   onCommand: (action: Action) => void;
@@ -28,15 +29,14 @@ interface Props {
 }
 
 export function GameHUD({
-  selectionRequest, upgradePending, game, onCommand, onTech, onDiplomacy,
+  selectionRequest, selectedUnit, upgradePending, game, onCommand, onTech, onDiplomacy,
   onSettings, onStars, onStory, onNextUnit, hasDestinations, target,
 }: Props) {
   const {
-    selectedTile, selectedUnit, busy, playbackStep, eventNotice, aiError,
-    advanceAI, select, showHints, cityDetails, updateSettings, notice, setNotice,
+    selectedTile, busy, playbackStep, eventNotice, aiError,
+    advanceAI, select, showHints, updateSettings, notice, setNotice,
   } = useGameStore(useShallow(state => ({
     selectedTile: state.selectedTile,
-    selectedUnit: state.selectedUnit,
     busy: state.busy,
     playbackStep: state.playbackStep,
     eventNotice: state.eventNotice,
@@ -44,7 +44,6 @@ export function GameHUD({
     advanceAI: state.advanceAI,
     select: state.select,
     showHints: state.settings.showHints,
-    cityDetails: state.settings.cityDetails,
     updateSettings: state.updateSettings,
     notice: state.notice,
     setNotice: state.setNotice,
@@ -57,7 +56,7 @@ export function GameHUD({
     const cityId = game.tiles[selectedTile]?.cityId;
     return {
       game, tileId: selectedTile, request: selectionRequest,
-      unit: game.units.find(unit => unit.id === selectedUnit),
+      unit: selectedUnit,
       city: cityId ? game.cities.find(city => city.id === cityId) : undefined,
       target: target === null ? undefined : game.units.find(unit => unit.id === target),
     };
@@ -67,7 +66,7 @@ export function GameHUD({
   useLayoutEffect(() => {
     if (currentSelection) lastSelection.current = currentSelection;
   }, [currentSelection]);
-  const selection = currentSelection ?? lastSelection.current;
+  const selection = currentSelection ?? (lastSelection.current?.game === game ? lastSelection.current : null);
   const active = currentSelection !== null;
   const { netIncome, spendable, cities, units, score } = useMemo(() => ({
     netIncome: getIncome(game, 0) - getActiveUpkeep(game, 0),
@@ -140,7 +139,6 @@ export function GameHUD({
                   tileId={selection.tileId}
                   unit={selection.unit}
                   city={selection.city}
-                  showCityStats={cityDetails === "panel"}
                   target={selection.target}
                   hasDestinations={hasDestinations}
                   onSelectCity={() => select(selection.tileId)}

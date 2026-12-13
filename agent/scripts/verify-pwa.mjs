@@ -26,12 +26,25 @@ for (const match of worker.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g
   entries.set(match[1], match[2]);
 }
 assert.ok(entries.has("index.html"), "HTML must be available on an offline cold start");
-const faces = [...entries.keys()].filter(name => /^portraits\/[a-z]+-face\.webp$/.test(name));
-assert.equal(faces.length, 11, "The offline roster must include all 11 story portraits");
-for (const face of faces) {
-  const sheet = face.replace("-face.webp", ".webp");
-  assert.ok(entries.has(sheet), `Missing offline character sheet: ${sheet}`);
-}
+// Keep the menu lightweight while precaching the full board for offline play.
+assert.doesNotMatch(html, /(?:href|src)="[^"]*\/(?:three-core|three-renderer|fiber|figures|GameScreen|MapEditor|TechEditor)-[^"]+\.js"/);
+const background = html.match(/href="\.\/(assets\/autumn-harbour-[^"]+\.webp)"/)?.[1];
+assert.ok(background && entries.has(background), "Offline menu background missing");
+assert.ok([...entries.keys()].some(file => /^assets\/harbour-menu-.+\.woff2$/.test(file)), "Offline menu font missing");
+const portraits = [...entries.keys()].filter(name => name.startsWith("portraits/"));
+const faces = portraits.filter(name => /^portraits\/[a-z]+-face\.webp$/.test(name));
+assert.equal(faces.length, 11, "The offline roster must include all 11 avatars");
+assert.equal(portraits.length, faces.length * 2, "Ship only the avatar and standee for each character");
+await Promise.all(faces.map(async face => {
+  const portrait = face.replace("-face.webp", ".webp");
+  assert.ok(entries.has(portrait), `Missing offline portrait: ${portrait}`);
+  // The WebP extended header carries the alpha flag and two 24-bit canvas sizes minus one.
+  const bytes = await readFile(path.join(root, portrait));
+  assert.equal(bytes.toString("ascii", 8, 16), "WEBPVP8X", `Expected an extended WebP: ${portrait}`);
+  assert.ok(bytes[20] & 0x10, `Expected a transparent background: ${portrait}`);
+  const width = bytes.readUIntLE(24, 3) + 1, height = bytes.readUIntLE(27, 3) + 1;
+  assert.equal(width * 3, height * 2, `Expected a 2:3 standee: ${portrait}`);
+}));
 assert.ok([...entries.keys()].some((file) => /^assets\/ai\.worker-.+\.js$/.test(file)), "AI worker is missing from offline cache");
 assert.ok(
   [...entries.keys()].some((file) => /^assets\/resource-han-rounded-40-.+\.woff2$/.test(file)),

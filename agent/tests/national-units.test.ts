@@ -2,6 +2,8 @@ import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { UNITS } from "../../src/game/data/config";
 import type { UnitType } from "../../src/game/types";
+import { head } from "../../src/nations/_shared/pawns/head";
+import { Figure } from "../../src/nations/_shared/pawns/sculpt";
 import { MODEL_SETS } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
 import { unitFacingYaw } from "../../src/scene/unitFacing";
@@ -9,6 +11,29 @@ import { unitFacingYaw } from "../../src/scene/unitFacing";
 const types = Object.keys(UNITS) as UnitType[];
 
 describe("national board sculptures", () => {
+  it("distinguishes Determia's service, work, steel, medical, felt, and sailor caps in both poses", () => {
+    // Isolate the head: different equipment or coat colours must not mask
+    // a regression that gives every crew the same hat.
+    const roles = ["warrior","defender","swordsman","mindBender","cloak","raft"] as const;
+    for (const facing of ["left","right"] as const) {
+      const crowns = new Set<string>();
+      for (const role of roles) {
+        const figure = new Figure("determia",facing);
+        head(figure,role);
+        const { body, enamel } = figure.finish();
+        const cap: number[] = [];
+        for (const mesh of [body,enamel]) {
+          const points = mesh.getAttribute("position");
+          for (let i = 0; i < points.count; i++)
+            if (points.getY(i) > .75) cap.push(points.getX(i),points.getY(i),points.getZ(i));
+        }
+        expect(cap.length,role).toBeGreaterThan(0);
+        crowns.add(cap.join(","));
+      }
+      expect(crowns.size,facing).toBe(roles.length);
+    }
+  });
+
   it.each(NATIONS)("paints the $name infantry coat and headwear in the current owner's colour", nation => {
     const { enamel } = MODEL_SETS[nation.modelSet].unit("warrior");
     const points = enamel.getAttribute("position");

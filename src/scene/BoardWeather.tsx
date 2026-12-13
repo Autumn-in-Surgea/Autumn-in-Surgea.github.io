@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState } from "../game/types";
 import { getVisibleResource } from "../game/rules/engine";
-import { Miniature, miniatureMaterial } from "./miniature";
-import { foreshore } from "./foreshore";
+import { miniatureMaterial } from "./miniature";
+import { ShoreBuilder, type ShoreBatch } from "./shoreBatch";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
 const noPick = () => {};
@@ -40,7 +40,12 @@ export const fogMaterial = new THREE.ShaderMaterial({
 
 type Marks = { position: number[]; uv: number[]; index: number[] };
 function patch(): Marks { return { position: [], uv: [], index: [] }; }
-function meshData(data: Marks) {
+function meshData(data: Marks, previous?: THREE.BufferGeometry) {
+  // All bands have the same UVs and winding. Compare positions at the
+  // storage precision before replacing an otherwise identical GPU buffer.
+  const old = previous?.getAttribute("position").array;
+  if (previous && old?.length === data.position.length &&
+    data.position.every((value,i) => Math.fround(value) === old[i])) return previous;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(data.position,3));
   geometry.setAttribute("uv",new THREE.Float32BufferAttribute(data.uv,2));
@@ -56,21 +61,26 @@ function band(data: Marks, x: number, h: number, z: number, dx: number, dz: numb
   data.index.push(i,i+1,i+2,i,i+2,i+3);
 }
 const directions = [[0,1],[0,-1],[1,0],[-1,0]];
-export function groundMarks(game: GameState, tileIds: readonly number[], visible: ReadonlySet<number>) {
+interface GroundMarks extends ShoreBatch {
+  surf: THREE.BufferGeometry;
+  shadows: THREE.BufferGeometry;
+}
+export function groundMarks(game: GameState, tileIds: readonly number[], visible: ReadonlySet<number>,
+  previous?: GroundMarks): GroundMarks {
   const size = game.options.size, origin = (size-1)/2;
-  const surf = patch(), shadows = patch(), shore = new Miniature();
+  const surf = patch(), shadows = patch(), shore = new ShoreBuilder(size,previous);
   for (const id of tileIds) {
     if (!visible.has(id)) continue;
     const t = game.tiles[id];
     const x = t.x-origin, z = t.y-origin, h = terrainHeight(t)+terrainCapOffset+.0035;
     if (t.terrain === "shallow" || t.terrain === "deep") {
-      for (const [dx,dz] of directions) {
+      for (const [direction,[dx,dz]] of directions.entries()) {
         const tx = t.x+dx, tz = t.y+dz, next = tz*size+tx;
         if (tx<0 || tx>=size || tz<0 || tz>=size || !visible.has(next)) continue;
         const terrain = game.tiles[next].terrain;
         if (terrain === "shallow" || terrain === "deep") continue;
         if (!t.building && !t.lighthouse) {
-          foreshore(shore,x,h,z,dx,dz,id*3+next,terrain === "mountain");
+          shore.add(t,game.tiles[next],direction,h);
         }
         band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.144);
       }
@@ -82,7 +92,11 @@ export function groundMarks(game: GameState, tileIds: readonly number[], visible
       band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2);
     }
   }
-  return { surf: meshData(surf), shadows: meshData(shadows), shore: shore.finish() };
+  return {
+    ...shore.finish(),
+    surf: meshData(surf,previous?.surf),
+    shadows: meshData(shadows,previous?.shadows),
+  };
 }
 
 const vertexShader = `
@@ -111,8 +125,13 @@ const shadow = new THREE.ShaderMaterial({
 export function BoardWeather({ game, tileIds, visible, reducedMotion }: {
   game: GameState; tileIds: readonly number[]; visible: ReadonlySet<number>; reducedMotion: boolean;
 }) {
-  const { surf, shadows, shore } = useMemo(() => groundMarks(game,tileIds,visible),[game,tileIds,visible]);
-  useEffect(() => () => { surf.dispose(); shadows.dispose(); shore.dispose(); },[surf,shadows,shore]);
+  const previous = useRef<GroundMarks | undefined>(undefined);
+  const marks = useMemo(() => groundMarks(game,tileIds,visible,previous.current),[game,tileIds,visible]);
+  useLayoutEffect(() => { previous.current = marks; },[marks]);
+  const { surf, shadows, shore } = marks;
+  useEffect(() => () => surf.dispose(),[surf]);
+  useEffect(() => () => shadows.dispose(),[shadows]);
+  useEffect(() => () => shore.dispose(),[shore]);
   const time = useRef({ t: { value: 0 } });
   useFrame((_, dt) => {
     if (!reducedMotion) time.current.t.value += Math.min(dt,.075);

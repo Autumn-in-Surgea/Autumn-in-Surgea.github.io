@@ -101,7 +101,7 @@ function NameEditor({ draft, category, edit, onSave, onClose }: {
 
 type Selection = { category: string; id?: string };
 
-export function TechEditor({ onClose }: { onClose: () => void }) {
+export default function TechEditor({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState(load);
   const [selection, setSelection] = useState<Selection>(() => ({
     category: draft.categories[0], id: draft.nodes.find(n => n.category === draft.categories[0])?.id,
@@ -160,7 +160,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="科技树编辑器" onClose={onClose} wide menuSurface>
       <TechTreeViewport treeSize={layout.size} minInitialScale={.77} focusPoint={id ? layout.points.get(id) : undefined}
-        description="选中节点后，在底栏编辑名称、类目和前置关系。草稿仅保存在本机。"
+        description="选中节点以编辑名称、类目和前置关系。"
         balance={<div className="draft-tools">
           <select aria-label="选择类目" value={category}
             onChange={event => {
@@ -197,7 +197,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
             });
           })}
         </svg>
-        <div className="tech-center draft-center" title="本机草稿，不影响对局。"><Network size={21} /><strong>草稿</strong></div>
+        <div className="tech-center draft-center" title="本机草稿"><Network size={21} /><strong>草稿</strong></div>
         {draft.nodes.map(item => {
           const point = layout.points.get(item.id)!;
           const active = id === item.id;
@@ -234,7 +234,7 @@ export function TechEditor({ onClose }: { onClose: () => void }) {
               <Plus size={16} />前置
             </button>
           </div>}
-        </> : <span className="draft-empty">此类目暂无节点</span>}
+        </> : <span className="draft-empty">添加首个节点</span>}
         <div className="draft-history">
           <button type="button" title="撤销" aria-label="撤销" disabled={!last} onClick={undo}><Undo2 size={18} /></button>
           <button type="button" title="导出草稿" aria-label="导出草稿" onClick={download}><Download size={18} /></button>

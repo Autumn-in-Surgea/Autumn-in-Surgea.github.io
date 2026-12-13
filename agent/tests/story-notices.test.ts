@@ -40,39 +40,21 @@ describe("故事事件与存档", () => {
     expect(get().command(choice)).toBe(false);
   });
 
-  it("我方走上敌国必经道路后立即提示截税，未读提示随存档保留", () => {
+  it("断路只改变连接和发展度，续玩时保持棋盘状态", () => {
     const game = newGame({ scenario: "story", civilization: "determia" });
-    const unit = addUnit(game, 0, "warrior", 19, 27);
+    const unit = addUnit(game, 0, "warrior", 20, 28);
     expect(get().importSave(serializeGame(game))).toBe(true);
-    expect(get().eventNotice).toBeNull();
-    expect(get().command({ type: "MOVE", unitId: unit.id, to: 26 * game.options.size + 19 })).toBe(true);
-    const notice = get().eventNotice;
-    expect(notice?.message).toContain("扬浦 · 断路\n帝国 0 · 狄忒弥亚截税 1 · 流失 1");
-    expect(get().game?.round).toBe(1);
-    get().load();
-    expect(get().eventNotice).toEqual(notice);
-    get().acknowledgeEvent();
-    expect(get().eventNotice).toBeNull();
-  });
-
-  it("同一处断路影响多城时汇总分账，读档确认后不会重复弹出", async () => {
-    const game = newGame({ scenario: "story", civilization: "imperia" });
-    game.cities.find(c => c.name === "扬浦")!.incomeBonus = 8;
-    addUnit(game, 1, "warrior", 17, 26);
-    game.currentPlayer = game.players.length - 1;
-    expect(get().importSave(serializeGame(game))).toBe(true);
-    await vi.waitFor(() => expect(get().eventNotice?.title).toBe("地方税款改道"));
-    expect(get().eventNotice?.message).toContain("砾都 · 断路");
-    expect(get().eventNotice?.message).toContain("扬浦 · 断路\n帝国 2 · 狄忒弥亚截税 5 · 流失 3");
-    get().acknowledgeEvent();
-    await vi.waitFor(() => expect(get().busy).toBe(false));
-    get().load();
-    expect(get().eventNotice).toBeNull();
+    expect(get().command({ type: "MOVE", unitId: unit.id, to: 28 * game.options.size + 19 })).toBe(true);
+    for (const reload of [false, true]) {
+      if (reload) get().load();
+      expect(get().eventNotice).toBeNull();
+      expect(get().game!.cities.find(c => c.name === "柳梁")).toMatchObject({ connected: false, population: 0 });
+      expect(get().game!.cities.find(c => c.name === "中京")?.population).toBe(1);
+    }
   });
 
   it("读旧档时移除已失效的辖区截税提示，保留其他未读消息", () => {
     const game = newGame({ scenario: "story", civilization: "imperia" });
-    delete game.story!.roadTax;
     const report = { title: "世界潮汐", message: "未读报告" };
     expect(get().importSave(serializeGame(game, [
       { title: "地方税款改道", message: "旧规则" }, report,

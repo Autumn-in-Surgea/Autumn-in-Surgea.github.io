@@ -1,28 +1,49 @@
 # 西陆纪事人物美术记录
 
-[十一位游戏兵人](../../设定/角色设定图/兵人总览.png) · [可切换朝向、眨眼和乘船的模型图集](http://127.0.0.1:5173/agent/scripts/story-figures.html) · [故事模式](STORY.md)
+[十枚故事兵人](../../设定/角色设定图/兵人总览.png) · [可切换朝向、眨眼和乘船的模型图集](http://127.0.0.1:5173/agent/scripts/story-figures.html) · [故事模式](STORY.md)
 
-本轮原画与图标透明底由内置 `image_gen` 生成。人物图采用作者的《明瑾角色设定与服饰全览》作风格和排版参考，保留作者原稿。每人一张独立的 PNG。造型取约 1900–1920 年的服装轮廓、面料和皮革鞋靴，人物本身与科技背景仍以本地 `设定/` 中的世界观原稿为依据。
+本轮原画与图标透明底由内置 `image_gen` 生成。人物图采用作者的《明瑾角色设定与服饰全览》作风格和排版参考，保留作者原稿。每人保留一份完整设定图，另用这份设定图生成一张透明背景的单人全身立绘。造型取约 1900–1920 年的服装轮廓、面料和皮革鞋靴，人物本身与科技背景仍以本地 `设定/` 中的世界观原稿为依据。
 
-| 设定图 | 游戏内资源名 | 服饰校订 |
-| --- | --- | --- |
-| [华明瑾](../../设定/角色设定图/华明瑾.png) | `myoukin` | 首稿采用 |
-| [折葉](../../设定/角色设定图/折葉.png) | `oriha` | 首稿采用 |
-| [巴图](../../设定/角色设定图/巴图.png) | `batu` | 首稿采用 |
-| [林霖铃](../../设定/角色设定图/林霖铃.png) | `linling` | 经近代服饰重绘 |
-| [尤金](../../设定/角色设定图/尤金.png) | `eugene` | 首稿采用 |
-| [夏雨前](../../设定/角色设定图/夏雨前.png) | `yuqian` | 由兵人反绘[港务处职员立绘](../../设定/立绘/夏雨前.png)，再更新设定图 |
-| [唐栩](../../设定/角色设定图/唐栩.png) | `tangxu` | 经近代服饰重绘 |
-| [艾琳·维恩](../../设定/角色设定图/艾琳·维恩.png) | `eirin` | 首稿采用 |
-| [塞拉·维克](../../设定/角色设定图/塞拉·维克.png) | `sera` | 经近代服饰重绘 |
-| [米拉](../../设定/角色设定图/米拉.png) | `mira` | 经近代服饰重绘 |
-| [朝雾澪](../../设定/角色设定图/朝雾澪.png) | `mio` | 经近代服饰重绘 |
+| 完整设定图 | 单人立绘 | 游戏内资源名 | 服饰校订 |
+| --- | --- | --- | --- |
+| [华明瑾](../../设定/角色设定图/华明瑾.png) | [全身](../../设定/立绘/华明瑾.png) | `myoukin` | 首稿采用 |
+| [折葉](../../设定/角色设定图/折葉.png) | [全身](../../设定/立绘/折葉.png) | `oriha` | 首稿采用 |
+| [巴图](../../设定/角色设定图/巴图.png) | [全身](../../设定/立绘/巴图.png) | `batu` | 首稿采用 |
+| [林霖铃](../../设定/角色设定图/林霖铃.png) | [全身](../../设定/立绘/林霖铃.png) | `linling` | 经近代服饰重绘 |
+| [尤金](../../设定/角色设定图/尤金.png) | [全身](../../设定/立绘/尤金.png) | `eugene` | 首稿采用 |
+| [夏雨前](../../设定/角色设定图/夏雨前.png) | [全身](../../设定/立绘/夏雨前.png) | `yuqian` | 由兵人反绘[港务处职员初稿](../../设定/立绘/夏雨前-初稿.png)，再更新设定图 |
+| [唐栩](../../设定/角色设定图/唐栩.png) | [全身](../../设定/立绘/唐栩.png) | `tangxu` | 经近代服饰重绘 |
+| [艾琳·维恩](../../设定/角色设定图/艾琳·维恩.png) | [全身](../../设定/立绘/艾琳·维恩.png) | `eirin` | 首稿采用 |
+| [塞拉·维克](../../设定/角色设定图/塞拉·维克.png) | [全身](../../设定/立绘/塞拉·维克.png) | `sera` | 经近代服饰重绘 |
+| [米拉](../../设定/角色设定图/米拉.png) | [全身](../../设定/立绘/米拉.png) | `mira` | 经近代服饰重绘 |
+| [朝雾澪](../../设定/角色设定图/朝雾澪.png) | [全身](../../设定/立绘/朝雾澪.png) | `mio` | 经近代服饰重绘 |
 
 ## 交付文件
 
-- 人物设定图置于 `设定/角色设定图/`。游戏内用 `public/portraits/{id}.webp` 展示原画，`{id}-face.webp` 展示 192 像素头像。用可加载 `sharp` 的 Node 运行 `node agent/scripts/portraits.mjs` 可从原画重新裁切和压制。部署不需要安装美术工具。
-- 棋盘使用三维模型。以人物的服装、发型、肤色、显著配件为依据，在 `src/nations/_shared/pawns/` 下用几何体、脸部纹理和既有兵人底座制作。图集从游戏使用的模型与材质渲染。
+- `设定/角色设定图/` 存放三视图、服饰和表情等创作资料。单人立绘存放在 `设定/立绘/`，规格为 1024 × 1536 透明 PNG。游戏只从 `public/portraits/` 读取单人立绘 `{id}.webp` 和 192 × 192 头像 `{id}-face.webp`。
+- 重新导出时，在项目根目录运行 `NODE_PATH=artifacts/story-tools/node_modules node agent/scripts/portraits.mjs`。需要在该目录安装 `sharp`，也可以改为本机安装目录。换图后按脸部位置校准裁切框。部署使用已导出的 WebP。
+- 棋盘使用三维模型。以人物的服装、发型、肤色、显著配件为依据，在 `src/nations/_shared/pawns/` 下用几何体、脸部纹理和既有兵人底座制作。图集从游戏使用的模型与材质渲染。明瑾与折葉共用底座，分别保留单人模型供旧存档使用。
 - [标志原图](../../设定/logo.png)保留。用生成的透明蒙版定位四角，合成时将图案内的颜色换回原始像素，消除圆角边缘混入的黑底，输出[透明母版](../../设定/logo-transparent.png)。`agent/scripts/insignia.mjs` 输出 `public/icons/surgea-maple-*.png`。可裁切版在深蓝色底上留安全边距。
+
+## 人物册单人立绘提示词
+
+使用内置 `image_gen`，开启透明背景。每次只传入表中该人物的完整设定图。下方为最终公共提示词，`[Character brief]` 处插入各自的造型要求。表中按成图整理了人物段落的要点。
+
+Use case: stylized-concept. A final vertical 2:3 full length single-character illustration (立绘) with true transparent background for the roster of the original anime game Autumn in Surgea. Use the attached character design document strictly as identity, palette, drawing style and outfit reference. Redraw the character as one premium polished standalone visual novel key visual. Match precisely the face, hair, eye color, signature clothing and period details of this original character. [Character brief] Exquisite delicate and lively clean ink lines, richly graded cel shadows, luminous expressive eyes, finely painted hair with individual flyaways, soft golden rim highlights, tactile fine cloth, enamel and leather details, warm artistic daylight. Natural full-sized anime human proportions, expression with focal gaze and readable silhouette, elegant anatomically correct hands and fingers. Period circa 1905-1920, authentic leather footwear, no sneakers or modern sportswear. Exactly ONE person once, standing upright, full length, centered, filling about 93% of the image height. Both shoes, soles, top of hair or hat fully inside frame with clear margins. Entirely transparent background. No scenery, no backdrop, no floor, no cast shadow, no type, no labels, no frame, no chart, no disembodied props or design sheet details, no watermark or lettering.
+
+| 人物 | 造型与动作 |
+| --- | --- |
+| 华明瑾 | 银紫长发与深蓝发箍，指尖轻扶圆金框眼镜。另一臂抱着书，藏蓝披肩、白梅胸针和象牙白百褶裙。 |
+| 折葉 | 蜂蜜色齐耳短发，白色蕾丝发带，黑色长裙与白围裙。双手捧着系暗红缎带的绣花巾，稍稍欠身。 |
+| 巴图 | 花白短发与胡茬，肤色深，沉着严峻。穿深色翻领风衣，戴皮手套，夹着卷宗。 |
+| 林霖铃 | 短黑发、棕色报童帽和青绿耳饰。手扶帽檐，颈挂折叠相机，风衣与围巾随步伐扬起。 |
+| 尤金 | 深褐卷发，两鬓银白。酒红背心、深紫刺绣礼服与白领巾，单手举起金色怀表。 |
+| 夏雨前 | 低马尾，清爽的港务处职员，眼周明净。藏蓝双排扣套装、浅蓝颈巾、紫色胸针，抱着调度夹板与图纸。 |
+| 唐栩 | 蜂蜜色长发、黑色高帽和白羽。绯红骑兵礼服、金色绳结、白色马裤、黑色长靴，披风扬起。 |
+| 艾琳·维恩 | 浅棕编发与暗红蝴蝶结，雾蓝眼睛，格纹长围巾，深色外套与长裙，双手环抱档案本。 |
+| 塞拉·维克 | 银灰短发，浅蓝眼睛，灰色收腰西装与长裙，细金表链。怀抱笔记本，执笔思考。 |
+| 米拉 | 深栗短发与珊瑚色发梢，花形发饰，水手领短外套和飘动的长裙。复古耳机挂在颈间，手捧小型音乐盒。 |
+| 朝雾澪 | 长黑发与青色发带，深蓝东方剪裁短外套和浪纹长裙。一手遮阳望向远处，一手拿着海岸图册。 |
 
 ## 标志透明底提示词
 
@@ -108,11 +129,11 @@ Title “林霖铃” “Lin Linling”. Keep her short black hair, lively dark 
 
 Title “唐栩” “Tang Xu”. Keep her honey brown hair, eyes, beautiful ornate crimson and gold hussar tunic, tall black busby with plume, riding breeches tucked into tall black leather riding boots, white horse. Secondary outfits: Edwardian school jacket with an ankle-length tartan skirt and vintage fitted white laboratory coat over shirtwaist and long skirt. Replace robot dog with a delightful palm-sized miniature brass clockwork wind-up horse with a tiny winding key. No modern machinery anywhere.
 
-## 夏雨前的最终立绘与设定图
+## 夏雨前的兵人反绘与设定图
 
-前两节的夏雨前提示词只记录早期版本。定稿先以[兵人图集](../scripts/story-figures.html)里的夏雨前为造型依据，用内置 `image_gen` 生成[透明全身立绘](../../设定/立绘/夏雨前.png)。再用这张立绘绘制[人物设定图](../../设定/角色设定图/夏雨前.png)。两次均以艾琳·维恩的设定图为画风参考。游戏内的独立立绘是 `public/portraits/yuqian-standing.webp`，头像与设定图沿用原资源名。兵人模型保留原样。
+以[兵人图集](../scripts/story-figures.html)里的夏雨前为造型依据，先生成[透明全身初稿](../../设定/立绘/夏雨前-初稿.png)，再绘制[人物设定图](../../设定/角色设定图/夏雨前.png)。两次均以艾琳·维恩的设定图为画风参考。人物册使用从这份设定图重新绘制的[单人立绘](../../设定/立绘/夏雨前.png)。
 
-### 立绘定稿提示词
+### 立绘初稿提示词
 
 Use case: stylized-concept. Create a single beautiful full-length anime visual novel standing character illustration (立绘), a 2:3 vertical transparent PNG for the original grand strategy game Autumn in Surgea. The only subject is Xia Yuqian (夏雨前), a young adult woman, a port scheduling engineer in her mid-twenties.
 Image 1 is the actual game pawn and definitive design reference. Translate this charming little figure into a sophisticated normal-proportioned anime adult, not a chibi. Image 2 is a drawing-style reference ONLY: use its clean delicate anime linework, luminous eyes, fine cloth shading and elegant soft colour rendering, not its character or her outfit.

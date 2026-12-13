@@ -6,6 +6,7 @@ import {
   distance,
   generateMap,
   getCityIncome,
+  getUnitVision,
   getReachableTiles,
   isSettlementTerrain,
   isWater,
@@ -15,20 +16,71 @@ import {
   type Resource,
   type Terrain,
 } from "../../src/game";
-import { STORY_RIVER_CHANNELS } from "../../src/game/map/story";
+import { createStoryMap } from "../../src/game/map/story";
 import { STORY_CITIES } from "../../src/game/map/storyGeography";
+import { STORY_RESOURCES, STORY_RUINS } from "../../src/game/map/storyStock";
 import { assignTerrainVariants } from "../../src/game/map/terrainVariants";
 import { DEFAULT_TERRAIN_VARIANT, getFactionPack, getNation } from "../../src/nations/registry";
 import { deserializeGame, serializeGame, validateGameOptions } from "../../src/store/save";
 import { newGame } from "./helpers";
 
-const storyNames = ["衡宁", "大台", "春州", "长守", "漠海", "丰化", "千华"];
+const storyNames = ["中京", "大台", "春州", "长守", "漠海", "丰化", "千华"];
 const shape = (game: ReturnType<typeof newGame>) => ({
   terrain: game.tiles.map((tile) => [tile.terrain, tile.resource]),
   cities: game.cities.map((city) => [city.name, city.x, city.y]).sort(),
 });
 
 describe("three distinct world modes", () => {
+  it("matches the terrain and settlement coordinates of surgea-story-map.json exactly", async () => {
+    const { tiles, cities } = newGame({ scenario: "story" });
+    // The reference digest covers only the two authored layers. It deliberately
+    // excludes the editor's blank districts, resources and player state.
+    const layers = [
+      tiles.map(t => t.terrain),
+      cities.map(c => [c.name, c.x, c.y]).sort(),
+    ];
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(layers)));
+    expect(Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join(""))
+      .toBe("09ca580778ac9d02555a95e89063ad885b46800b803c267d9e687a880f216f07");
+    expect(tiles.filter(t => t.lighthouse).map(t => t.id)).toEqual([0, 63, 4032, 4095]);
+    expect(cities.find(c => c.name === "中京")).toMatchObject({ x: 16, y: 25, level: 3 });
+    expect(cities.find(c => c.name === "丰化")).toMatchObject({ x: 34, y: 13, level: 4 });
+    expect(cities.find(c => c.name === "千华")).toMatchObject({ x: 51, y: 28, level: 3 });
+    expect(tiles.filter(t => t.building === "port")).toHaveLength(12);
+    expect(cities.filter(c => c.connected).map(c => c.name).sort())
+      .toEqual(["扬浦", "柳梁", "石渠", "关朔", "海陵", "关津", "澄浦"].sort());
+    for (const tile of tiles.filter(t => t.road)) {
+      expect(["plain", "forest"]).toContain(tile.terrain);
+      expect(tile.cityId || tile.ruin || tile.building).toBeFalsy();
+    }
+  });
+  it("keeps the game's stock independent of draft infrastructure and compatible with the revised terrain", () => {
+    const { tiles, starts, villages } = createStoryMap("imperia");
+    const terrain: Record<Resource, Terrain> = {
+      animal: "forest", crop: "plain", fruit: "plain", ore: "mountain", fish: "shallow", starfish: "deep",
+    };
+    const occupied = new Set([...starts, ...villages]);
+    for (const [resource, sites] of STORY_RESOURCES) {
+      for (const id of sites) {
+        expect(occupied.has(id), String(id)).toBe(false);
+        occupied.add(id);
+        expect(tiles[id]).toMatchObject({ terrain: terrain[resource], resource, ruin: false });
+      }
+    }
+    const stock = { fruit: 81, crop: 75, animal: 57, ore: 247, fish: 91, starfish: 27 };
+    for (const [resource, count] of Object.entries(stock))
+      expect(tiles.filter(t => t.resource === resource)).toHaveLength(count);
+    expect(STORY_RUINS).toEqual([55 + 32 * 64]);
+    expect(tiles[STORY_RUINS[0]]).toMatchObject({ ruin: true, resource: null, terrain: "forest" });
+    expect(tiles.every(t => t.owner === null && !t.road && !t.building && !t.cityId)).toBe(true);
+    for (const id of starts) {
+      const nearby = neighbors(tiles, 64, tiles[id]).map(t => t.resource);
+      expect(nearby.filter(r => r === "fruit").length).toBeGreaterThanOrEqual(2);
+      if (tiles[id].terrainVariant === "rina") expect(nearby.filter(r => r === "fish")).toHaveLength(2);
+      else expect(nearby).toContain("crop");
+      if (tiles[id].terrainVariant === "ida") expect(nearby).toContain("animal");
+    }
+  });
   it("reproduces identical fair starts from identical seeds", () => {
     expect(newGame()).toEqual(newGame());
     expect(newGame({ seed: "different-season" }).tiles).not.toEqual(
@@ -77,23 +129,20 @@ describe("three distinct world modes", () => {
     };
     expect(landLinks(1).flat().length / 2).toBeGreaterThanOrEqual(10);
     const expanded = landLinks(2);
-    for (const [mainCity, minimum] of [["衡宁", 30], ["千华", 4]] as const) {
+    for (const [mainCity, networkSize] of [["中京", 27], ["千华", 3]] as const) {
       const connected = new Set([game.cities.findIndex(city => city.name === mainCity)]);
       for (const city of connected) for (const neighbor of expanded[city]) connected.add(neighbor);
-      expect(connected.size).toBeGreaterThanOrEqual(minimum);
+      expect(connected.size).toBe(networkSize);
     }
-    expect(STORY_CITIES.filter(city => city.region === "帝国中原").length).toBeGreaterThanOrEqual(13);
-    for (const region of ["北部草原", "西部高原"]) {
-      expect(STORY_CITIES.filter(city => city.region === region)).toHaveLength(1);
-    }
-    const steppe = STORY_CITIES.find(city => city.region === "北部草原")!;
+    expect(STORY_CITIES.filter(city => city.region === "西部高原")).toHaveLength(1);
+    const steppe = STORY_CITIES.find(city => city.name === "怀远")!;
     const mohai = STORY_CITIES.find(city => city.name === "漠海")!;
     expect(mohai.region).toBe("帝国中原");
     expect(mohai.x).toBeLessThan(steppe.x);
     expect(mohai.y).toBeGreaterThan(steppe.y);
-    expect(game.cities.find(city => city.name === "漠海")).toMatchObject({ x: 15, y: 20 });
-    expect(game.cities.find(city => city.name === "望川")).toMatchObject({ x: 25, y: 27 });
-    expect(game.cities.find(city => city.name === "柳梁")).toMatchObject({ x: 20, y: 32 });
+    expect(game.cities.find(city => city.name === "漠海")).toMatchObject({ x: 16, y: 21 });
+    expect(game.cities.find(city => city.name === "望川")).toMatchObject({ x: 27, y: 27 });
+    expect(game.cities.find(city => city.name === "柳梁")).toMatchObject({ x: 21, y: 31 });
     expect(nearest.some(gap => gap >= 9)).toBe(true);
     const home = game.cities.find(city => city.capitalOf === 0)!;
     expect(home.territory.some(id => game.tiles[id].resource === "fish")).toBe(true);
@@ -123,7 +172,7 @@ describe("three distinct world modes", () => {
       expect(basin.every(cell => cell.terrain === "shallow")).toBe(true);
       poolSizes.push(basin.length);
     }
-    expect(poolSizes.sort((left, right) => left - right)).toEqual([1, 2]);
+    expect(poolSizes.sort((left, right) => left - right)).toEqual([1, 1, 2]);
     for (const [x, y] of [[28, 16], [26, 18]]) {
       const pond = tiles[y * size + x];
       expect(pond.terrain).toBe("shallow");
@@ -174,7 +223,7 @@ describe("three distinct world modes", () => {
   it("joins the central corridor through actual city expansion rewards", () => {
     const game = newGame({ scenario: "story", civilization: "imperia" });
     const capital = game.cities.find(city => city.capitalOf === 0)!;
-    const next = game.cities.find(city => city.name === "砾都")!;
+    const next = game.cities.find(city => city.name === "漠海")!;
     expect(next.owner).toBe(capital.owner);
     function touches(state: typeof game) {
       const a = state.cities.find(city => city.id === capital.id)!;
@@ -213,22 +262,32 @@ describe("three distinct world modes", () => {
     const game = newGame({ scenario: "story", civilization: "imperia" });
     const survey = game.tiles.map(tile => tile.id);
     for (const player of game.players) {
-      expect(player.visible).toEqual(survey);
+      const observers = game.units.filter(u => u.owner === player.id);
+      const cities = game.cities.filter(c => c.owner === player.id);
+      const sight = game.tiles.filter(t => observers.some(u => distance(u, t) <= getUnitVision(game, u)) ||
+        cities.some(c => distance(c, t) <= 1));
+      expect(player.visible).toEqual(sight.map(t => t.id));
+      expect(player.visible.length).toBeLessThan(survey.length);
       expect(player.explored).toEqual(survey);
       expect(player.stats.explored).toBe(survey.length);
       expect(player.metPlayers).toEqual(game.players.filter(other => other.id !== player.id).map(other => other.id));
     }
     expect(game.events.filter(event => event.notice)).toEqual([]);
-    expect(game.cities.every(city => city.pendingRewards === 0 && city.population === 0)).toBe(true);
+    for (const city of game.cities) {
+      const connections = city.capitalOf === city.owner
+        ? game.cities.filter(c => c.owner === city.owner && c.connected).length : Number(city.connected);
+      expect(city.pendingRewards).toBe(0);
+      expect(city.population).toBe(connections);
+    }
     const end = applyAction(game, { type: "END_TURN" });
     expect(end.ok).toBe(true);
-    expect(end.state.players.every(player => player.visible.length === survey.length)).toBe(true);
+    expect(end.state.players.every(player => player.explored.length === survey.length && player.visible.length < survey.length)).toBe(true);
     expect(end.state.events.filter(event => event.notice)).toEqual([]);
     const random = newGame({ scenario: "fair" });
     expect(random.players.every(player => player.explored.length < random.tiles.length)).toBe(true);
   });
 
-  it("keeps every named story river edge-connected all the way into the open sea", () => {
+  it("keeps the main waterways open and the revised Chunzhou pools separate", () => {
     const { tiles, cities } = newGame({ scenario: "story" });
     const size = Math.sqrt(tiles.length);
     const cardinal = (id: number) => {
@@ -247,21 +306,15 @@ describe("three distinct world modes", () => {
         coast.push(id);
       }
     }
-    for (const channel of STORY_RIVER_CHANNELS) {
-      expect(channel.length).toBeGreaterThan(1);
-      expect(channel.every(id => isWater(tiles[id]))).toBe(true);
-      expect(channel.every((id, i) => i === 0 || cardinal(channel[i - 1]).includes(id))).toBe(true);
-      expect(sea.has(channel.at(-1)!)).toBe(true);
-    }
-    const [central] = STORY_RIVER_CHANNELS;
-    for (const [x, y] of [[16, 32], [23, 33], [27, 31], [31, 29]]) {
+    for (const [x,y] of [[15,24], [22,13], [23,43], [28,35], [34,36]])
+      expect(sea.has(y * size + x), [x,y].join(",")).toBe(true);
+    for (const [x, y] of [[16, 32], [23, 33], [27, 31], [31, 29], [22, 35], [23, 35], [24, 36]]) {
       expect(isWater(tiles[y * size + x])).toBe(false);
     }
+    expect(tiles[38 * size + 24].terrain).toBe("shallow");
+    expect(sea.has(38 * size + 24)).toBe(false);
     const datai = cities.find(city => city.name === "大台")!;
-    expect(central).toContain((datai.y - 1) * size + datai.x);
-    const mouth = tiles[central.at(-1)!];
-    expect(mouth.y).toBeLessThan(datai.y);
-    expect(distance(datai, mouth)).toBeLessThanOrEqual(4);
+    expect(sea.has((datai.y - 1) * size + datai.x)).toBe(true);
   });
 
   it.each(CIVILIZATIONS.map((civ) => civ.id))(
@@ -278,7 +331,7 @@ describe("three distinct world modes", () => {
         expect(p.technologies).toContain("strategy");
         expect(game.units.find(u => u.owner === p.id)?.type).toBe(getNation(p.civilization)!.opening.unit);
         expect(game.cities.find(c => c.capitalOf === p.id)?.name)
-          .toBe(p.civilization === "imperia" ? "衡宁" : getNation(p.civilization)!.capital);
+          .toBe(p.civilization === "imperia" ? "中京" : getNation(p.civilization)!.capital);
       }
     },
   );

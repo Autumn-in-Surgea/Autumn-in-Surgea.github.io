@@ -11,7 +11,7 @@ import { getNation } from "../nations/registry";
 import { Modal, ResourceIcon } from "./Common";
 import { NationEmblem } from "./NationEmblem";
 import { StoryAtlas } from "./StoryAtlas";
-import { Districts, getDistricts } from "./StoryControl";
+import { Districts } from "./StoryCities";
 import { HeroFace, StoryHeroes, type Locate } from "./StoryHeroes";
 import "./story.css";
 import "./story-sections.css";
@@ -78,7 +78,6 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
   showHero: (id: HeroId) => void;
 }) {
   const { lead, choices, history, progress, target, stage, deadline, task } = chapter;
-  const { summary, transport } = useMemo(() => getDistricts(game, 0), [game]);
   const finished = game.status === "finished";
   const previous = history.find(item => item.playerId === 0);
   return (
@@ -143,10 +142,6 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
           <p>{chapter.trait}</p>
           <strong className="story-status" data-negative={chapter.income < 0}>收入修正 {signed(chapter.income)} 星 / 回合</strong>
           {chapter.breakdown.length > 1 && <small>{chapter.breakdown.join(" · ")}</small>}
-          <dl className="story-facts">
-            <div><dt>控制</dt><dd>{summary}</dd></div>
-            <div><dt>交通</dt><dd>{transport}</dd></div>
-          </dl>
         </section>
         {previous && <section role="status">
           <h4><History size={18} aria-hidden="true" />第 {previous.round} 回合 · 本国纪要</h4>
@@ -178,7 +173,7 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
                 <NationEmblem nation={nation} />
                 <h3>{player.name}</h3>
                 <span>{player.eliminated ? "已出局" : player.id === 0 ? "本国"
-                  : isAtPeace(game, 0, player.id) ? "和平" : "无和约"} · {cities.length} 城</span>
+                  : isAtPeace(game, 0, player.id) ? "和平" : "战争"} · {cities.length} 城</span>
                 {capital && <button type="button" disabled={busy} aria-label={`定位${capital.name}`}
                   onClick={() => onLocate(capital.y * game.options.size + capital.x)}>
                   <MapPinned size={16} aria-hidden="true" />{capital.name}

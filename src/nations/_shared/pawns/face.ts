@@ -149,34 +149,39 @@ function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
 }
 
 // Allocate the extra sheet only when a named character is actually rendered.
-const sheets = new Map<boolean, [CanvasTexture, CanvasTexture]>();
-export function portraitTexture(blink = false, story = false) {
-  let textures = sheets.get(story);
+const sheets = new Map<string, [CanvasTexture, CanvasTexture]>();
+export function portraitTexture(blink = false, story = false, alternate = false) {
+  const key = alternate ? "alternating" : story ? "story" : "nation";
+  let textures = sheets.get(key);
   if (!textures) {
     const surface = document.createElement("canvas");
     const width = story ? 224 : 320;
     const ids = story ? characters : nations;
-    surface.width = width * (ids.length + 1);
+    // Alternating expressions use the two named columns and a blank gutter.
+    // Retain the normalised UVs, including the blank white area of the model.
+    const count = alternate ? Math.max(characters.indexOf("myoukin"),characters.indexOf("oriha")) + 1 : ids.length;
+    surface.width = width * (count + 1);
     surface.height = width * 2;
     const context = surface.getContext("2d")!;
     context.fillStyle = "white";
     context.fillRect(0,0,surface.width,surface.height);
-    for (const [column,id] of ids.entries()) {
+    for (const [column,id] of ids.slice(0,count).entries()) {
       for (const row of [0,1]) {
         context.save();
         context.translate(column*width, row*width);
         context.scale(width/440,width/360);
-        paint(context,id,row === 1);
+        paint(context,id,alternate && id === "oriha" ? row === 0 : row === 1);
         context.restore();
       }
     }
     const eyes = new CanvasTexture(surface);
+    eyes.repeat.x = (ids.length + 1)/(count + 1);
     eyes.colorSpace = SRGBColorSpace;
     eyes.anisotropy = 4;
     const closed = eyes.clone();
     closed.offset.y = -.5;
     textures = [eyes,closed];
-    sheets.set(story,textures);
+    sheets.set(key,textures);
   }
   return textures[blink ? 1 : 0];
 }

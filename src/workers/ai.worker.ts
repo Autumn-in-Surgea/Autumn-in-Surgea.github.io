@@ -1,4 +1,4 @@
-import type { WitnessedMove } from "./combatEvents";
+import { freshCombatEvents, freshPlaybackEvents, type WitnessedMove } from "./combatEvents";
 import { observeMoves } from "./visibleMove";
 import type { GameEvent } from "../game/types";
 import { runAiTurnDetailed } from "../game/ai/ai";
@@ -26,12 +26,12 @@ self.onmessage = (event: MessageEvent<AiRequest>) => {
 function runTurn(request: AiRequest): AiResponse {
   const moves: WitnessedMove[] = [];
   const combatEvents: GameEvent[] = [];
+  const effects: GameEvent[] = [];
   const { state } = runAiTurnDetailed(request.state, undefined, (before, after, action) => {
     moves.push(...observeMoves(before, after, action));
-    if (action.type !== "ATTACK" && action.type !== "MOVE") return;
-    const lastId = before.events.at(-1)?.id ?? 0;
-    for (const event of after.events)
-      if (event.id > lastId && event.combat?.targetVisible) combatEvents.push(event);
+    effects.push(...freshPlaybackEvents(before, after));
+    if (action.type === "ATTACK" || action.type === "MOVE")
+      combatEvents.push(...freshCombatEvents(before, after));
   });
-  return { type: "TURN_COMPLETE", requestId: request.requestId, state, combatEvents, moves };
+  return { type: "TURN_COMPLETE", requestId: request.requestId, state, combatEvents, moves, effects };
 }

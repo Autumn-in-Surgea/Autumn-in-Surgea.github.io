@@ -1,5 +1,7 @@
 import { HEROES } from "../game/story/heroes";
 import { isValidCampaign } from "../game/story/campaign";
+import { sightByPlayer } from "../game/rules/sight";
+import { holdsRoad } from "../game/rules/roadAccess";
 import { roadCuts } from "../game/story/roadCuts";
 import { bridgeAxes } from "../game/map/bridgeBanks";
 import {
@@ -10,7 +12,7 @@ import {
   TECHNOLOGIES,
   UNITS,
 } from "../game/data/config";
-import { getUnitUpkeep } from "../game/rules/engine";
+import { getScore, getUnitUpkeep, isCityUnderSiege, updateConnections } from "../game/rules/engine";
 import type { EventNotice, GameOptions, GameState, NavalUpgradeType, UnitType } from "../game/types";
 import { DEFAULT_TERRAIN_VARIANT, getNation } from "../nations/registry";
 
@@ -419,7 +421,7 @@ export function deserializeGame(raw: string): GameState {
         ["incomeBonus", "defenseBonus", "pendingRewards", "parks"].every(
           (key) => count(city[key]),
         ) &&
-        booleans(city, ["connected", "connectionRewarded", "borderExpanded"]),
+        booleans(city, ["connected", "borderExpanded"]),
       "城市发展",
     );
     check(
@@ -541,6 +543,7 @@ export function deserializeGame(raw: string): GameState {
     );
     if (unit.carried !== undefined) {
       const carried = record(unit.carried, "运输乘员");
+      check(carried.heroId === undefined && carried.companionId === undefined, "故事人物");
       check(
         owns(UNITS, carried.type) &&
           count(carried.maxHp, 1) &&
@@ -618,29 +621,94 @@ export function deserializeGame(raw: string): GameState {
   const characters = new Set<string>();
   for (const unit of state.units) {
     const id = unit.heroId;
+    if (unit.companionId !== undefined) {
+      check(id === "myoukin" && unit.companionId === "oriha" && !characters.has("oriha"), "故事人物");
+      characters.add("oriha");
+    }
     if (id === undefined) continue;
     check(state.story && owns(HEROES, id) && !characters.has(id) &&
       HEROES[id].nation === state.players[unit.owner].civilization &&
       unit.independent && !unit.veteran && !unit.upkeep && !unit.navalTraining &&
-      (unit.carried ? unit.type === "raft" && !unit.carried.veteran && unit.carried.type === HEROES[id].type
+      !unit.hidden && !unit.hiddenAtTurnStart && unit.maxHp === UNITS[HEROES[id].type].hp &&
+      (unit.carried ? unit.type === "raft" && !unit.carried.veteran &&
+          unit.carried.maxHp === unit.maxHp && unit.carried.type === HEROES[id].type
         : unit.type === HEROES[id].type), "故事人物");
     characters.add(id);
   }
-  const cuts = roadCuts(state);
-  for (const city of state.cities) {
-    const data = city.control;
-    if (!state.story || city.owner === null) {
-      check(data === undefined, "城市控制度");
-      continue;
-    }
-    check(data && count(data.value) && data.value <= 100, "城市控制度");
-    const id = data.recipient;
-    check(id === null || (count(id) && id < playerCount && id !== city.owner &&
-      !state.players[id].eliminated &&
-      (state.story.roadTax ? cuts.get(city.id)?.recipient === id : data.value < 60)), "城市截税");
-    // Keep the chronicle, but discard district-based claims from old saves.
-    if (!state.story.roadTax) data.recipient = cuts.get(city.id)?.recipient ?? null;
+  migrateCityLinks(state);
+  if (state.story) mergeStoryCompanions(state);
+  // Old saves used the entire chart as sight. Preserve the exact survey
+  // (including unopened lighthouses) and derive contacts from current sources.
+  const sight = sightByPlayer(state);
+  for (const player of state.players) {
+    player.visible = sight[player.id];
+    if (player.explored.length === state.tiles.length) continue;
+    const known = new Set(player.explored);
+    player.visible = player.visible.filter(id => known.has(id));
   }
-  if (state.story) state.story.roadTax = true;
   return state;
+}
+
+// The two survivors may have spent different actions or boarded different
+// ships. Keep Myoukin's position and transport without resetting either turn.
+function mergeStoryCompanions(state: GameState) {
+  const primary = state.units.find(u => u.heroId === "myoukin");
+  const companion = state.units.find(u => u.heroId === "oriha");
+  if (!primary || !companion) return;
+  primary.companionId = "oriha";
+  primary.hp = Math.min(primary.hp, companion.hp);
+  primary.moved ||= companion.moved;
+  primary.attacked ||= companion.attacked;
+  primary.escapeUsed ||= companion.escapeUsed;
+  state.units = state.units.filter(u => u !== companion);
+
+  // Keep the old army's score once, without counting two active units.
+  const player = state.players[primary.owner];
+  player.bonusScore += UNITS[companion.carried?.type ?? companion.type].cost * 5;
+  const tile = state.tiles[companion.y * state.options.size + companion.x];
+  if (holdsRoad(state, tile, companion)) updateConnections(state);
+  for (const p of state.players) {
+    p.score = getScore(state, p.id);
+    check(count(p.score) && count(p.bonusScore), "玩家分数");
+  }
+}
+
+// Earlier campaigns excluded weak districts from the starting totals of a
+// mission. Include them on both sides of its progress calculation on import.
+function migrateCityLinks(state: GameState) {
+  const story = state.story;
+  if (story && "controlLog" in story) delete story.controlLog;
+  if (story && "roadTax" in story) delete story.roadTax;
+  const cuts = roadCuts(state);
+  const levels = state.cities.reduce((sum, c) => sum + c.level, 0);
+  let changed = false;
+  for (const city of state.cities) {
+    if ("connectionRewarded" in city) delete city.connectionRewarded;
+    const legacy = "control" in city ? city.control : undefined;
+    if ("control" in city) delete city.control;
+    if (city.owner === null) continue;
+    const cut = cuts.has(city.id);
+    // Old saves kept the bonus throughout an occupation. Removing the link
+    // now makes reloading idempotent, including while the road stays blocked.
+    if (city.connected && cut) {
+      const capital = state.cities.find(c => c.owner === city.owner && c.capitalOf === city.owner);
+      if (capital) capital.population--;
+      city.population--;
+      city.connected = false;
+      changed = true;
+    }
+    if (!story || !legacy || typeof legacy !== "object" || !("value" in legacy) || typeof legacy.value !== "number") continue;
+    if (legacy.value >= 30 && !cut && !isCityUnderSiege(state, city)) continue;
+    const { baseline, decisions } = story.mandates[city.owner];
+    if (decisions.length !== 1 && decisions.length !== 2) continue;
+    baseline.levels = Math.min(levels, baseline.levels + city.level);
+    if (city.connected && baseline.links < state.cities.length) baseline.links++;
+    for (const id of city.territory) {
+      const tile = state.tiles[id];
+      if (tile.owner !== city.owner || !tile.building) continue;
+      if (baseline.works < state.tiles.length) baseline.works++;
+      if (tile.building === "port" && baseline.ports < baseline.works) baseline.ports++;
+    }
+  }
+  if (changed) for (const p of state.players) p.score = getScore(state, p.id);
 }

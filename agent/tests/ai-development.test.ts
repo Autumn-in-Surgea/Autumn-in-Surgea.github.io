@@ -129,6 +129,7 @@ describe("production and local objectives", () => {
     const game = surveyed(["riding"], 5);
     game.options.quickMode = true;
     for (const tile of game.tiles) if (tile.owner === null) tile.terrain = "shallow";
+    game.cities[0].level = 2;
     addUnit(game, 0, "warrior", 2, 2);
     expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "rider" });
   });

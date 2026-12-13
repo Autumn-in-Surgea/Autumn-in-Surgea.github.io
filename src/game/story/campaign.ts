@@ -2,12 +2,11 @@ import type { Action, BuildingId, GameState, HeroId, Player } from "../types";
 import type { NationId } from "../../nations/types";
 import { BUILDINGS, UNITS } from "../data/config";
 import { distance } from "../map/generate";
-import { STABLE_CONTROL, WEAK_CONTROL } from "../rules/cityRates";
+import { isUnitVisible } from "../rules/sight";
 import { isCityUnderSiege } from "../rules/cityEconomy";
 import { CAMPAIGNS, type Assignment } from "./chapters";
-import { isWeakFrontier } from "./control";
 import { roadCuts } from "./roadCuts";
-import { HEROES } from "./heroes";
+import { findHeroUnit, HEROES } from "./heroes";
 
 export { CAMPAIGNS };
 
@@ -23,19 +22,9 @@ interface Mandate {
  * Only the underlying facts are saved. Descriptions, objectives, choices and
  * the chronicle are derived, never supplied as executable data by a save. */
 interface Report { votes: number; ports: number; linked: boolean }
-interface ControlChange {
-  round: number;
-  cityId: string;
-  owner: number;
-  value: number;
-  recipient: number | null;
-}
 export interface CampaignState {
-  /** Earlier saves attributed tax by district troop counts. */
-  roadTax?: true;
   mandates: Mandate[];
   reports: Report[];
-  controlLog?: ControlChange[];
 }
 
 interface Choice { id: string; label: string; effect: string; next?: string; cost: number }
@@ -76,13 +65,13 @@ const measures: Record<Assignment["measure"], string> = {
 };
 
 function goal({ measure, target }: Pick<Assignment, "measure" | "target">) {
-  return `${measures[measure]}净增 ${target}` + (measure === "works" ? "（不含道路）" : "");
+  return `${measures[measure]}净增 ${target}`;
 }
 
 function counts(s: GameState, id: number): Counts {
   const cuts = roadCuts(s, id);
   const result = { works: 0, ports: 0, science: s.players[id].technologies.length, levels: 0, ships: 0, links: 0 };
-  for (const c of s.cities) if (c.owner === id && !isWeakFrontier(s, c, cuts)) {
+  for (const c of s.cities) if (c.owner === id) {
     result.levels += c.level;
     if (c.connected && !cuts.has(c.id)) result.links++;
     for (const index of c.territory) {
@@ -98,7 +87,6 @@ function counts(s: GameState, id: number): Counts {
 
 export function createCampaign(s: GameState): CampaignState {
   return {
-    roadTax: true,
     mandates: s.players.map(p => ({ baseline: counts(s, p.id), decisions: [] })),
     reports: [],
   };
@@ -117,17 +105,20 @@ function linked(a: Player, b: Player) {
 }
 
 const harbours: Record<string, NationId> = { 大台: "imperia", 春州: "imperia", 丰化: "nosta", 千华: "rina" };
-function harbourStatus(s: GameState) {
+function harbourStatus(s: GameState, viewer = 0) {
   const cuts = roadCuts(s);
   const blocked: string[] = [];
   let available = 0;
   for (const city of s.cities) {
     if (!Object.hasOwn(harbours, city.name)) continue;
     if (city.owner === null || harbours[city.name] !== s.players[city.owner].civilization) blocked.push(city.name + "易手");
-    else if (isCityUnderSiege(s, city)) blocked.push(city.name + "被围");
-    else if (cuts.has(city.id)) blocked.push(city.name + "被截税");
-    else if (isWeakFrontier(s, city, cuts)) blocked.push(city.name + "失联");
-    else available++;
+    else if (isCityUnderSiege(s, city)) {
+      const witnessed = s.units.some(u => u.x === city.x && u.y === city.y && isUnitVisible(s, u, viewer));
+      blocked.push(city.name + (witnessed ? "被围" : ""));
+    } else if (cuts.has(city.id)) {
+      const witnessed = city.owner === viewer || s.players[viewer].visible.includes(cuts.get(city.id)!.tileId);
+      blocked.push(city.name + (witnessed ? "断路" : ""));
+    } else available++;
   }
   return { available, blocked };
 }
@@ -160,14 +151,14 @@ function phaseEffect(chapter: number, report: Report) {
 function pollStatus(chapter: number, report: Report) {
   if (chapter === 0) return `${report.votes} 国公开记录`;
   if (chapter === 1) return `${report.votes} 国互通资料 · ${report.ports} 港通报`;
-  return `${report.votes} 国联署 · ${report.linked ? "已有和约或使馆" : "尚无和约或使馆"}`;
+  return `${report.votes} 国联署 · ${report.linked ? "已有和约或使馆" : "待缔约或设馆"}`;
 }
 
 function reportText(chapter: number, report: Report) {
   return [phaseName(chapter, report), pollStatus(chapter, report), phaseEffect(chapter, report)].join(" · ");
 }
 
-function worldView(s: GameState) {
+function worldView(s: GameState, viewer: number) {
   const reports = s.story!.reports;
   const chapter = reports.length;
   const phase = chapter ? phaseName(chapter - 1, reports[chapter - 1]) : "潮差初现";
@@ -178,7 +169,7 @@ function worldView(s: GameState) {
     phaseEffect: chapter ? phaseEffect(chapter - 1, reports[chapter - 1]) : undefined,
   };
   if (chapter === 3) return current;
-  const ports = chapter === 1 ? harbourStatus(s) : undefined;
+  const ports = chapter === 1 ? harbourStatus(s, viewer) : undefined;
   const poll = tally(s, chapter, ports?.available ?? 0);
   return { ...current, poll: {
     round: deadlines(s)[chapter] + 1,
@@ -186,7 +177,7 @@ function worldView(s: GameState) {
     detail: ports && (ports.blocked.length ? "停报 · " + ports.blocked.join("、") : Object.keys(harbours).join("、")),
     effect: [
       "至少 4 国公开，有和约的国家每回合 +1 星。",
-      "至少 2 国互通、3 港通报，各国每回合 +1 星。未达标则 −1 星。",
+      "至少 2 国互通、3 港通报，各国每回合 +1 星。否则 −1 星。",
       "任意两联署国有和约或使馆往来，全体联署国每回合 +2 星。",
     ][chapter],
   } };
@@ -292,29 +283,10 @@ function effect(p: Player, chapter: number, index: number, partner?: Player) {
   ].filter(Boolean).join(" · ");
 }
 
-function controlHistory(s: GameState): Entry[] {
-  const previous = new Map<string, ControlChange>();
-  const names = new Map(s.cities.map(c => [c.id, c.name]));
-  const history = (s.story!.controlLog ?? []).map(change => {
-    const { round, cityId, owner, value, recipient } = change;
-    const prior = previous.get(cityId);
-    previous.set(cityId, change);
-    const same = prior?.owner === owner;
-    const state = value < WEAK_CONTROL ? "失联" : value >= STABLE_CONTROL ? "恢复稳固"
-      : same && prior.value < WEAK_CONTROL ? "恢复联络" : "控制动摇";
-    const tax = recipient !== null ? `${s.players[recipient].name}截税。`
-      : same && prior.recipient !== null ? `${s.players[prior.recipient].name}停止截税。` : "";
-    return { round, playerId: owner, text: `${names.get(cityId)}${state}，控制 ${value}%。${tax}` };
-  });
-  // The turn sort below is stable. Show the last change first, even if a
-  // city lost its revenues and then recovered within a single turn.
-  return history.reverse();
-}
-
 function chronicle(s: GameState) {
   const { mandates, reports } = s.story!;
   const ends = deadlines(s);
-  const entries = controlHistory(s);
+  const entries: Entry[] = [];
   for (const p of s.players) {
     mandates[p.id].decisions.forEach((d, chapter) => {
       const i = branch(d);
@@ -356,15 +328,18 @@ function proposal(s: GameState, p: Player) {
   const prior = decisions[chapter - 1];
   const assignment = assignmentFor(p, decisions);
   const lead = assignment?.lead ?? definition.lead;
-  const hero = s.units.find(u => u.owner === p.id && u.heroId === lead);
+  const character = findHeroUnit(s, lead);
+  const hero = character?.owner === p.id ? character : undefined;
   const target = assignment?.target ?? 0;
   let progress = 0;
   const description = assignment?.description ?? definition.opening;
   const objective = assignment ? goal(assignment) : definition.openingGoal;
   let task: TaskDetails | undefined;
   if (assignment) {
-    const { city, measure } = assignment;
-    const site = s.cities.find(c => c.name === city && c.owner === p.id);
+    const { measure } = assignment;
+    const origin = s.cities.find(c => assignment.city === null ? c.capitalOf === p.id : c.name === assignment.city);
+    const city = origin?.name ?? assignment.city ?? "帝都";
+    const site = origin?.owner === p.id ? origin : undefined;
     const bonus = hero && site && distance(hero, site) <= 2;
     const current = counts(s, p.id);
     const gain = current[measure] - baseline[measure];
@@ -372,7 +347,7 @@ function proposal(s: GameState, p: Player) {
     task = {
       gain,
       assistance: hero ? `${HEROES[lead].name} · ${city} 2 格内 +1` +
-        (bonus ? "（已计入）" : site ? "（未到达）" : "（城市易手）") : `${HEROES[lead].name}已离场`,
+        (bonus ? "（已计入）" : site ? "（待抵达）" : "（城市易手）") : `${HEROES[lead].name}已离场`,
       votingRound: s.round <= ends[chapter - 1] ? ends[chapter - 1] + 1 : undefined,
     };
     // A failed international warning opens an emergency path without
@@ -417,7 +392,7 @@ export function getCampaignView(s: GameState, playerId: number): CampaignView | 
     income: getCampaignIncome(s, playerId),
     breakdown: modifiers(s, playerId).map(([name, n]) => `${name} ${n >= 0 ? "+" : ""}${n}`),
     stage: s.story.mandates[playerId].decisions.length + 1,
-    ...worldView(s), ...proposal(s, p), history: chronicle(s),
+    ...worldView(s, playerId), ...proposal(s, p), history: chronicle(s),
   };
 }
 
@@ -486,12 +461,12 @@ export function getCampaignProject(s: GameState, legal: (state: GameState, actio
   const cities = s.cities.filter(c => c.owner === p.id);
   if (cities.some(c => isCityUnderSiege(s, c))) return null;
 
-  const visible = new Set(p.visible);
+  const known = new Set(p.explored);
   // Prefer productive, connected cities where the investment pays off sooner.
   const cuts = roadCuts(s, p.id);
   const connected = (c: typeof cities[number]) => Number((c.connected && !cuts.has(c.id)) || c.capitalOf === p.id);
-  const sites = cities.filter(c => !isWeakFrontier(s, c, cuts)).sort((a, b) => connected(b) - connected(a))
-    .flatMap(c => c.territory).filter(id => visible.has(id)).map(id => s.tiles[id])
+  const sites = cities.sort((a, b) => connected(b) - connected(a))
+    .flatMap(c => c.territory).filter(id => known.has(id)).map(id => s.tiles[id])
     .filter(t => t.owner === p.id && !t.cityId && !t.building && !t.ruin);
   const projects: BuildingId[] = task.measure === "ports" ? ["port"] : ["farm", "mine", "lumberHut", "port"];
   for (const building of projects) for (const t of sites) {
@@ -508,7 +483,6 @@ export function isValidCampaign(s: GameState): boolean {
   const story = s.story;
   if (story === undefined) return true;
   if (s.options.scenario !== "story" || !story || s.players.length !== 5 ||
-    (story.roadTax !== undefined && story.roadTax !== true) ||
     new Set(s.players.map(p => p.civilization)).size !== 5 ||
     s.players.some(p => !Object.hasOwn(CAMPAIGNS, p.civilization)) ||
     !Array.isArray(story.mandates) || story.mandates.length !== s.players.length ||
@@ -518,18 +492,6 @@ export function isValidCampaign(s: GameState): boolean {
   if (story.reports.length !== finished) return false;
 
   const count = (value: number, max: number) => Number.isSafeInteger(value) && value >= 0 && value <= max;
-  if (story.controlLog !== undefined) {
-    if (!Array.isArray(story.controlLog) || story.controlLog.length > 60) return false;
-    const cities = new Set(s.cities.map(c => c.id));
-    let round = 1;
-    for (const change of story.controlLog) {
-      if (!change || !count(change.round, s.round) || change.round < round ||
-        !cities.has(change.cityId) || !count(change.value, 100) ||
-        !count(change.owner, s.players.length - 1) || change.owner === change.recipient ||
-        (change.recipient !== null && (change.value >= 60 || !count(change.recipient, s.players.length - 1)))) return false;
-      round = change.round;
-    }
-  }
   const worldLevels = s.cities.reduce((sum, c) => sum + c.level, 0);
   for (const p of s.players) {
     const row = story.mandates[p.id];

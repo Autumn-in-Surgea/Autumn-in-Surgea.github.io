@@ -22,7 +22,18 @@ npm run verify:pwa
 2. 点击“安装游戏”。支持应用安装事件的浏览器会显示安装确认；其他浏览器可通过浏览器菜单安装，iOS / iPadOS 使用分享菜单的“添加到主屏幕”。
 3. 安装完成后，即使没有网络，也可以重新启动、开始对局、运行 AI 和恢复本地存档，无需运行 npm 或本地服务器。
 
-预缓存包含 HTML、JS、CSS、图标、manifest，11 份人物设定图和头像，以及单独输出的 AI Worker。`verify:pwa` 检查构建文件是否全部进入预缓存、缓存键是否冲突、Worker 是否包含、图标尺寸以及子目录所需的相对路径。
+预缓存包含 HTML、JS、CSS、图标、manifest，11 张透明单人立绘及配套头像，以及单独输出的 AI Worker。`verify:pwa` 检查构建文件是否全部进入预缓存、缓存键是否冲突、Worker 是否包含、立绘比例和透明通道、图标尺寸以及子目录所需的相对路径。
+
+主菜单只预载港城 WebP、入口代码和基础样式。对局、编辑器和设置在打开时载入，Service Worker 仍在后台缓存所有分包。测量首页时分别记录页面直接请求和离线安装的流量。
+
+菜单字体 `harbour-menu.woff2` 取自随游戏发布的 Resource Han Rounded，完整字体供对局和其他页面使用。修改标题与安装文案后，可在安装了 `fonttools[woff]` 的开发环境中从项目根目录重新提取。常规构建直接使用仓库内的字体文件。
+
+```sh
+cat src/ui/Menu.tsx src/pwa/PwaControls.tsx src/pwa/register.ts src/branding.ts |
+  pyftsubset src/assets/fonts/resource-han-rounded-40.woff2 --flavor=woff2 \
+  --text-file=/dev/stdin --unicodes=U+0020-007E --name-IDs='*' --name-languages='*' \
+  --output-file=src/assets/fonts/harbour-menu.woff2
+```
 
 安装入口会申请浏览器持久存储，获准与否由浏览器决定。存档与程序缓存分开保存。浏览器或用户清理站点数据仍可能移除离线文件和存档，重要对局可在主菜单的「对局历史」通过「导出存档」备份。
 

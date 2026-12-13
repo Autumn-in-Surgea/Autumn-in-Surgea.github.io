@@ -8,6 +8,22 @@ export type Hands = [left: Point, right: Point];
 
 function collar(f: Figure, type: UnitType) {
   const { shade, trim, scarf } = f.colors;
+  if (f.nation === "determia") {
+    // Dark stand collar, enamel tabs and the brass button of each shoulder strap.
+    const afloat = type === "raft" || type === "dinghy";
+    const edging = type === "mindBender" || afloat ? enamel : trim;
+    f.loft(afloat ? pearl : shade,[[.351,.139,.123],[.374,.149,.132],[.407,.111,.107]],16);
+    f.loft(edging,[[.35,.141,.125],[.361,.148,.13]],16);
+    for (const s of sides) {
+      f.bead(shade,s*.158,.366,.004,.125,.045,.113);
+      f.bead(edging,s*.158,.374,.004,.119,.033,.099);
+      f.bead(enamel,s*.158,.381,.004,.113,.028,.069);
+      f.bead(gilt,s*.188,.39,.002,.028,.014,.028);
+      f.rod(afloat ? shade : enamel,[s*.111,.382,-.091],[s*.027,.355,-.129],.034,4);
+    }
+    f.bead(gilt,0,.355,-.13,.039,.042,.019);
+    return;
+  }
   f.loft(type === "knight" ? silver : scarf, [
     [.356,.137,.124],[.373,.153,.134],[.4,.148,.127],[.419,.114,.114],
   ],16);
@@ -62,8 +78,6 @@ function breastplate(f: Figure) {
 // The hem is at .185 and the soles at .119, on top of the enamel base.
 export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false) {
   const { shade, trim } = f.colors;
-  const medic = type === "mindBender", covert = type === "dagger" || type === "cloak";
-  const wool = f.heroId ? shade : medic ? pearl : covert ? shade : enamel;
   if (!seated) {
     for (const s of sides) {
       const x = s*.075, z = s*.022;
@@ -80,13 +94,35 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
     f.loft(shade,[[.182,.142,.118],[.191,.158,.126],[.22,.151,.125]],16);
     f.loft(trim,[[.194,.158,.129],[.205,.159,.13]],16);
   }
+  if (f.paired && f.heroId === "oriha") {
+    // Bow from the waist, leaving the feet and the train planted.
+    f.at([0,.2,0], () => f.at([0,-.2,0], () => torso(f,type,hands)), [-.126,0,0]);
+  } else torso(f,type,hands);
+}
+
+function torso(f: Figure, type: UnitType, hands: Hands) {
+  const { shade, trim } = f.colors;
+  const medic = type === "mindBender", covert = type === "dagger" || type === "cloak";
+  const wool = f.heroId ? shade : medic ? pearl : covert ? shade : enamel;
   f.loft(wool,[[.202,.155,.13],[.21,.162,.132],[.27,.133,.109],
     [.314,.148,.126],[.354,.146,.119],[.391,.093,.092]],16);
   f.loft(ink,[[.238,.154,.125],[.274,.146,.115]],16);
   f.block(gilt,0,.255,-.118,.059,.041,.015);
   f.block(shade,0,.255,-.127,.034,.019,.007);
   if (f.heroId) hands = storyCostume(f,f.heroId);
-  else if (type === "knight" || type === "swordsman") breastplate(f);
+  else if (type === "knight" || (type === "swordsman" && f.nation !== "determia")) breastplate(f);
+  else if (f.nation === "determia") {
+    // Russet leather across a double-breasted tunic.
+    f.rod("#723c2d",[.128,.373,-.097],[-.112,.257,-.089],.045,6);
+    f.rod("#b8703f",[.122,.37,-.12],[-.098,.263,-.116],.022,6);
+    for (const s of sides) {
+      f.bead(gilt,s*.049,.294,-.125,.025);
+      f.bead(gilt,s*.049,.331,-.125,.025);
+      f.block("#69342a",s*.106,.247,-.098,.063,.056,.043);
+      f.block("#a25936",s*.106,.259,-.109,.064,.034,.029);
+      f.bead(gilt,s*.106,.254,-.121,.014);
+    }
+  }
   else {
     f.rod(covert ? enamel : medic ? shade : trim,[.116,.379,-.099],[-.086,.267,-.116],.038,4);
     for (const x of [-.056,.046]) {
@@ -94,7 +130,7 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
       f.bead(gilt,x,.333,-.122,.023);
     }
   }
-  const cuff = f.heroId ? trim : medic || covert ? enamel : shade;
+  const cuff = f.heroId === "myoukin" ? pearl : f.heroId ? trim : medic || covert ? enamel : shade;
   const glove = f.heroId ? f.heroId === "batu" ? "#6a4438" : f.heroId === "tangxu" ? pearl : gloves
     : covert ? ink : gloves;
   for (const s of sides) {
@@ -111,9 +147,29 @@ export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false)
         [wrist+.002,.061,.06]],12);
       f.drum(trim,0,wrist-.025,0,.139,.013,.137,12);
     });
-    f.bead(glove,...grip,.116,.118,.116);
-    f.bead(glove,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
+    if (f.paired && f.heroId === "oriha") {
+      f.at(grip,() => {
+        f.bead(glove,0,0,0,.139,.078,.08);
+        f.bead(glove,s*.011,.028,-.02,.06,.036,.036);
+      },[0,0,s*.28]);
+    } else {
+      f.bead(glove,...grip,.116,.118,.116);
+      f.bead(glove,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
+    }
   }
   if (!f.heroId) collar(f,type);
   head(f,type);
+}
+
+// The rendered yaw is either 90° or 180°. Undo its ±45° deviation from the
+// camera diagonal so the attendant stays on screen right on either heading.
+export function pairedCrew(f: Figure, type: UnitType, floor: number, afloat = false) {
+  const side = f.facing === "left" ? 1 : -1;
+  const lead = afloat ? .67 : .816, attendant = afloat ? .61 : .745;
+  const foot = afloat ? .17 : .119;
+  const hands: Hands = [[0,0,0],[0,0,0]];
+  f.at([0,0,0], () => {
+    f.person("myoukin",[lead*.272,floor-foot*lead,-.018],-side*.336,lead,() => soldier(f,type,hands,afloat));
+    f.person("oriha",[-attendant*.328,floor-foot*attendant,.036],-.369,attendant,() => soldier(f,type,hands,afloat));
+  },[0,side*Math.PI/4,0]);
 }

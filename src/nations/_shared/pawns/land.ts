@@ -1,17 +1,18 @@
 import type { UnitType } from "../../../game/types";
-import { soldier, type Hands } from "./body";
+import { pairedCrew, soldier, type Hands } from "./body";
 import { fieldKit, landMuzzles, saber } from "./equipment";
 import { ellipse, enamel, gilt, glint, ink, iron, pearl, sides, silver, wood, type Figure } from "./sculpt";
 
 export { landMuzzles };
 
 const handles: Hands = [[-.146,.32,-.149],[.146,.32,-.149]];
+const bronze = "#c77b39", leather = "#743b2e";
 
 // The footprint follows the existing combat contact distances.
-function plinth(f: Figure, radius: number) {
-  f.loft(enamel, [[.004,radius-.021,radius-.021],[.024,radius,radius],
-    [.081,radius,radius],[.117,radius-.012,radius-.012]],24);
-  const ring = (height: number, inset: number) => ellipse(0,height,0,radius-inset,radius-inset,24);
+function plinth(f: Figure, radius: number, depth = radius) {
+  f.loft(enamel, [[.004,radius-.021,depth-.021],[.024,radius,depth],
+    [.081,radius,depth],[.117,radius-.012,depth-.012]],24);
+  const ring = (height: number, inset: number) => ellipse(0,height,0,radius-inset,depth-inset,24);
   f.band("#c46a1d",ring(.096,.002),ring(.107,-.001));
   f.band(gilt,ring(.107,-.001),ring(.117,.006));
   f.band(glint,ring(.117,.006),ring(.118,.018));
@@ -57,6 +58,11 @@ function cavalry(f: Figure, type: "knight" | "rider") {
     f.rod(f.colors.shade,[s*.091,.481,-.349],[s*.128,.503,-.014],.016);
     f.block(f.heroId ? f.colors.shade : enamel,s*.107,.395,.051,.064,.141,.258);
     f.block(gilt,s*.119,.335,.051,.048,.028,.258);
+    if (f.nation === "determia" && !f.heroId) {
+      f.block(leather,s*.14,.382,.147,.063,.111,.114);
+      f.block(wood,s*.148,.404,.147,.069,.069,.114);
+      f.block(gilt,s*.182,.387,.147,.012,.028,.031);
+    }
     f.block(ink,s*.136,.369,.04,.074,.147,.083);
     f.bead(ink,s*.141,.314,.009,.095,.083,.142);
     f.bead(gilt,s*.179,.369,.031,.014,.029,.039);
@@ -84,10 +90,11 @@ function artillery(f: Figure) {
       const rim = (y: number,r: number) => ellipse(0,y,0,r,r,16);
       f.band(iron,rim(-.041,.161),outer);
       f.band(ink,outer,rim(.029,.161));
-      f.band(gilt,rim(.029,.161),rim(.029,.135));
+      f.band(f.nation === "determia" ? bronze : gilt,rim(.029,.161),rim(.029,.135));
       f.band(wood,rim(.029,.135),rim(-.041,.135));
       f.band(iron,rim(-.041,.135),rim(-.041,.161));
-      for (let i = 0; i < 8; i+=2) f.rod(wood,outer[i],outer[i+8],.023,4);
+      for (let i = 0; i < 8; i+=2)
+        f.rod(f.nation === "determia" ? f.colors.shade : wood,outer[i],outer[i+8],.023,4);
       f.drum(enamel,0,0,0,.102,.113);
       f.drum(gilt,0,.062,0,.062,.019);
       f.bead(glint,0,.072,0,.037,.014);
@@ -105,25 +112,35 @@ function artillery(f: Figure) {
 }
 
 function armoredCar(f: Figure) {
+  const factory = f.nation === "determia";
   f.loft(f.colors.shade,[[.191,.166,.223],[.316,.209,.314],[.414,.192,.264]],"cut");
-  f.block(enamel,0,.392,0,.43,.092,.56);
+  f.block(factory ? f.colors.shade : enamel,0,.392,0,.43,.092,.56);
   for (const s of sides) {
     f.block(iron,s*.197,.349,0,.138,.064,.551);
-    f.block(f.colors.trim,s*.22,.394,0,.053,.023,.485);
-    f.block(silver,s*.149,.315,-.269,.079,.094,.073);
+    f.block(factory ? bronze : f.colors.trim,s*.22,.394,0,.053,.023,.485);
+    f.block(factory ? bronze : silver,s*.149,.315,-.269,.079,.094,.073);
     f.bead(glint,s*.149,.32,-.309,.067,.067,.029);
     for (const z of [-.181,0,.181]) {
       f.at([s*.209,.224,z], () => {
         f.loft(ink,[[-.043,.093,.093],[-.027,.101,.101],[.034,.101,.101],[.05,.083,.083]],16);
-        f.drum(enamel,0,.048,0,.137,.022,.137,12);
+        f.drum(factory ? bronze : enamel,0,.048,0,.137,.022,.137,12);
         f.drum(f.colors.shade,0,.059,0,.093,.012);
-        f.bead(silver,0,.064,0,.063,.029);
+        f.bead(factory ? gilt : silver,0,.064,0,.063,.029);
       },[0,0,-s*Math.PI/2]);
     }
     f.block(ink,s*.177,.537,.01,.027,.047,.146);
     f.block(silver,s*.183,.538,.016,.026,.019,.118);
     f.block(f.colors.trim,s*.147,.603,.018,.019,.019,.191);
     f.bead(gilt,s*.176,.512,.131,.024);
+    if (factory) {
+      // Leather tool trunks and the factory's dotted brass coach line.
+      f.block(leather,s*.202,.418,.18,.103,.109,.16);
+      f.block(wood,s*.202,.456,.18,.11,.042,.162);
+      for (const end of sides)
+        f.block(gilt,s*.203,.425,.18+end*.051,.114,.113,.015);
+      for (const z of [-.161,-.096,-.031,.034,.099,.164])
+        f.bead(gilt,s*.176,.486,z,.025);
+    }
   }
   f.drum(iron,0,.452,.009,.332,.074);
   f.loft(enamel,[[.463,.163,.193],[.478,.178,.207],[.55,.185,.211],
@@ -133,11 +150,18 @@ function armoredCar(f: Figure) {
   f.rod(iron,[0,.534,-.166],[0,.583,-.469],.107);
   f.rod(silver,[0,.572,-.41],[0,.583,-.475],.132);
   f.rod(ink,[0,.58,-.463],[0,.585,-.488],.084);
-  f.drum(f.colors.shade,0,.617,.035,.268,.052);
+  if (factory) {
+    f.drum(bronze,0,.62,.035,.298,.038,.298,16);
+    f.drum(leather,0,.644,.035,.274,.018,.274,16);
+  } else f.drum(f.colors.shade,0,.617,.035,.268,.052);
   f.at([0,.507,.031],() => soldier(f,"giant",handles,true),[0,0,0],.589);
 }
 
 export function groundUnit(f: Figure, type: UnitType) {
+  if (f.paired) {
+    f.at([0,0,0], () => plinth(f,.433,.245), [0,f.facing === "left" ? Math.PI/4 : -Math.PI/4,0]);
+    return pairedCrew(f,type,.118);
+  }
   if (f.heroId) {
     plinth(f, f.heroId === "tangxu" ? .324 : .259);
     if (f.heroId === "tangxu") return cavalry(f,"rider");

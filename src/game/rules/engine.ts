@@ -16,18 +16,18 @@ import { distance, generateMap, isWater, neighbors } from "../map/generate";
 import { openingNations } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
+import { isUnitVisible, sightByPlayer } from "./sight";
+export { getUnitVision, isUnitVisible } from "./sight";
 import { roadOccupier } from "./roadAccess";
-import { getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
-import { cityRates, FRONTIER_CONTROL, CITY_RATES } from "./cityRates";
+import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
+import { cityRates } from "./cityRates";
 export { getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
 export { getCityStats } from "./cityStats";
 export { cityRates, CITY_RATES } from "./cityRates";
-export { getBuildingLevel, getCityBaseIncome, isCityUnderSiege } from "./cityEconomy";
-import { advanceControl, syncRoadClaims, getDivertedIncome, isWeakFrontier } from "../story/control";
-import { cityRevenue } from "./cityStats";
-import { roadCuts, type RoadCuts } from "../story/roadCuts";
+export { getBuildingLevel, getCityIncome, isCityUnderSiege } from "./cityEconomy";
+import { blockedRoads } from "../story/roadCuts";
 import { advanceCampaign, applyCampaignChoice, createCampaign, getCampaignIncome, validateCampaignChoice } from "../story/campaign";
-import { getHeroDiscount, getHeroIncome, HEROES, heroDefense, heroMoveBonus, restoreAllies } from "../story/heroes";
+import { getHeroDiscount, getHeroIncome, getHeroUnitName, heroDefense, heroMoveBonus, restoreAllies } from "../story/heroes";
 import { settleStory } from "../story/opening";
 import { STORY_SIZE } from "../map/story";
 import { getNation, type NationOpening } from "../../nations/registry";
@@ -223,13 +223,6 @@ function area(s: GameState, at: Position, radius: number): Tile[] {
       result.push(s.tiles[y * s.options.size + x]);
   return result;
 }
-export function isUnitVisible(s: GameState, u: Unit, viewer: number): boolean {
-  return (
-    u.owner === viewer ||
-    (s.players[viewer].visible.includes(tileAt(s, u).id) &&
-      (!u.hidden || isAtPeace(s, viewer, u.owner)))
-  );
-}
 export function getVisibleResource(
   s: GameState,
   tile: Tile,
@@ -250,14 +243,10 @@ function buildingPopulation(s: GameState, tile: Tile): number {
     ? getBuildingLevel(s, tile) * (id === "forge" ? 2 : 1)
     : BUILDINGS[id].population;
 }
-export function getCityIncome(s: GameState, cityId: string, cuts?: RoadCuts): number {
-  const city = s.cities.find(c => c.id === cityId);
-  return city ? cityRevenue(s, city, cuts).retained : 0;
-}
-export function getIncomeBreakdown(s: GameState, id: number, cuts = s.story ? roadCuts(s) : undefined) {
+export function getIncomeBreakdown(s: GameState, id: number) {
   const cities = s.cities
     .filter((c) => c.owner === id)
-    .reduce((a, c) => a + cityRevenue(s, c, cuts).retained, 0);
+    .reduce((a, c) => a + cityTax(s, c), 0);
   let diplomacy = 0;
   for (const p of s.players)
     if (p.embassies.includes(id) || p.id === id) {
@@ -265,10 +254,9 @@ export function getIncomeBreakdown(s: GameState, id: number, cuts = s.story ? ro
       for (const other of partners)
         if (!s.players[other].eliminated) diplomacy += isAtPeace(s, id, other) ? 4 : 2;
     }
-  const diverted = cuts ? getDivertedIncome(s, id, cuts) : 0;
   const campaign = getCampaignIncome(s, id), heroes = getHeroIncome(s, id);
-  const total = Math.max(0, cities + diplomacy + diverted + campaign + heroes);
-  return { cities, diplomacy, diverted, campaign, heroes, total };
+  const total = Math.max(0, cities + diplomacy + campaign + heroes);
+  return { cities, diplomacy, campaign, heroes, total };
 }
 export function getIncome(s: GameState, id: number): number {
   return getIncomeBreakdown(s, id).total;
@@ -276,9 +264,7 @@ export function getIncome(s: GameState, id: number): number {
 export function getTechCost(s: GameState, id: number, techId: string): number {
   const t = TECHNOLOGIES.find((t) => t.id === techId);
   if (!t) return Infinity;
-  // Only cities under effective administration increase rollout costs.
-  const cuts = s.story ? roadCuts(s, id) : undefined;
-  const cost = t.tier * s.cities.filter(c => c.owner === id && !isWeakFrontier(s, c, cuts)).length + 4;
+  const cost = t.tier * s.cities.filter(c => c.owner === id).length + 4;
   const full = hasTech(s.players[id], "philosophy") ? Math.ceil((cost * 2) / 3) : cost;
   return Math.max(1, full - getHeroDiscount(s, id, t.tier));
 }
@@ -352,34 +338,23 @@ function reveal(
   for (const t of area(s, at, radius)) set.add(t.id);
 }
 export function updateVisibility(s: GameState): void {
+  const sight = sightByPlayer(s);
   for (const p of s.players) {
-    // Explored tiles stay visible, so a surveyed board cannot reveal more.
-    if (p.explored.length === s.tiles.length && p.visible.length === s.tiles.length) {
+    p.visible = sight[p.id];
+    if (p.explored.length === s.tiles.length) {
       p.stats.explored = s.tiles.length;
       continue;
     }
-    const visible = new Set<number>(),
-      explored = new Set(p.explored);
+    const explored = new Set(p.explored);
+    for (const id of p.visible) explored.add(id);
+    // Expansion and diplomatic contact chart extra terrain only.
     for (const c of s.cities)
-      if (c.owner === p.id) reveal(s, visible, c, c.borderExpanded ? 2 : 1);
-    for (const u of s.units)
-      if (u.owner === p.id)
-        reveal(
-          s,
-          visible,
-          u,
-          Math.max(
-            UNITS[u.type].vision,
-            tileAt(s, u).terrain === "mountain" ? 2 : 1,
-          ),
-        );
+      if (c.owner === p.id && c.borderExpanded) reveal(s, explored, c, 2);
     if (hasTech(p, "diplomacy"))
       for (const c of s.cities)
         if (c.capitalOf !== null && p.metPlayers.includes(c.capitalOf))
-          reveal(s, visible, c, p.embassies.includes(c.capitalOf) ? 1 : 0);
-    for (const id of visible) explored.add(id);
+          explored.add(tileAt(s, c).id);
     p.explored = [...explored].sort((a, b) => a - b);
-    p.visible = [...p.explored];
     p.stats.explored = p.explored.length;
   }
 }
@@ -407,7 +382,7 @@ function discover(s: GameState, before: GameState, award = populationAward(s)): 
           (u) => u.owner === other.id && isUnitVisible(s, u, p.id),
         ) ||
         s.cities.some(
-          (c) => c.owner === other.id && p.visible.includes(tileAt(s, c).id),
+          (c) => c.owner === other.id && p.explored.includes(tileAt(s, c).id),
         )
       ) {
         p.metPlayers.push(other.id);
@@ -591,7 +566,6 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
       pendingRewards: 0,
       pendingRewardLevels: [],
       connected: false,
-      connectionRewarded: false,
       borderExpanded: false,
       parks: 0,
       infiltratedRound: null,
@@ -643,20 +617,19 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
     const survey = s.tiles.map(tile => tile.id);
     for (const player of players) {
       player.explored = [...survey];
-      player.visible = [...survey];
       player.stats.explored = survey.length;
       player.metPlayers = players.filter(other => other.id !== player.id).map(other => other.id);
     }
     if (setup === "play") {
       settleStory(s, claimTerritory, freshUnit);
-      // Inherited connections are already reflected in the opening levels.
-      updateConnections(s, () => {});
+      updateConnections(s, populationAward(s));
       s.story = createCampaign(s);
       // Equal starting scores make a score victory reward subsequent gains.
       const initial = players.map(p => getScore(s, p.id));
       const high = Math.max(...initial);
       for (const p of players) p.bonusScore = high - initial[p.id];
     }
+    updateVisibility(s);
   } else {
     updateVisibility(s);
     for (const p of players) {
@@ -685,9 +658,9 @@ export function getMovement(s: GameState, u: Unit): number {
 const roadTile = (t: Tile) => t.road || !!t.cityId || t.building === "bridge";
 
 // Ground troops travel on the bridge deck. Ships stay in the channel.
-function travelsByWater(s: GameState, unit: Unit, tile: Tile) {
+function travelsByWater(unit: Unit, tile: Tile) {
   return isWater(tile) &&
-    !(s.story && tile.owner !== null && tile.building === "bridge" && !skill(unit, "water"));
+    !(tile.owner !== null && tile.building === "bridge" && !skill(unit, "water"));
 }
 
 function hasRoadAccess(
@@ -700,7 +673,7 @@ function hasRoadAccess(
   if (!roadTile(from) || !roadTile(to)) return false;
   if (to.owner === null) return true;
   let controller = to.owner;
-  if (s.story && !to.cityId) {
+  if (!to.cityId) {
     // A held road grants both entry and the step off it. The destination's
     // actual garrison wins when both endpoints are held by different forces.
     controller = roadOccupier(s, to, owner, occupancy) ?? roadOccupier(s, from, owner, occupancy) ?? to.owner;
@@ -756,7 +729,7 @@ interface MovementSearch {
 
 function movementIndex(s: GameState, player: Player) {
   return {
-    known: new Set(player.explored),
+    known: player.explored.length === s.tiles.length ? undefined : new Set(player.explored),
     occupancy: new Map(s.units.map((unit) => [tileAt(s, unit).id, unit])),
   };
 }
@@ -782,7 +755,7 @@ function searchMovement(
   if (!hasMovementAllowance(u)) return empty;
   const { known, occupancy } = index ?? movementIndex(s, s.players[u.owner]);
   const origin = tileAt(s, u);
-  const afloat = travelsByWater(s, u, origin);
+  const afloat = travelsByWater(u, origin);
   const budget = getMovement(s, u),
     start = origin.id,
     costs = new Map([[start, 0]]),
@@ -795,7 +768,7 @@ function searchMovement(
       spent = costs.get(id)!;
     if (
       id !== start &&
-      (travelsByWater(s, u, from) !== afloat ||
+      (travelsByWater(u, from) !== afloat ||
         (!skill(u, "creep") &&
           neighbors(s.tiles, s.options.size, from).some((t) => {
             const e = occupancy.get(t.id);
@@ -809,13 +782,13 @@ function searchMovement(
     )
       continue;
     for (const to of neighbors(s.tiles, s.options.size, from)) {
-      if (!known.has(to.id)) continue;
+      if (known && !known.has(to.id)) continue;
       const occupant = occupancy.get(to.id);
       const friendly = occupant?.owner === u.owner;
       const occupied = occupant && (enforceHidden || isUnitVisible(s, occupant, u.owner));
       if (occupied && !friendly && !skill(u, "creep")) {
         // Treaty partners may pass a held road, never swap with its guard.
-        if (!s.story || skill(u, "water") || !roadTile(from) || !isAtPeace(s, u.owner, occupant.owner) ||
+        if (skill(u, "water") || !roadTile(from) || !isAtPeace(s, u.owner, occupant.owner) ||
             roadOccupier(s, to, u.owner, occupancy) !== occupant.owner) continue;
       }
       const step = movementCost(s, u, from, to, occupancy);
@@ -825,7 +798,7 @@ function searchMovement(
         spent < budget &&
         (to.terrain === "forest" ||
           to.terrain === "mountain" ||
-          afloat !== travelsByWater(s, u, to)) &&
+          afloat !== travelsByWater(u, to)) &&
         step >= budget
       )
         cost = budget;
@@ -1001,6 +974,7 @@ function canPlaceBuilding(
   t: Tile | undefined,
   id: BuildingId,
   p: Player,
+  preview = false,
 ): boolean {
   const d = BUILDINGS[id];
   if (
@@ -1010,13 +984,13 @@ function canPlaceBuilding(
     t.cityId ||
     t.ruin ||
     t.building ||
-    !p.visible.includes(t.id) ||
+    !p.explored.includes(t.id) ||
     (d.tech && !hasTech(p, d.tech)) ||
     !d.terrain.includes(t.terrain)
   )
     return false;
   const occupant = unitAt(s, t);
-  if (occupant && occupant.owner !== p.id) return false;
+  if (occupant && occupant.owner !== p.id && (!preview || isUnitVisible(s, occupant, p.id))) return false;
   if (d.resource && d.resource !== t.resource) return false;
   const c = cityOfTile(s, t.id);
   if (!c) return false;
@@ -1060,8 +1034,8 @@ export const canBuild = (s: GameState, tileId: number, id: BuildingId): boolean 
 
 const harvestRequirements = "采集需要对应科技、2 星与己方领土。";
 
-function harvestRestriction(s: GameState, tile: Tile | undefined, player: Player): string | null {
-  if (!tile || !player.visible.includes(tile.id) || !tile.resource || tile.building)
+function harvestRestriction(s: GameState, tile: Tile | undefined, player: Player, preview = false): string | null {
+  if (!tile || !player.explored.includes(tile.id) || !tile.resource || tile.building)
     return "这里没有可采集资源。";
   if (tile.resource === "starfish") {
     const unit = unitAt(s, tile);
@@ -1085,12 +1059,12 @@ function harvestRestriction(s: GameState, tile: Tile | undefined, player: Player
           : null;
   if (tile.owner !== player.id || !tech || !hasTech(player, tech)) return harvestRequirements;
   const unit = unitAt(s, tile);
-  return !unit || unit.owner === player.id ? null : harvestRequirements;
+  return !unit || unit.owner === player.id || (preview && !isUnitVisible(s, unit, player.id)) ? null : harvestRequirements;
 }
 
 export function isTerritoryResourceHarvestable(s: GameState, tile: Tile, playerId: number): boolean {
   return tile.owner === playerId && !tile.cityId &&
-    harvestRestriction(s, tile, s.players[playerId]) === null;
+    harvestRestriction(s, tile, s.players[playerId], true) === null;
 }
 
 export function isTerritoryResourceAvailable(s: GameState, tile: Tile, playerId: number): boolean {
@@ -1098,7 +1072,7 @@ export function isTerritoryResourceAvailable(s: GameState, tile: Tile, playerId:
   const resource = getVisibleResource(s, tile, playerId);
   if (resource === "crop" || resource === "ore") {
     const building = resource === "crop" ? "farm" : "mine";
-    return canPlaceBuilding(s, tile, building, s.players[playerId]);
+    return canPlaceBuilding(s, tile, building, s.players[playerId], true);
   }
   return resource !== null && isTerritoryResourceHarvestable(s, tile, playerId);
 }
@@ -1223,8 +1197,6 @@ export function validateAction(s: GameState, a: Action): string | null {
       const c = s.cities.find((c) => c.id === a.cityId),
         d = UNITS[a.unitType];
       if (!c || c.owner !== p.id || !d?.trainable) return "无法训练该兵种。";
-      if (a.unitType !== "warrior" && isWeakFrontier(s, c))
-        return "城市失联，仅可征召国民步兵。";
       if (c.training) {
         if (!canEditTraining(s, c)) return "训练已经开始。";
         if (c.training.unitType === a.unitType) return "训练计划已包含该兵种。";
@@ -1239,7 +1211,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         return "请先腾出城市中心。";
       return getCityUnitCount(s, c) < getCityCapacity(c)
         ? null
-        : "城市单位容量已满。";
+        : "人口已达上限。";
     }
     case "CANCEL_TRAINING": {
       const city = s.cities.find((c) => c.id === a.cityId);
@@ -1262,7 +1234,7 @@ export function validateAction(s: GameState, a: Action): string | null {
       const t = s.tiles[a.tileId],
         occupant = t && unitAt(s, t);
       return t &&
-        p.visible.includes(t.id) &&
+        p.explored.includes(t.id) &&
         hasTech(p, "roads") &&
         !t.road &&
         !t.cityId &&
@@ -1287,7 +1259,7 @@ export function validateAction(s: GameState, a: Action): string | null {
       if (
         !t ||
         t.owner !== p.id ||
-        !p.visible.includes(t.id) ||
+        !p.explored.includes(t.id) ||
         t.cityId ||
         (unitAt(s, t) && unitAt(s, t)!.owner !== p.id)
       )
@@ -1357,36 +1329,35 @@ export function validateAction(s: GameState, a: Action): string | null {
 }
 export const canApplyAction = (s: GameState, a: Action): boolean =>
   validateAction(s, a) === null;
-function updateConnections(s: GameState, award: AwardPopulation, source?: PopulationSource, before?: GameState): void {
+export function updateConnections(s: GameState, award = populationAward(s), source?: PopulationSource, before?: GameState): void {
   for (const p of s.players) {
-    const bonus = cityRates(p).connectionPopulation;
-    // A newly learned technology can improve existing links. Apply just the
-    // difference, so losing and rebuilding a route cannot duplicate population.
-    const oldBonus = before ? cityRates(before.players[p.id]).connectionPopulation : bonus;
+    const bonus = cityRates(p).connectionDevelopment;
+    // Apply only the change in development, including on existing links.
+    const oldBonus = before ? cityRates(before.players[p.id]).connectionDevelopment : bonus;
     const capital = s.cities.find(
       (c) => c.owner === p.id && c.capitalOf === p.id,
     );
     if (!capital) {
-      if (s.story) {
-        for (const c of s.cities) if (c.owner === p.id && c.connected) {
-          c.connected = c.connectionRewarded = false;
-          award(c, -oldBonus, { kind: "road", tileId: tileAt(s, c).id });
-        }
+      for (const c of s.cities) if (c.owner === p.id && c.connected) {
+        c.connected = false;
+        award(c, -oldBonus, { kind: "road", tileId: tileAt(s, c).id });
       }
       continue;
     }
-    const network = capitalNetwork(s, p, capital);
-    for (const c of s.cities.filter(
-      (c) => c.owner === p.id && c.id !== capital.id,
-    )) {
+    const network = capitalNetwork(s, p, capital, blockedRoads(s, p));
+    const changes: { city: City; amount: number }[] = [];
+    for (const c of s.cities) {
+      if (c.owner !== p.id || c === capital) continue;
       const connected = network.has(tileAt(s, c).id);
       const amount = (connected ? bonus : 0) - (c.connected ? oldBonus : 0);
       c.connected = connected;
-      if (amount) {
-        award(c, amount, source ?? { kind: "road", tileId: tileAt(s, capital).id });
-        award(capital, amount, source ?? { kind: "road", tileId: tileAt(s, c).id });
-      }
-      c.connectionRewarded = connected;
+      if (amount) changes.push({ city: c, amount });
+    }
+    // One move can reopen a link and cut another. Apply losses first so
+    // the capital cannot level up on a temporary intermediate value.
+    for (const { city, amount } of changes.sort((a, b) => a.amount - b.amount)) {
+      award(city, amount, source ?? { kind: "road", tileId: tileAt(s, capital).id });
+      award(capital, amount, source ?? { kind: "road", tileId: tileAt(s, city).id });
     }
   }
 }
@@ -1435,7 +1406,6 @@ function nextTurn(s: GameState): void {
   } while (s.players[next].eliminated);
   s.currentPlayer = next;
   if (s.story) {
-    if (next === 0) advanceControl(s);
     advanceCampaign(s);
     restoreAllies(s);
   }
@@ -1465,7 +1435,6 @@ function nextTurn(s: GameState): void {
     const order = c.training;
     if (
       !order || order.readyRound > s.round || unitAt(s, c) ||
-      (order.unitType !== "warrior" && isWeakFrontier(s, c)) ||
       getCityUnitCount(s, c) >= getCityCapacity(c)
     ) continue;
     s.units.push(freshUnit(s, next, order.unitType, c, c.id, true));
@@ -1489,7 +1458,7 @@ function recruitmentSequence(unit: Unit): number {
   // Legacy custom IDs stay in roster order, ahead of later generated units.
   return Number.isSafeInteger(sequence) ? sequence : 0;
 }
-function finishTurn(s: GameState, player: Player): void {
+function finishTurn(s: GameState, player: Player, award: AwardPopulation): void {
   const roster = s.units.filter((unit) => unit.owner === player.id);
   const slow = s.options.quickMode === false;
   if (slow) roster.sort((a, b) => recruitmentSequence(a) - recruitmentSequence(b));
@@ -1511,6 +1480,8 @@ function finishTurn(s: GameState, player: Player): void {
     }
   }
   if (disbanded.size) s.units = s.units.filter((unit) => !disbanded.has(unit.id));
+  // Upkeep can release a road before the next country receives income.
+  updateConnections(s, award);
   nextTurn(s);
 }
 function removeDead(s: GameState, killer: Unit | undefined): void {
@@ -1524,7 +1495,7 @@ function removeDead(s: GameState, killer: Unit | undefined): void {
       player: u.owner,
       unitId: u.id,
       at: { x: u.x, y: u.y },
-      message: `${u.heroId ? HEROES[u.heroId].name : UNITS[u.type].name}被击溃。`,
+      message: `${getHeroUnitName(u)}被击溃。`,
     });
   }
   s.units = s.units.filter((u) => u.hp > 0);
@@ -1579,7 +1550,7 @@ function explore(s: GameState, p: Player, start: Position): void {
 }
 function board(s: GameState, u: Unit, from: Tile, to: Tile): void {
   if (
-    !travelsByWater(s, u, from) &&
+    !travelsByWater(u, from) &&
     isWater(to) &&
     to.building === "port" &&
     !skill(u, "water")
@@ -1628,7 +1599,7 @@ function moveUnit(s: GameState, unit: Unit, from: Tile, to: Tile): UnitType {
     unitId: unit.id,
     from: { x: from.x, y: from.y },
     at: { x: to.x, y: to.y },
-    message: `${unit.heroId ? HEROES[unit.heroId].name : UNITS[unit.type].name}完成移动。`,
+    message: `${getHeroUnitName(unit)}完成移动。`,
   });
   return previousType;
 }
@@ -1655,6 +1626,8 @@ function recordStrike(
 }
 function stompAfterMove(s: GameState, u: Unit, previousType: UnitType): void {
   if (u.upkeep || (previousType !== "juggernaut" && u.type !== "juggernaut")) return;
+  // Movement can bring a previously unseen victim into sight at impact.
+  if (u.owner === 0) s.players[0].visible = sightByPlayer(s)[0];
   // A landing giant still uses its ship's attack for this impact.
   const ship = { ...u, type: "juggernaut" as const };
   for (const target of s.units) {
@@ -1734,6 +1707,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       target &&
       target.owner !== moving.owner &&
       target.hidden &&
+      source.players[moving.owner].visible.includes(a.to) &&
       getReachableTiles(source, moving.id).includes(a.to)
     ) {
       const revealed = copyForAction(source);
@@ -1742,9 +1716,10 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         type: "info",
         player: moving.owner,
         at: target,
-        message: "发现隐藏部队，移动取消，行动未消耗。",
+        message: "发现隐藏部队，可重新行动。",
       });
-      if (revealed.story) syncRoadClaims(revealed, source);
+      updateConnections(revealed, populationAward(revealed));
+      updateVisibility(revealed);
       return { state: revealed, ok: true };
     }
   }
@@ -1897,7 +1872,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );
       if (old !== null) {
-        const linkPopulation = cityRates(s.players[old]).connectionPopulation;
+        const linkPopulation = cityRates(s.players[old]).connectionDevelopment;
         const oldCapital = s.cities.find(
           (city) => city.owner === old && city.capitalOf === old,
         );
@@ -1911,16 +1886,16 @@ export function applyAction(source: GameState, a: Action): ActionResult {
           )) {
             addPopulation(s, other, -linkPopulation);
             other.connected = false;
-            other.connectionRewarded = false;
             addPopulation(s, c, -linkPopulation);
           }
         }
       }
       c.owner = p.id;
-      if (s.story) c.control = { value: c.capitalOf === p.id ? CITY_RATES.control : FRONTIER_CONTROL, recipient: null };
+      // The last city's capture releases any roads held by its former troops.
+      if (old !== null && !s.cities.some(other => other.owner === old))
+        s.units = s.units.filter(unit => unit.owner !== old);
       delete c.training;
       c.connected = false;
-      c.connectionRewarded = false;
       c.infiltratedRound = null;
       if (c.capitalOf !== null)
         for (const player of s.players)
@@ -2020,7 +1995,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
           break;
         case "population":
           award(capital!, 3, { kind: "ruin", tileId: t.id });
-          message = `${capital!.name}获得 3 人口。`;
+          message = `${capital!.name}发展度 +3。`;
           break;
         case "tech": {
           const tech = available[hashSeed(s.options.seed + t.id) % available.length];
@@ -2224,12 +2199,18 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       p.allowOverspend = a.enabled;
       return { state: s, ok: true };
     case "END_TURN":
-      finishTurn(s, p);
+      finishTurn(s, p, award);
       break;
-    case "RESIGN":
+    case "RESIGN": {
+      const capital = s.cities.find(c => c.owner === p.id && c.capitalOf === p.id);
+      const bonus = cityRates(p).connectionDevelopment;
       for (const c of s.cities.filter((c) => c.owner === p.id)) {
+        if (c.connected) {
+          c.population -= bonus;
+          if (capital) capital.population -= bonus;
+        }
         c.owner = null;
-        delete c.control;
+        c.connected = false;
         delete c.training;
         c.territory.forEach((id) => {
           s.tiles[id].owner = null;
@@ -2238,23 +2219,22 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       }
       s.units = s.units.filter((u) => u.owner !== p.id);
       p.eliminated = true;
+      updateConnections(s, award);
       checkVictory(s);
       if (s.status === "playing") nextTurn(s);
       break;
+    }
   }
   const connectionSource: PopulationSource | undefined =
     a.type === "ROAD" ? { kind: "road", tileId: a.tileId } :
     a.type === "BUILD" && (a.building === "bridge" || a.building === "port")
       ? { kind: "building", building: a.building, tileId: a.tileId, built: true }
       : undefined;
-  // Full survey means walking cannot uncover a new route in a campaign.
-  // Other modes can discover connections even while moving or exploring.
-  if (!s.story || !["MOVE", "ATTACK", "HEAL", "HEAL_OTHERS", "TRAIN", "STORY_CHOICE", "END_TURN"].includes(a.type))
+  if (a.type !== "END_TURN" && a.type !== "RESIGN")
     updateConnections(s, award, connectionSource, source);
   updateVisibility(s);
   discover(s, source, award);
   checkVictory(s);
-  if (s.story) syncRoadClaims(s, source);
   return populationGains.length ? { state: s, ok: true, populationGains } : { state: s, ok: true };
 }
 
@@ -2354,7 +2334,7 @@ export function getAvailableActions(
   const buildable = Object.values(BUILDINGS).filter(
     (b) => (!b.tech || hasTech(p, b.tech)) && b.cost <= spendable,
   );
-  for (const tileId of p.visible) {
+  for (const tileId of p.explored) {
     const t = s.tiles[tileId];
     if (t.resource) offer({ type: "HARVEST", tileId });
     if (t.owner === id) {

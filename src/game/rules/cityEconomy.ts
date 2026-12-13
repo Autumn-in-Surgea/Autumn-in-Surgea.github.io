@@ -1,10 +1,9 @@
 import { neighbors } from "../map/generate";
 import type { City, GameState, Tile, Unit } from "../types";
 import { UNITS } from "../data/config";
-import { cityRates } from "./cityRates";
 
 export const populationNeeded = (city: City) => city.level + 1;
-export const getCityCapacity = populationNeeded;
+export const getCityCapacity = (city: City) => city.level;
 export const getCityUnitCount = (s: GameState, city: City) =>
   s.units.filter(u => u.owner === city.owner && u.homeCityId === city.id &&
     !u.independent && !UNITS[u.type].skills.includes("independent")).length;
@@ -41,25 +40,15 @@ export function isCityUnderSiege(s: GameState, city: City, occupant: Unit | null
     !s.players[city.owner].peaceWith.includes(occupant.owner);
 }
 
-/** Tax base after occupation and infiltration, before applying control. */
-export function getCityBaseIncome(s: GameState, cityId: string): number {
-  const c = s.cities.find((c) => c.id === cityId);
-  return c && c.owner !== null ? cityTaxBase(s, c, cityRates(s.players[c.owner]).taxPerLevel) : 0;
+export function getCityIncome(s: GameState, cityId: string): number {
+  const c = s.cities.find(city => city.id === cityId);
+  return c ? cityTax(s, c) : 0;
 }
 
-export function cityTaxBase(s: GameState, c: City, taxPerLevel: number, besieged = isCityUnderSiege(s, c)) {
-  if (c.owner === null) return 0;
-  if (s.story && besieged) return 0;
-  let base =
-    besieged || c.infiltratedRound !== null
-      ? 0
-      : Math.max(
-          0,
-          c.level * taxPerLevel +
-            Number(c.capitalOf === c.owner) +
-            c.incomeBonus +
-            Math.min(0, c.population),
-        );
+export function cityTax(s: GameState, c: City, besieged = isCityUnderSiege(s, c)) {
+  if (c.owner === null || besieged) return 0;
+  let base = c.infiltratedRound !== null
+    ? 0 : Math.max(0, c.level + Number(c.capitalOf === c.owner) + c.incomeBonus);
   // Hard adds one star to a productive original capital. Keeping this in
   // the income calculation also covers forecasts, replay and worker turns.
   if (base > 0 && s.options.difficulty === "hard" && c.capitalOf === c.owner && s.players[c.owner].isAI)

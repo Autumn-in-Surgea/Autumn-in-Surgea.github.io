@@ -68,6 +68,7 @@ export function head(f: Figure, type: UnitType) {
     if (f.heroId) return storyHead(f, f.heroId, type === "raft" || type === "dinghy");
     hair(f);
     accessories(f,type);
-    f.at([0,.141,.008],() => milliners[f.nation](f),[0,0,0],1.145);
-  }, [.406,0,-.149*turn]),[0,.392*turn,0]));
+    f.at([0,.141,.008],() => milliners[f.nation](f,type),[0,0,0],1.145);
+  }, [.406,0,f.paired ? (f.heroId === "oriha" ? -.073 : -.129*turn) : -.149*turn]),
+  [0,f.paired ? 0 : .392*turn,0]));
 }

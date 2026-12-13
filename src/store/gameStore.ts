@@ -1,12 +1,11 @@
 import { create } from "zustand";
-import { applyAction, createGame, getUnitsWithAvailableActions, tileAt } from "../game";
+import { applyAction, createGame, getUnitsWithAvailableActions, isUnitVisible, tileAt } from "../game";
 import type { Action, EventNotice, GameOptions, GameState, PopulationGain } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
-import { getCityControl } from "../game/story/control";
 import { getNation } from "../nations/registry";
 import { deserializeGame, serializeGame } from "./save";
 import { aiWorker } from "../workers/aiClient";
-import { freshCombatEvents, rememberCombatEvents } from "../workers/combatEvents";
+import { freshCombatEvents, rememberActionPlayback } from "../workers/combatEvents";
 import { observeMoves } from "../workers/visibleMove";
 import { affectsHomeFront, observedActionTile, type PlaybackStep } from "./actionPlayback";
 import { planStructurePlayback } from "./structurePlayback";
@@ -72,12 +71,12 @@ function persist(game: GameState, notices: readonly EventNotice[]) {
 let generation = 0;
 
 function savedNotices(raw: string): EventNotice[] {
-  const { game, pendingNotices } = JSON.parse(raw);
+  const { pendingNotices } = JSON.parse(raw);
   if (!Array.isArray(pendingNotices)) return [];
   return pendingNotices.slice(0, 250).filter((notice): notice is EventNotice =>
     notice && typeof notice.title === "string" && typeof notice.message === "string" &&
     notice.title.length > 0 && notice.message.length > 0 &&
-    (notice.title !== "地方税款改道" || game.story?.roadTax === true),
+    notice.title !== "地方税款改道",
   ).map(({ title, message, nationId }: EventNotice) => ({
     title, message,
     ...(nationId && getNation(nationId) ? { nationId } : {}),
@@ -146,11 +145,10 @@ export const useGameStore = create<Store>((set, get) => {
     populationGains: readonly PopulationGain[] | undefined,
     selection?: Pick<Store, "selectedTile" | "selectedUnit">,
   ) {
-    const follow = !before.story || !get().settings.storyBriefing || affectsHomeFront(before, next, action);
-    const moves = follow ? observeMoves(before, next, action) : [];
+    const moves = observeMoves(before, next, action);
+    const follow = !before.story || !get().settings.storyBriefing || affectsHomeFront(before, next, action, moves);
     const combat = follow ? freshCombatEvents(before, next) : [];
-    if (moves.length || combat.length)
-      rememberCombatEvents(next, combat, moves);
+    rememberActionPlayback(before, next, combat, moves, follow);
     const flights = follow ? recordPopulationFlights(before, next, populationGains) : [];
     const count = notices.length;
     collectNotices(next, before.events.at(-1)?.id ?? 0);
@@ -162,25 +160,11 @@ export const useGameStore = create<Store>((set, get) => {
         message: report.world,
       });
     }
-    if (next.story) {
-      const changes = next.cities.flatMap(city => {
-        const id = city.control?.recipient;
-        if (id == null || city.owner === null || (id !== 0 && city.owner !== 0) ||
-          before.cities.find(c => c.id === city.id)?.control?.recipient === id) return [];
-        const report = getCityControl(next, city);
-        return report ? [`${city.name} · 断路\n${next.players[city.owner].name} ${report.retained} · ${next.players[id].name}截税 ${report.tax} · 流失 ${report.lost}`] : [];
-      });
-      if (changes.length) notices.push({
-        title: "地方税款改道",
-        message: changes.join("\n\n"),
-      });
-    }
     // Unrelated orders still run individually. Only publish the resulting
     // board on a checkpoint, before showing notices or changing players.
     if (!follow && notices.length === count && before.currentPlayer === next.currentPlayer) return;
     const structurePlan = playbackClients && follow ? planStructurePlayback(before, next) : null;
-    const focusTile = !follow ? null : observedActionTile(before, next, action, combat) ??
-      moves.find(move => move.path.length > 0)?.path[0] ??
+    const focusTile = !follow ? null : observedActionTile(before, next, action, combat, moves) ??
       flights[0]?.source.tileId ??
       structurePlan?.structures.keys().next().value ?? null;
     const visible = focusTile !== null || notices.length !== count ||
@@ -291,11 +275,11 @@ export const useGameStore = create<Store>((set, get) => {
         return false;
       const result = applyAction(game, action);
       if (!result.ok) {
-        set({ notice: result.error || "现在无法执行这个行动。" });
+        set({ notice: result.error || "请选择其他行动。" });
         return false;
       }
       const next = result.state;
-      const unit = next.units.find((unit) => unit.id === selectedUnit);
+      const unit = next.units.find((unit) => unit.id === selectedUnit && isUnitVisible(next, unit, 0));
       // Revealing a hidden blocker does not displace the unit or consume movement.
       const usedSelectedUnit = !!selectedUnit && (
         ("unitId" in action && action.unitId === selectedUnit &&
@@ -375,7 +359,7 @@ export const useGameStore = create<Store>((set, get) => {
         return true;
       }
       const saved = persist(game, notices);
-      set({ notice: saved ? "对局已保存到此浏览器。" : "无法写入本地存储，请导出存档。" });
+      set({ notice: saved ? "对局已保存到此浏览器。" : "本地保存失败，请导出存档。" });
       return saved;
     },
     exportSave: () => {
@@ -386,12 +370,12 @@ export const useGameStore = create<Store>((set, get) => {
       try {
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) {
-          set({ notice: "还没有本地存档。" });
+          set({ notice: "请先开始对局。" });
           return;
         }
         get().importSave(raw);
       } catch {
-        set({ notice: "存档无法读取，请导入备份或开始新对局。" });
+        set({ notice: "存档读取失败，请导入备份。" });
       }
     },
     importSave: (raw) => {

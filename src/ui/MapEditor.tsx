@@ -57,11 +57,11 @@ function brushHint(mode: Tool, brush: EditorBrush) {
     case "city": return "拖动城心迁址。辖区随迁，移出辖区的建筑将清除。";
     case "district": return brush.district === "radius" ? "调整半径，确认虚线范围后点「应用」" : "拖动涂刷 · 右键或双指平移";
     case "building": return "点按或拖动编辑 · 右键或双指平移";
-    case "paint": return "拖动更改地形。不适用的建筑、资源和道路将清除。";
+    case "paint": return "拖动更改地形。与地形冲突的建筑、资源和道路将清除。";
   }
 }
 
-export function MapEditor({ onClose }: { onClose: () => void }) {
+export default function MapEditor({ onClose }: { onClose: () => void }) {
   const [draft, setDraft] = useState(loadDraft);
   const current = useRef(draft);
   const gesture = useRef<Stroke | null>(null);
@@ -184,7 +184,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
           setFeedback(getEditorBuildingError(state, cityId, active.lastTile, buildingTool(brush)) ??
             "地块未变化。");
         } else if (mode === "district") setFeedback(brush.district === "claim"
-          ? "城心、灯塔和本城辖地不可划入。" : "只能擦除本城辖地，城心保留。");
+          ? "划入时跳过城心、灯塔和本城辖地。" : "限本城辖地，城心保留。");
       }
       return;
     }
@@ -277,7 +277,7 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
 
   async function importFile(file: File) {
     try {
-      if (file.size > MAX_SAVE_BYTES) throw new Error(`地图文件不能超过 ${MAX_SAVE_BYTES / 1_000_000} MB。`);
+      if (file.size > MAX_SAVE_BYTES) throw new Error(`地图文件上限 ${MAX_SAVE_BYTES / 1_000_000} MB。`);
       replaceDraft(deserializeDraft(await file.text()), "地图草稿");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "地图无法载入。");
@@ -350,11 +350,11 @@ export function MapEditor({ onClose }: { onClose: () => void }) {
         onLevel={level => apply(setEditorCityLevel(draft, cityId, level), "城市等级已更新。")}
         onRename={name => {
           const next = renameEditorCity(draft, cityId, name);
-          if (next === draft) setFeedback("城名不能为空或重复。");
+          if (next === draft) setFeedback("城名已占用，请换一个。");
           else apply(next, "城名已更新。");
         }}
         onRadius={() => projected && apply(projected, "辖区已更新，可撤销。")} />
-      <footer className="map-editor-footer">草稿自动保存到本机 · 不影响对局与存档</footer>
+      <footer className="map-editor-footer">草稿自动保存到本机 · 与对局存档分开</footer>
     </main>
   );
 }

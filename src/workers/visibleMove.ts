@@ -2,7 +2,8 @@ import { getMovementPath, isUnitVisible } from "../game/rules/engine";
 import type { Action, GameState, Unit } from "../game/types";
 import type { WitnessedMove } from "./combatEvents";
 
-/** Capture paths while the action's original positions and visibility are still available. */
+/** Record only contiguous portions of an actual route. A one-tile sighting
+ * has no direction: the scene fades it in or out on that same tile. */
 export function observeMoves(
   before: GameState,
   after: GameState,
@@ -24,49 +25,65 @@ export function observeMoves(
   const from = old.y * size + old.x;
   // Sort moves before their stomp and advances after their triggering strike.
   const id = (action.type === "ATTACK" ? after.nextId : before.nextId) - 0.5;
-  const visiblePiece = (prior: Unit, current: Unit) =>
-    isUnitVisible(before, prior, 0) && isUnitVisible(after, current, 0);
   const seenThroughout = (tile: number) =>
     before.players[0].visible.includes(tile) && after.players[0].visible.includes(tile);
-  const observe = (prior: Unit, current: Unit, path: number[]): WitnessedMove => ({
-    id, unitId: prior.id,
-    path: visiblePiece(prior, current) && (prior.owner === 0 || path.every(seenThroughout)) ? path : [],
-  });
+
+  function segments(prior: Unit, current: Unit, path: number[]): WitnessedMove[] {
+    if (prior.owner === 0) return [{ id, unitId: prior.id, path }];
+    const moves: WitnessedMove[] = [];
+    let leg: WitnessedMove | undefined;
+    for (let i = 0; i < path.length; ++i) {
+      const tileId = path[i];
+      const { x, y } = before.tiles[tileId];
+      const seen = i === 0 ? isUnitVisible(before, prior, 0)
+        : i === path.length - 1 ? isUnitVisible(after, current, 0)
+        : isUnitVisible(before, { ...prior, x, y }, 0) && isUnitVisible(after, { ...current, x, y }, 0);
+      if (!seen) {
+        if (leg) leg.exited = true;
+        leg = undefined;
+        continue;
+      }
+      if (!leg) {
+        leg = { id, unitId: prior.id, path: [] };
+        if (i > 0) leg.entered = true;
+        moves.push(leg);
+      }
+      leg.path.push(tileId);
+    }
+    return moves;
+  }
 
   // Advances and forced moves already have exact adjacent endpoints, even if
   // the unit's normal move allowance is exhausted.
-  if (action.type !== "MOVE") return [observe(old, unit, [from, at])];
+  if (action.type !== "MOVE") return segments(old, unit, [from, at]);
 
   const owner = old.owner;
   const partner = before.units.find(u => u.owner === owner && u.x === unit.x && u.y === unit.y);
   const displaced = partner && after.units.find(u => u.id === partner.id && u.y * size + u.x === from);
   if (partner && displaced) {
-    const a = observe(old, unit, [from, at]);
-    const b = observe(partner, displaced, [at, from]);
-    // At the midpoint of a diagonal swap, the models pass on opposite sides
-    // of the corner. Never draw that passage into an unseen flank square.
+    const a = segments(old, unit, [from, at]);
+    const b = segments(partner, displaced, [at, from]);
+    // Swap arcs curve into the two flank squares. Use ordinary straight
+    // paths when those flanks or the other unit are outside sight.
     const cleared = owner === 0 || old.x === unit.x || old.y === unit.y ||
       (seenThroughout(old.y * size + unit.x) && seenThroughout(unit.y * size + old.x));
-    if (a.path.length && b.path.length) {
-      if (cleared) {
-        a.swapWith = b.unitId;
-        b.swapWith = a.unitId;
-      } else {
-        a.path = [];
-        b.path = [];
-      }
+    if (cleared && a[0]?.path.length === 2 && b[0]?.path.length === 2) {
+      a[0].swapWith = b[0].unitId;
+      b[0].swapWith = a[0].unitId;
     }
-    return [a, b];
+    return [...a, ...b];
   }
 
-  if (!visiblePiece(old, unit)) return [{ id, unitId, path: [] }];
   const path = getMovementPath(before, unitId, at, true);
-  const move: WitnessedMove = { id, unitId, path: owner === 0 || path.every(seenThroughout) ? path : [] };
-  const passing = move.path.slice(1, -1).flatMap((tile, index) => {
-    const { x, y } = before.tiles[tile];
-    return before.units.some(other => other.owner === owner && other.x === x && other.y === y &&
-      isUnitVisible(before, other, 0)) ? [index + 1] : [];
-  });
-  if (passing.length) move.passing = passing;
-  return [move];
+  if (!path.length) return [];
+  const moves = segments(old, unit, path);
+  for (const move of moves) {
+    const passing = move.path.slice(1, -1).flatMap((tile, index) => {
+      const { x, y } = before.tiles[tile];
+      return before.units.some(other => other.owner === owner && other.x === x && other.y === y &&
+        isUnitVisible(before, other, 0)) ? [index + 1] : [];
+    });
+    if (passing.length) move.passing = passing;
+  }
+  return moves;
 }

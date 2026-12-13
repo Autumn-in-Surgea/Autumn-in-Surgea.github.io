@@ -26,14 +26,14 @@ describe("standard economy and city reward levels", () => {
     const next = applyAction(opponent, { type: "END_TURN" }).state;
     expect(next.players[0].resources).toBe(7);
   });
-  it("uses level plus one for population threshold and unit capacity", () => {
+  it("needs level plus one development and supports one unit per level", () => {
     const game = battlefield(),
       city = game.cities[0];
     expect(populationNeeded(city)).toBe(2);
-    expect(getCityCapacity(city)).toBe(2);
+    expect(getCityCapacity(city)).toBe(1);
     city.level = 4;
     expect(populationNeeded(city)).toBe(5);
-    expect(getCityCapacity(city)).toBe(5);
+    expect(getCityCapacity(city)).toBe(4);
   });
   it("rejects unaffordable investments and over-capacity training", () => {
     const game = battlefield();
@@ -148,7 +148,10 @@ describe("standard economy and city reward levels", () => {
       expect(isTerritoryResourceAvailable(game, { ...tile, ruin: true }, 0)).toBe(false);
 
       player.visible = player.visible.filter((id) => id !== tile.id);
+      expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(true);
+      player.explored = player.explored.filter((id) => id !== tile.id);
       expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(false);
+      player.explored.push(tile.id);
       player.visible.push(tile.id);
       addUnit(game, 1, "warrior", tile.x, tile.y);
       expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(false);
@@ -241,7 +244,7 @@ describe("standard economy and city reward levels", () => {
     ).toBe(true);
     expect(result.state.players[0].resources).toBe(100);
   });
-  it("reduces income when development is destroyed and population becomes negative", () => {
+  it("keeps level-based tax after development is lost", () => {
     const game = battlefield(),
       city = game.cities[0],
       tile = game.tiles[city.territory.find((id) => !game.tiles[id].cityId)!];
@@ -252,7 +255,7 @@ describe("standard economy and city reward levels", () => {
     const result = applyAction(game, { type: "DESTROY", tileId: tile.id });
     expect(result.ok).toBe(true);
     expect(result.state.cities[0].population).toBe(-2);
-    expect(getCityIncome(result.state, city.id)).toBe(0);
+    expect(getCityIncome(result.state, city.id)).toBe(2);
   });
 });
 

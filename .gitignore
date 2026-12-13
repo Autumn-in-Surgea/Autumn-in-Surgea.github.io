@@ -8,5 +8,15 @@ node_modules/
 # Local QA screenshots, generated saves and staging output.
 /artifacts/
 
+# Local configuration and signing keys.
+.env
+.env.*
+!.env.example
+.npmrc
+*.key
+*.p12
+*.pfx
+*.pem
+
 # macOS metadata.
 .DS_Store

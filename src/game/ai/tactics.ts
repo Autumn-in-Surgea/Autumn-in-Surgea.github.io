@@ -1,7 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, neighbors } from "../map/generate";
 import { hashSeed } from "../map/random";
-import { applyAction, getAttackTargets, getReachableTiles, previewCombat } from "../rules/engine";
+import { applyAction, getAttackTargets, getReachableTiles, getUnitVision, previewCombat } from "../rules/engine";
 import type { Action, City, GameState, Unit } from "../types";
 import { incomingDamage, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
 import { captureIncome, reserveForDelivery } from "./navigation";
@@ -89,7 +89,7 @@ export function chooseMove(
     const risk = incomingDamage(s, k, threats, u, id);
     let score = (before !== undefined && after !== undefined ? (before - after) * 9 : 0);
     let discoveries = neighbors(s.tiles, s.options.size, t).filter((t) => !k.known.has(t.id)).length;
-    if (profile.coordinated && (definition.vision > 1 || t.terrain === "mountain")) {
+    if (profile.coordinated && getUnitVision(s, u, t) > 1) {
       const size = s.options.size;
       for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
         const x = t.x + dx, y = t.y + dy;
@@ -145,7 +145,7 @@ export function chooseMove(
       if (!moved.ok) continue;
       const perceive = (state: GameState) => observe({
         ...state, players: state.players.map((p) => p.id === k.player
-          ? { ...p, explored: [...k.known], visible: [...k.visible] } : p),
+          ? { ...p, explored: [...k.known], visible: p.visible.filter(id => k.known.has(id)) } : p),
       });
       let after = moved.state, knowledge = perceive(after);
       const attacker = knowledge.units.get(u.id);

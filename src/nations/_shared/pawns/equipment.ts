@@ -33,18 +33,26 @@ function engineer(f: Figure) {
     f.block(gilt,0,.096,-.023,.029,.162,.018);
   },[-.21,-.24,.395]);
   if (f.nation === "determia") {
-    // The opening engineers of Determia carry a segmented ice-blue mantlet.
+    // The opening engineers wear Determia's enamelled seal on brass edging.
     const left = f.facing === "left";
     f.at(left ? [.189,.306,-.153] : [.196,.319,-.09], () => {
-      f.loft(silver,[[-.159,.036,.021],[-.104,.128,.04],[.135,.128,.042],[.178,.062,.04]],"cut");
-      f.block(f.colors.shade,0,.021,-.039,.198,.214,.016);
-      f.block(enamel,0,.021,-.046,.183,.194,.019);
+      f.loft("#9e522c",[[-.159,.029,.02],[-.095,.122,.032],[.119,.122,.032],[.151,.032,.029]],"cut");
+      f.loft(gilt,[[-.151,.029,.016,0,-.025],[-.093,.119,.016,0,-.025],
+        [.115,.119,.016,0,-.025],[.146,.032,.016,0,-.025]],"cut");
+      f.loft(enamel,[[-.136,.026,.015,0,-.034],[-.082,.105,.015,0,-.034],
+        [.106,.105,.015,0,-.034],[.133,.03,.015,0,-.034]],"cut");
       for (const s of sides) {
-        f.bead(f.colors.shade,s*.082,.123,-.043,.021);
-        f.bead(f.colors.shade,s*.082,-.086,-.043,.019);
+        const corner: Point = [s*.071,.047,-.051];
+        const base: Point = [s*.071,-.034,-.051];
+        f.rod(pearl,[0,.089,-.051],corner,.015);
+        f.rod(pearl,[0,.007,-.051],corner,.015);
+        f.rod(pearl,corner,base,.015);
+        f.rod(pearl,base,[0,-.081,-.051],.015);
+        f.bead(gilt,s*.089,.095,-.044,.019);
+        f.bead(gilt,s*.089,-.077,-.044,.019);
       }
-      for (const y of [-.041,.009,.059])
-        f.block(pearl,0,y,-.058,.118,.019,.013);
+      f.rod(pearl,[0,.009,-.051],[0,-.081,-.051],.015);
+      f.rod(gilt,[0,.047,-.05],[0,.047,-.056],.056,4);
     },[.08,left ? -.18 : -.85,0]);
   } else {
     f.block(f.colors.shade,0,.3,.146,.233,.241,.122);
@@ -59,7 +67,7 @@ function optics(f: Figure) {
     f.rod(iron,[s*.086,.346,-.209],[s*.086,.379,-.314],.129);
     f.rod(gilt,[s*.086,.377,-.308],[s*.086,.383,-.325],.134);
     f.rod("#073d69",[s*.086,.383,-.325],[s*.086,.385,-.33],.106);
-    f.rod("#2ec5df",[s*.086,.381,-.33],[s*.086,.384,-.335],.081);
+    f.rod(f.nation === "determia" ? "#526979" : "#2ec5df",[s*.086,.381,-.33],[s*.086,.384,-.335],.081);
     f.bead(pearl,s*.086+.014,.397,-.339,.032);
   }
 }

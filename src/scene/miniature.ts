@@ -78,6 +78,9 @@ export class Miniature {
   private euler = new THREE.Euler();
   private color = new THREE.Color();
 
+  get vertexCount() { return this.positions.length / 3; }
+  get indexCount() { return this.indices.length; }
+
   part(shape: keyof typeof prototypes, color: string, x: number, y: number, z: number,
     width: number, height: number, depth: number, rx = 0, ry = 0, rz = 0) {
     this.matrix.makeRotationFromEuler(this.euler.set(rx, ry, rz));

@@ -53,7 +53,7 @@ describe("player event notices", () => {
     [0, "10 星"],
     [1, "老兵部队"],
     [2, "获得科技"],
-    [3, "3 人口"],
+    [3, "发展度 +3"],
     [4, "探索者"],
   ])("announces ruin outcome %d (%s) once the reward is granted", (reward, wording) => {
     const game = battlefield();

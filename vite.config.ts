@@ -68,6 +68,8 @@ export default defineConfig({
       output: {
         // Keep the engine, WebGL renderer and UI runtime independently cacheable.
         manualChunks(id) {
+          // Draft editing and validation only run inside the two tool pages.
+          if (id.includes("/src/game/map/editor") || id.endsWith("/src/game/techDraft.ts")) return;
           if (id.includes("/src/game/")) return "engine";
           if (id.includes("/src/nations/_shared/pawns/")) return "figures";
           if (!id.includes("/node_modules/")) return;

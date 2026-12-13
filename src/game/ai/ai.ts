@@ -71,9 +71,8 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     else diagnostics.actionCount++;
     const previous = k;
     k = observe(s);
-    // Deaths need no expensive rebuild: risk estimation looks up live units.
-    // Newly discovered enemies must immediately change the remaining orders.
-    if (k.enemies.some((e) => knownThreatPositions.get(e.id) !== `${e.x}:${e.y}:${e.type}`)) {
+    // An observer leaving range also removes the threat from city pressure.
+    if (k.enemies.length !== knownThreatPositions.size || k.enemies.some((e) => knownThreatPositions.get(e.id) !== `${e.x}:${e.y}:${e.type}`)) {
       threats = buildThreatMap(s, k, profile.coordinated);
       knownThreatPositions = new Map(k.enemies.map((e) => [e.id, `${e.x}:${e.y}:${e.type}`]));
     }

@@ -100,6 +100,7 @@ describe("visible combat choreography", () => {
   );
   it("fires a visible counter only after the first arrow lands and before the second impact", () => {
     const { before, command } = shoot("archer", true);
+    addUnit(before, 0, "warrior", 6, 4);
     const after = applyAction(before, command).state;
     const [one, two] = planCombat(before, after);
     expect(one.from).toEqual({ x: 5, y: 5 });
@@ -200,6 +201,10 @@ describe("visible AI journeys", () => {
     const before = battlefield(),
       rider = addUnit(before, 1, "rider", 6, 5);
     const victim = addUnit(before, 0, "warrior", 3, 5);
+    addUnit(before, 0, "warrior", 5, 2);
+    before.tiles[2 * before.options.size + 5].terrain = "mountain";
+    addUnit(before, 0, "warrior", 5, 7);
+    before.tiles[7 * before.options.size + 5].terrain = "mountain";
     victim.hp = 1;
     before.currentPlayer = 1;
     const move = { type: "MOVE" as const, unitId: rider.id, to: 5 * 12 + 4 };
@@ -267,12 +272,12 @@ describe("visible AI journeys", () => {
     before.players[0].visible = [65, 67];
     const move = { type: "MOVE" as const, unitId: rider.id, to: 67 };
     const after = applyAction(before, move).state;
-    const [path] = observeMoves(before, after, move);
-    expect(path.path).toEqual([]);
-    rememberCombatEvents(after, [], [path]);
+    after.players[0].visible = [...before.players[0].visible];
+    const paths = observeMoves(before, after, move);
+    expect(paths).toMatchObject([{ path: [65], exited: true }, { path: [67], entered: true }]);
+    rememberCombatEvents(after, [], paths);
     const plan = planEncounter(before, after);
-    expect(plan.hiddenJourneys.has(rider.id)).toBe(true);
-    expect(plan.journeys.size).toBe(0);
+    expect(plan.journeys.get(rider.id)?.map(leg => leg.path)).toEqual([[{ x: 5, y: 5 }], [{ x: 7, y: 5 }]]);
   });
 });
 
@@ -280,6 +285,7 @@ it("preserves the remainder of a movement when an attack arrives in the next sna
   const before = battlefield();
   const archer = addUnit(before, 0, "archer", 5, 5);
   const defender = addUnit(before, 1, "warrior", 8, 5);
+  addUnit(before, 0, "warrior", 7, 4);
   const move = { type: "MOVE" as const, unitId: archer.id, to: 5 * 12 + 6 };
   const moved = applyAction(before, move);
   expect(moved.ok).toBe(true);
@@ -328,7 +334,7 @@ describe("friendly move presentation", () => {
     expect(result.ok).toBe(true);
     result.state.players[0].visible = [52, 53];
     const moves = observeMoves(before, result.state, move);
-    expect(moves.map(({ path, swapWith }) => [path, swapWith])).toEqual([[[52, 53], undefined], [[], undefined]]);
+    expect(moves.map(({ path, swapWith }) => [path, swapWith])).toEqual([[[52, 53], undefined]]);
     rememberCombatEvents(result.state, [], moves);
     const plan = planEncounter(before, result.state);
     expect(plan.journeys.get(a.id)?.[0]?.swap).toBe(false);
@@ -393,7 +399,7 @@ describe("involuntary movement presentation", () => {
     ]);
   });
 
-  it("suppresses an enemy garrison's path when its origin or destination is unobserved", () => {
+  it("fades a displaced enemy garrison at the observed city without revealing its destination", () => {
     const before = battlefield();
     before.currentPlayer = 1;
     const city = before.cities[1];
@@ -406,10 +412,9 @@ describe("involuntary movement presentation", () => {
     const result = applyAction(before, reward);
     expect(result.ok).toBe(true);
     const moves = observeMoves(before, result.state, reward);
-    expect(moves).toEqual([{ id: before.nextId - 0.5, unitId: garrison.id, path: [] }]);
+    expect(moves).toEqual([{ id: before.nextId - 0.5, unitId: garrison.id, path: [130], exited: true }]);
     rememberCombatEvents(result.state, [], moves);
     const plan = planEncounter(before, result.state);
-    expect(plan.hiddenJourneys.has(garrison.id)).toBe(true);
-    expect(plan.journeys.has(garrison.id)).toBe(false);
+    expect(plan.journeys.get(garrison.id)?.map(leg => leg.path)).toEqual([[{ x: city.x, y: city.y }]]);
   });
 });

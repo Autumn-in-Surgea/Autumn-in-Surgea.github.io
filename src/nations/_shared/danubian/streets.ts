@@ -29,8 +29,8 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
   m.box(stone, x, .019, z, .078, .038, .078);
   m.box(dark, x, h * .427, z, .018, .782 * h, .018);
   if (country === "determia") {
-    m.box(trim, x, h * .917, z, .039, h * .27, .039);
-    m.box(p.accent, x, h * 1.013, z, .042, .021, .043);
+    m.box("#ffd481", x, h * .933, z, .043, h * .27, .043);
+    m.box(dark, x, h * 1.092, z, .061, .013, .061);
   } else {
     m.part("octagon", porcelain, x, h * .889, z, .042, h * .314, .042);
     m.part("hip", roof, x, h * 1.085, z, .069, .031, .069);
@@ -38,10 +38,13 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
   }
   const tx = -.456, tz = -.249;
   if (country === "determia") {
-    for (const d of [-.068, 0, .068]) {
-      m.box(stone, tx, h * .379, tz + d, .047, h * .757, .039);
-      m.box(roof, tx, h * .671, tz + d, .053, .019, .046);
-    }
+    // A clipped linden in a square planter and a timber bench.
+    m.box(trim, tx, .026, tz, .082, .052, .082);
+    m.box(cedar, tx, .092, tz, .019, .088, .019);
+    m.part("octagon", "#477959", tx, .153, tz, .104, .106, .104);
+    m.box("#689454", tx, .204, tz, .081, .037, .082);
+    for (const d of [.109, .204]) m.box(stone, tx, .023, tz + d, .052, .046, .018);
+    m.box("#ac6133", tx, .053, tz + .156, .059, .015, .154);
     return;
   }
   m.part("octagon", country === "ida" ? brick : stone, tx, .022, tz, .083, .044, .083);
@@ -227,27 +230,6 @@ export function streetDetails(lot: Lot, stage: number, index: number, glaze: str
   }
   const tall = stage >= 5;
   switch (country) {
-    case "determia": {
-      const x = index % 2 ? 0 : .13;
-      // Daylight well, twin rails, ventilation grilles, and an enclosed stair.
-      if (index % 3 === 1) {
-        lot.course(dark, .845, .886, .456, .784);
-        for (const z of [-.247, 0, .247])
-          lot.course(accent, .885, .93, .29, .164, 0, z);
-        for (const s of [-1, 1]) {
-          lot.relief(dark, false, .399, s * .311, .149, .746, .916, .043);
-          lot.relief(stone, false, .417, s * .311, .052, .726, .886, .043);
-        }
-      } else {
-        lot.course(dark, .946, 1.009, .49, .596, x, 0);
-        lot.course(accent, .971, 1.016, .34, .482, x, 0);
-        for (const s of [-1, 1]) lot.course(glaze, .973, 1.022, .041, .631, x + s * .20, 0);
-        for (const z of [-.096, .096]) lot.course(dark, .995, 1.027, .42, .03, x, z);
-      }
-      if (!tall) for (const y of [.142, .232, .322])
-        lot.relief(dark, false, .469, -.25, .321, y, y + .038, .04);
-      break;
-    }
     case "nosta": {
       // Half-timbered houses have exposed brace ends under their white caps.
       const bulb = stage >= 4 && index % 4 === 2 && index % 3 !== 1;

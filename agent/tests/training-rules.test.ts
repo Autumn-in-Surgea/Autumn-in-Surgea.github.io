@@ -185,6 +185,7 @@ describe("training speed rules", () => {
     const game = battlefield();
     game.options.quickMode = false;
     const city = game.cities[0];
+    city.level = 2;
     const guard = addUnit(game, 0, "defender", city.x, city.y);
     const ordered = apply(game, train(game));
     const blocked = Array.from({ length: 4 }).reduce<GameState>(state => apply(state, END), ordered);

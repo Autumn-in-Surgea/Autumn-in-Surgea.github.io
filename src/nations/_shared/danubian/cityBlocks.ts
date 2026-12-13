@@ -1,4 +1,5 @@
 import type { Miniature } from "../../../scene/miniature";
+import { colonnade, office } from "../../determia/blocks";
 import { Lot, porcelain, type Glazes } from "./cityMasonry";
 import { cupola, mansard } from "./cityRoofs";
 import { courtFurniture, streetDetails } from "./streets";
@@ -54,17 +55,7 @@ function streetHouse(lot: Lot, stage: number, index: number) {
     case "imperia":
       return streetDetails(lot, stage, index, glaze, wall);
     case "determia":
-      lot.facade(wall, 0, .68, .94, .93, floors, bays);
-      lot.course(dark, .67, .745, 1);
-      if (index % 3 === 1) {
-        lot.course(glaze, .744, .851, .94, .911);
-        lot.course(glaze, .845, 1, .271, .82, .315);
-        lot.course(stone, .847, .967, .261, .813, -.315);
-      } else {
-        lot.course(glaze, .745, 1, index % 2 ? .94 : .61, .84, index % 2 ? 0 : .13);
-        if (index % 2 === 0) lot.course(wall, .74, .93, .25, .78, -.34);
-      }
-      break;
+      return office(lot, stage, index);
     case "nosta":
       lot.facade(index % 4 === 1 ? trim : wall, 0, .53, .85, .91, floors, bays);
       if (index % 3 === 1) {
@@ -142,6 +133,10 @@ export function onPodium(lot: Lot, rise: number) {
   const { m, p, x, z, width, height, depth, simple } = lot;
   const base = new Lot(m, p, x, z, width, depth, rise, simple);
   const floors = Math.max(1, Math.round(rise / .127));
+  if (p.country === "determia") {
+    colonnade(base, floors);
+    return new Lot(m, p, x, z, width, depth, height - rise, simple, rise);
+  }
   const span = p.country === "rina" ? .857 : .925;
   const arched = p.country === "ida";
   base.course(p.stone, 0, 1, span);

@@ -4,15 +4,8 @@ import {
   BookOpen,
   Check,
   LockKeyhole,
-  Volume2,
-  Activity,
-  FastForward,
-  HelpCircle,
-  Home,
-  ScanLine,
   Building2,
   Gem,
-  Palette,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -28,19 +21,13 @@ import {
   getEmbassyCost,
 } from "../game";
 import type { Action, GameState, TechDefinition } from "../game/types";
-import { getCampaignView } from "../game/story/campaign";
-import { getCityControl } from "../game/story/control";
-import { roadCuts } from "../game/story/roadCuts";
-import { getDistricts } from "./StoryControl";
 import { getHeroDiscount } from "../game/story/heroes";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { Modal, Cost, ResourceIcon } from "./Common";
 import { TechTreeViewport } from "./TechTreeViewport";
-import { scenarioLabels } from "./Menu";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
-import { PwaControls } from "../pwa/PwaControls";
 
 export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
   game: GameState;
@@ -49,14 +36,7 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
   onCommand: (action: Action) => void;
 }) {
   const player = game.players[0];
-  const campaign = getCampaignView(game, 0);
-  const cuts = campaign ? roadCuts(game) : undefined;
-  const districts = campaign && getDistricts(game, 0, cuts);
-  const { total: income, cities, diverted, diplomacy, heroes: heroIncome } = getIncomeBreakdown(game, 0, cuts);
-  const sources = diverted > 0 ? game.cities.flatMap(city => {
-    const control = getCityControl(game, city, cuts);
-    return control?.recipient === 0 && control.tax > 0 ? [`${city.name} +${control.tax}`] : [];
-  }) : [];
+  const { total: income, cities, diplomacy, campaign, heroes } = getIncomeBreakdown(game, 0);
   const upkeep = getActiveUpkeep(game, 0);
   const pending = getPendingUpkeep(game, 0);
   const spendable = getSpendableStars(game, 0);
@@ -69,29 +49,20 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
       <dl className="star-budget">
         <div className="setting-row"><dt>星星余额</dt><dd><AnimatedNumber value={player.resources} /></dd></div>
         <div className="setting-row"><dt>每回合收入</dt><dd><AnimatedNumber value={income} prefix="+" /></dd></div>
-        {campaign && districts && <>
-          <div className="setting-row story-budget">
-            <dt>城税
-              <small>税基 {cities + districts.lost + districts.seized} · 流失 {districts.lost} · 被截 {districts.seized}</small>
-            </dt>
-            <dd><AnimatedNumber value={cities} prefix="+" /></dd>
-          </div>
-          {diplomacy > 0 && <div className="setting-row story-budget">
-            <dt>使馆</dt><dd><AnimatedNumber value={diplomacy} prefix="+" /></dd>
-          </div>}
-          <div className="setting-row story-budget">
-            <dt>截税{sources.length > 0 && <small>{sources.join("、")}</small>}</dt>
-            <dd><AnimatedNumber value={diverted} prefix={diverted ? "+" : undefined} /></dd>
-          </div>
-          <div className="setting-row story-budget">
-            <dt>国情与事件<small>{campaign.breakdown.join("、")}</small></dt>
-            <dd data-deficit={campaign.income < 0}><AnimatedNumber value={campaign.income} prefix={campaign.income > 0 ? "+" : undefined} /></dd>
-          </div>
-          <div className="setting-row story-budget">
-            <dt>人物</dt>
-            <dd><AnimatedNumber value={heroIncome} prefix={heroIncome ? "+" : undefined} /></dd>
-          </div>
-        </>}
+        <div className="setting-row story-budget">
+          <dt>税收</dt>
+          <dd><AnimatedNumber value={cities} prefix="+" /></dd>
+        </div>
+        {diplomacy > 0 && <div className="setting-row story-budget">
+          <dt>使馆</dt><dd><AnimatedNumber value={diplomacy} prefix="+" /></dd>
+        </div>}
+        {campaign !== 0 && <div className="setting-row story-budget">
+          <dt>国情与事件</dt>
+          <dd data-deficit={campaign < 0}><AnimatedNumber value={campaign} prefix={campaign > 0 ? "+" : undefined} /></dd>
+        </div>}
+        {heroes !== 0 && <div className="setting-row story-budget">
+          <dt>人物</dt><dd><AnimatedNumber value={heroes} prefix={heroes > 0 ? "+" : undefined} /></dd>
+        </div>}
         {game.options.quickMode === false && (
           <div className="setting-row"><dt>现役维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
         )}
@@ -342,6 +313,7 @@ export function DiplomacyPanel({
   return (
     <Modal title="外交" onClose={onClose} menuSurface>
       <div className="diplomacy-body">
+        <p>本国城市和设有我方使馆的外国首都提供固定 3×3 视野。</p>
         {others.length ? (
           others.map((p) => {
             const nation = getNation(p.civilization);
@@ -394,109 +366,7 @@ export function DiplomacyPanel({
             );
           })
         ) : (
-          <p>尚未发现其他阵营。</p>
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-export function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { game, screen, settings, updateSettings, save, menu, busy, playbackStep, eventNotice, resetCamera } =
-    useGameStore();
-  return (
-    <Modal title="设置" onClose={onClose} menuSurface>
-      <div className="settings-body">
-        <PwaControls canUpdate={!busy && !playbackStep && !eventNotice} beforeUpdate={save} />
-        <div className="setting-row menu-theme-setting">
-          <Palette size={20} aria-hidden="true" />
-          <span><strong id="menu-theme-label">界面主题</strong></span>
-          <div className="menu-theme-options" role="group" aria-labelledby="menu-theme-label">
-            {([
-              ["system", "跟随系统"],
-              ["light", "浅色"],
-              ["dark", "深色"],
-            ] as const).map(([menuTheme, label]) => (
-              <button type="button" key={menuTheme}
-                aria-pressed={settings.menuTheme === menuTheme}
-                onClick={() => updateSettings({ menuTheme })}
-              >{label}</button>
-            ))}
-          </div>
-        </div>
-        {(
-          [
-            { key: "showResources", icon: Gem, title: "资源显示" },
-            { key: "sound", icon: Volume2, title: "音效" },
-            { key: "reducedMotion", icon: Activity, title: "减少动画" },
-            { key: "storyBriefing", icon: FastForward, title: "精简对手回放" },
-            { key: "showHints", icon: HelpCircle, title: "操作提示" },
-          ] as const
-        ).map(({ key, icon: Icon, title }) => (
-          <button
-            key={key}
-            className="setting-row"
-            role="switch"
-            aria-label={title}
-            aria-describedby={key === "storyBriefing" ? "story-briefing-help" : undefined}
-            aria-checked={settings[key]}
-            onClick={() => updateSettings({ [key]: !settings[key] })}
-          >
-            <Icon size={20} aria-hidden="true" />
-            <span>
-              <strong>{title}</strong>
-              {key === "storyBriefing" && (
-                <small id="story-briefing-help">故事模式 · 仅回放涉及我方的行动</small>
-              )}
-            </span>
-            <i className={`toggle ${settings[key] ? "on" : ""}`} aria-hidden="true" />
-          </button>
-        ))}
-        <label className="setting-row">
-          <Building2 size={20} aria-hidden="true" />
-          <span><strong id="city-details-label">详细信息</strong></span>
-          <select
-            aria-labelledby="city-details-label"
-            value={settings.cityDetails}
-            onChange={(e) => updateSettings({ cityDetails: e.target.value === "panel" ? "panel" : "map" })}
-          >
-            <option value="map">地图标签</option>
-            <option value="panel">选择面板</option>
-          </select>
-        </label>
-        {game && (
-          <>
-            <div className="settings-game">
-              <span>{scenarioLabels[game.options.scenario]}</span>
-              <code>{game.options.seed}</code>
-              <span>
-                {game.options.size} × {game.options.size} ·{" "}
-                {game.options.mode === "conquest" ? "统治" : "完美"}
-              </span>
-            </div>
-            <button
-              className="secondary full"
-              onClick={() => {
-                menu();
-                onClose();
-              }}
-            >
-              <Home size={17} />
-              返回主菜单
-            </button>
-            {screen === "game" && (
-              <button
-                className="text-action"
-                onClick={() => {
-                  resetCamera();
-                  onClose();
-                }}
-              >
-                <ScanLine size={16} />
-                重置视角
-              </button>
-            )}
-          </>
+          <p>探索地图，结识其他阵营。</p>
         )}
       </div>
     </Modal>

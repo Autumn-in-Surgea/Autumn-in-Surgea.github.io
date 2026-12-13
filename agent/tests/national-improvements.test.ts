@@ -5,9 +5,37 @@ import { NATIONS } from "../../src/nations/registry";
 import { setMiniatureColor } from "../../src/scene/miniature";
 import { Color, Vector3 } from "three";
 import { windmillHub, windmillRotor } from "../../src/nations/_shared/danubian/workyards";
+import { glazes } from "../../src/nations/_shared/danubian/cityMasonry";
 
 describe("national facilities", () => {
   const works = ["farm","lumberHut","mine","windmill","sawmill","forge","market","port","bridge"] as const;
+  it.each([1, 2, 3] as const)("keeps Determia's tier %i facilities below the city and on its material palette", tier => {
+    const nation = NATIONS.find(n => n.id === "determia")!;
+    const models = MODEL_SETS.determia;
+    const paint = glazes(nation.id, nation.boardColor);
+    const city = models.city(nation.boardColor, 2*tier-1, false, false, 0);
+    city.computeBoundingBox();
+    const skyline = city.boundingBox!.max.y;
+    city.dispose();
+    for (const { id } of Object.values(BUILDINGS)) for (const far of [false, true]) {
+      const mesh = models.building(id, nation.boardColor, tier, true, false, far);
+      const label = [id,tier,far].join("/");
+      mesh.computeBoundingBox();
+      expect(mesh.boundingBox!.max.y, label).toBeLessThan(skyline);
+      const colors = mesh.getAttribute("color");
+      const paintwork = [paint.stone, paint.dark, paint.roof];
+      if (works.some(work => work === id)) paintwork.push(paint.glass);
+      for (const paint of paintwork) {
+        const swatch = setMiniatureColor(new Color(), paint);
+        let found = false;
+        for (let i = 0; i < colors.count && !found; i++)
+          found = Math.abs(swatch.r-colors.getX(i)) + Math.abs(swatch.g-colors.getY(i)) +
+            Math.abs(swatch.b-colors.getZ(i)) < .00001;
+        expect(found, label + " " + paint).toBe(true);
+      }
+      mesh.dispose();
+    }
+  });
   it.each(works)("keeps the working parts of %s in the same place across borders", id => {
     // Compare physical locations without paint, vertex order or duplicate
     // corners. This is a guard against layout drift, not a colour quota.

@@ -14,6 +14,7 @@ export type AiResponse =
       requestId: number;
       state: GameState;
       combatEvents?: GameEvent[];
+      effects?: GameEvent[];
       moves?: WitnessedMove[];
     }
   | { type: "TURN_ERROR"; requestId: number; error: string };

@@ -1,61 +1,78 @@
 import { describe, expect, it } from "vitest";
+import { applyAction, getCityStats } from "../../src/game";
 import { cityMeter } from "../../src/ui/cityMeter";
+import { cityNameplateDetails, measureCityDetails } from "../../src/scene/cityNameplate";
 import { labelBounce, sampleCityNameplate } from "../../src/scene/labelMotion";
+import { addUnit, battlefield } from "./helpers";
 
-describe("city population and unit meter", () => {
-  it("marks stationed units even in slots without population", () => {
-    expect(cityMeter(1, 2, 4).cells).toEqual([
-      { fill: 1, unit: 1 },
-      { fill: 0, unit: 1 },
-      { fill: 0, unit: 0 },
-      { fill: 0, unit: 0 },
-    ]);
+const ctx = { measureText: (text: string) => ({ width: text.length * 18 }) } as CanvasRenderingContext2D;
+const before = { development: 1, needed: 3, units: 2, capacity: 2, income: 3 };
+
+describe("city development and population", () => {
+  it("keeps army occupancy out of the development bar, even in an over-capacity save", () => {
+    const measured = measureCityDetails(ctx, before, "sans-serif");
+    expect(measured.meter.cells).toEqual([1, 0, 0]);
+    expect(measured.populationText).toBe("2/2");
+    expect(measured.incomeText).toBe("3");
+    expect(measured.overLimit).toBe(false);
+    for (const units of [0, 1, 3]) {
+      const changed = measureCityDetails(ctx, { ...before, units }, "sans-serif");
+      expect(changed.meter).toEqual(measured.meter);
+      expect(changed.populationText).toBe(`${units}/2`);
+      expect(changed.overLimit).toBe(units > 2);
+    }
   });
 
-  it("keeps population independent when there are fewer units than filled slots", () => {
-    expect(cityMeter(2, 1, 3).cells).toEqual([
-      { fill: 1, unit: 1 },
-      { fill: 1, unit: 0 },
-      { fill: 0, unit: 0 },
-    ]);
+  it("fits growth, deficits and imported high levels on one short track", () => {
+    expect(cityMeter(1.25, 3).cells).toEqual([1, 0.25, 0]);
+    expect(cityMeter(-1, 4)).toEqual({ deficit: true, cells: [1, 0, 0, 0] });
+    const high = cityMeter(500, 1000);
+    expect(high.cells).toHaveLength(12);
+    expect(high.cells.reduce((sum, fill) => sum + fill, 0)).toBe(6);
+    const long = measureCityDetails(ctx, { ...before, units: 99, capacity: 99, income: 108 }, "sans-serif");
+    expect(long.width).toBeGreaterThan(long.incomeX + ctx.measureText("108").width);
   });
 
-  it("keeps deficits separate and bounds implausibly high imported capacity", () => {
-    const meter = cityMeter(-2, 1, Number.MAX_SAFE_INTEGER);
-    expect(meter.deficit).toBe(-2);
-    expect(meter.cells.length).toBeLessThan(129);
-    expect(meter.cells[0]).toEqual({ fill: 0, unit: 1 });
-    expect(meter.cells.every((cell) => cell.fill === 0)).toBe(true);
-  });
-
-  it("supports fractional fills and occupancy during a change", () => {
-    expect(cityMeter(1.25, 0.5, 3).cells).toEqual([
-      { fill: 1, unit: 0.5 },
-      { fill: 0.25, unit: 0 },
-      { fill: 0, unit: 0 },
-    ]);
+  it("harvest upgrades the city, resets development and increases population capacity by one", () => {
+    const game = battlefield();
+    const city = game.cities.find(c => c.capitalOf === 0)!;
+    city.population = 1;
+    addUnit(game, 0, "warrior", city.x, city.y);
+    const fruit = game.tiles[city.territory.find(id => !game.tiles[id].cityId)!];
+    fruit.resource = "fruit";
+    const current = cityNameplateDetails(getCityStats(game, city));
+    expect(current).toMatchObject({ development: 1, needed: 2, units: 1, capacity: 1 });
+    const result = applyAction(game, { type: "HARVEST", tileId: fruit.id });
+    expect(result.ok, result.error).toBe(true);
+    const upgraded = result.state.cities.find(c => c.id === city.id)!;
+    expect(upgraded.level).toBe(2);
+    const next = cityNameplateDetails(getCityStats(result.state, upgraded));
+    expect(next).toMatchObject({ development: 0, needed: 3, units: 1, capacity: 2 });
+    const row = measureCityDetails(ctx, next, "sans-serif");
+    expect(row.meter.cells).toEqual([0, 0, 0]);
+    expect(row.populationText).toBe("1/2");
   });
 });
 
 describe("city nameplate motion", () => {
-  const before = { population: 1, units: 2, capacity: 3, income: 3 };
-
-  it("drains and fills the affected cells with the change in either direction", () => {
-    const after = { ...before, population: -1, units: 1, income: 1 };
+  it("animates development continuously while keeping population and income integral", () => {
+    const after = { ...before, development: -1, units: 1, income: 1 };
     const intermediate = sampleCityNameplate(before, after, 0.4);
-    expect(intermediate.population).toBeLessThan(before.population);
-    expect(intermediate.population).toBeGreaterThan(after.population);
-    expect(intermediate.units).toBeGreaterThan(after.units);
-    expect(intermediate.units).toBeLessThan(before.units);
+    expect(intermediate.development).toBeLessThan(before.development);
+    expect(intermediate.development).toBeGreaterThan(after.development);
+    expect(Number.isInteger(intermediate.units)).toBe(true);
+    expect(Number.isInteger(intermediate.income)).toBe(true);
     expect(sampleCityNameplate(before, after, 1)).toBe(after);
   });
 
-  it("fills the old meter before showing the new capacity and remainder", () => {
-    const after = { ...before, population: 1, capacity: 4, income: 4 };
-    expect(sampleCityNameplate(before, after, 0.35)).toMatchObject({ capacity: 3 });
-    expect(sampleCityNameplate(before, after, 0.35).population).toBeGreaterThan(2.9);
-    expect(sampleCityNameplate(before, after, 0.4).population).toBeLessThan(0.2);
-    expect(sampleCityNameplate(before, after, 0.4).capacity).toBe(4);
+  it("fills to level + 1 before rolling over and changes both thresholds together", () => {
+    const after = { ...before, development: 1, needed: 4, capacity: 3, income: 4 };
+    const full = sampleCityNameplate(before, after, 0.35);
+    expect(full).toMatchObject({ needed: 3, capacity: 2 });
+    expect(full.development).toBeGreaterThan(2.9);
+    const rolled = sampleCityNameplate(before, after, 0.4);
+    expect(rolled).toMatchObject({ needed: 4, capacity: 3 });
+    expect(rolled.development).toBeLessThan(0.2);
     expect(labelBounce(0.2)).toBeGreaterThan(0.8);
     expect(labelBounce(1)).toBeCloseTo(0);
   });

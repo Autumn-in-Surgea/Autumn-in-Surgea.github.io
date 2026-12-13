@@ -1,3 +1,4 @@
+import { isUnitVisible } from "./sight";
 import type { GameState, Tile, Unit } from "../types";
 
 /** Only an active force on a road or bridge can block traffic. A neutral
@@ -16,9 +17,7 @@ export function roadOccupier(
   viewer = s.currentPlayer,
   occupancy?: ReadonlyMap<number, Unit>,
 ): number | null {
-  if (!s.story || tile.owner === null || tile.cityId || (!tile.road && tile.building !== "bridge")) return null;
+  if (tile.owner === null || tile.cityId || (!tile.road && tile.building !== "bridge")) return null;
   const guard = occupancy ? occupancy.get(tile.id) : s.units.find(u => u.x === tile.x && u.y === tile.y);
-  if (!guard || !holdsRoad(s, tile, guard)) return null;
-  if (guard.owner !== viewer && !s.players[viewer].visible.includes(tile.id)) return null;
-  return guard.owner;
+  return guard && holdsRoad(s, tile, guard) && isUnitVisible(s, guard, viewer) ? guard.owner : null;
 }

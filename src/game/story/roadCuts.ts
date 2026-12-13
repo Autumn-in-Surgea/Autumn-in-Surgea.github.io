@@ -1,51 +1,43 @@
 import { capitalNetwork } from "../rules/waterConnections";
-import { isCityUnderSiege } from "../rules/cityEconomy";
 import { holdsRoad } from "../rules/roadAccess";
-import type { GameState } from "../types";
+import type { GameState, Player } from "../types";
 
-export type RoadCuts = ReadonlyMap<string, { recipient: number; tileId: number }>;
+export type RoadCuts = ReadonlyMap<string, { tileId: number }>;
 
-/** A roadblock never changes tile ownership, permanent connections or population.
- * Compare the two networks on this board, so isolated towns cannot be taxed by
- * a patrol and a new bypass takes effect on the action that opens it. */
-export function roadCuts(s: GameState, onlyOwner?: number): RoadCuts {
-  const cuts = new Map<string, { recipient: number; tileId: number }>();
-  if (!s.story) return cuts;
-
-  const size = s.options.size;
-  const occupied = new Map<number, number>();
-  for (const u of s.units) {
-    const tile = s.tiles[u.y * size + u.x];
-    if (holdsRoad(s, tile, u)) occupied.set(tile.id, u.owner);
+/** A unit blocks only the road or bridge it currently occupies. */
+export function blockedRoads(s: GameState, player: Player) {
+  const blocked = new Set<number>();
+  for (const unit of s.units) {
+    if (unit.owner === player.id || player.peaceWith.includes(unit.owner)) continue;
+    const tile = s.tiles[unit.y * s.options.size + unit.x];
+    if (tile.owner !== null && tile.owner !== player.id && !player.peaceWith.includes(tile.owner)) continue;
+    if (holdsRoad(s, tile, unit)) blocked.add(tile.id);
   }
-  if (!occupied.size) return cuts;
+  return blocked.size ? blocked : undefined;
+}
 
+/** For map markers, locate the first obstruction on a normal route back
+ * from each isolated town. A town with any open route needs no marker. */
+export function roadCuts(s: GameState, onlyOwner?: number): RoadCuts {
+  const cuts = new Map<string, { tileId: number }>();
   for (const p of s.players) {
     if (p.eliminated || (onlyOwner !== undefined && p.id !== onlyOwner)) continue;
-    const blocked = new Set<number>();
-    for (const [id, enemy] of occupied) {
-      const owner = s.tiles[id].owner;
-      if (enemy === p.id || p.peaceWith.includes(enemy)) continue;
-      if (owner === null || owner === p.id || p.peaceWith.includes(owner)) blocked.add(id);
-    }
-    if (!blocked.size) continue;
+    const blocked = blockedRoads(s, p);
+    if (!blocked) continue;
     const capital = s.cities.find(c => c.owner === p.id && c.capitalOf === p.id);
     if (!capital) continue;
-
     const open = capitalNetwork(s, p, capital, blocked);
-    const isolated = s.cities.filter(c => c.owner === p.id && c !== capital && c.connected &&
-      !open.has(c.y * size + c.x) && !isCityUnderSiege(s, c));
-    if (!isolated.length) continue;
     const incoming = new Map<number, readonly number[]>();
     capitalNetwork(s, p, capital, undefined, incoming);
-    for (const city of isolated) {
-      // Multiple encircling countries must not collect twice. Walk back along
-      // the ordinary shortest route and credit the first occupied road from town.
-      let segment = incoming.get(city.y * size + city.x);
+    for (const city of s.cities) {
+      if (city.owner !== p.id || city === capital) continue;
+      const id = city.y * s.options.size + city.x;
+      if (open.has(id)) continue;
+      let segment = incoming.get(id);
       while (segment) {
-        const tileId = segment.slice().reverse().find(id => blocked.has(id));
+        const tileId = segment.slice().reverse().find(tile => blocked.has(tile));
         if (tileId !== undefined) {
-          cuts.set(city.id, { recipient: occupied.get(tileId)!, tileId });
+          cuts.set(city.id, { tileId });
           break;
         }
         segment = incoming.get(segment[0]);

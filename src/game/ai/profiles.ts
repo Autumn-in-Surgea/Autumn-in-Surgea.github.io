@@ -1,5 +1,5 @@
 import type { GameState } from "../types";
-import { getCityCapacity } from "../rules/engine";
+import { getCityCapacity, isUnitVisible } from "../rules/engine";
 
 // Both competitive levels use the same planner and observation limits.
 // The hard capital stipend belongs to the normal city income settlement.
@@ -43,7 +43,7 @@ export function getArmyTarget(s: GameState): number {
   const visible = new Set(p.visible);
   const enemies = s.units.filter((u) =>
     u.owner !== p.id && !p.peaceWith.includes(u.owner) &&
-    !u.hidden && visible.has(u.y * s.options.size + u.x),
+    isUnitVisible(s, u, p.id, visible),
   );
   const capacity = cities.reduce((n, c) => n + getCityCapacity(c), 0);
   const profile = AI_PROFILES[s.options.difficulty];

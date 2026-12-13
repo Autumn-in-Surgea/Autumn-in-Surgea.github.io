@@ -2,6 +2,7 @@ import type { NationId } from "../../types";
 import type { BuildingVisualTier } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import { gilt, glazes, Lot } from "./cityMasonry";
+import { civicCanopy, factoryFront, type CivicRoof } from "./determiaWorks";
 import { workRoof } from "./workRoof";
 
 export { gilt };
@@ -15,7 +16,8 @@ export function worksite(nation: NationId, coat: string, tier: BuildingVisualTie
   return {
     m: new Miniature(), nation, coat, tier, materials, simple,
     // Common masonry and ironwork make a workshop readable across borders.
-    wall: "#ffe6bb", trim: materials.trim, ridge: "#333958",
+    wall: nation === "determia" ? materials.stone : "#ffe6bb", trim: materials.trim,
+    ridge: nation === "determia" ? materials.dark : "#333958",
     light: nation === "imperia" || nation === "ida" ? gilt : materials.accent,
   };
 }
@@ -52,24 +54,6 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
           m.beam(ridge,knee,at(i*.127,.112,side*.496),line*.43);
           m.box(trim,...at(i*.127,.083,side*.5),line*.82,line*.76,line*.43);
         }
-      }
-      break;
-    case "determia":
-      for (const side of [-1,1]) {
-        for (const dx of [-.28,0,.28]) {
-          m.box(trim,...at(dx,.893,side*.2),w*.041,h*.04,d*.155);
-          if (full) m.box(ridge,...at(dx,.087,side*.50),w*.056,h*.161,d*.053);
-        }
-        m.box(wall,...at(side*.427,.62,0),w*.04,h*.164,d*.566);
-      }
-      for (const dz of [-.076,0,.076]) m.box(trim,...at(-.22,1,dz),w*.176,h*.063,d*.029);
-      m.box(light,...at(.17,.686,0),w*.129,h*.087,d*.125);
-      if (full) {
-        m.box(ridge,...at(-.422,.516,0),w*.087,h*.167,d*.653);
-        for (const tile of [-1,0,1])
-          m.box(light,...at(-.466,.536,.208*tile),w*.013,h*.073,d*.126);
-        for (const sign of [-1,1])
-          m.box(wall,...at(.322,.68,sign*.09),w*.085,h*.212,d*.032);
       }
       break;
     case "nosta":
@@ -134,7 +118,7 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
 
 // Ceremonial roofs are landmarks. Keep the full national silhouettes here,
 // reserving the lower industrial profile for everyday halls and sheds.
-export function roof(site: Site, x: number, y: number, z: number, w: number, h: number, d: number) {
+export function roof(site: Site, x: number, y: number, z: number, w: number, h: number, d: number, kind: CivicRoof = "pavilion") {
   const { m, nation, coat, ridge, light, trim } = site;
   if (!site.simple) roofJoinery(site,x,y,z,w,h,d);
   switch (nation) {
@@ -157,17 +141,7 @@ export function roof(site: Site, x: number, y: number, z: number, w: number, h: 
       m.box(light, x, y + h*.94, z, w*.57, h*.12, d*.11);
       break;
     }
-    case "determia": {
-      // Cantilevered plate and parallel glass light wells.
-      m.box(ridge, x, y + h*.10, z, w, h*.2, d);
-      m.part("hip", coat, x, y + h*.41, z, w, h*.46, d);
-      for (const dir of [-1,1]) {
-        m.box(coat, x, y + h*.60, z + dir*d*.20, w*.83, h*.49, d*.17);
-        m.box(light, x, y + h*.85, z + dir*d*.20, w*.56, h*.06, d*.09);
-      }
-      m.box(ridge, x-w*.22, y+h*.78, z, w*.25, h*.44, d*.24);
-      break;
-    }
+    case "determia": return civicCanopy(site,x,y,z,w,h,d,kind);
     case "nosta": {
       // Tall timber gable. The end faces the camera and the snow line follows the ridge.
       const a = w*.5, b = d*.5;
@@ -216,7 +190,9 @@ export function hall(site: Site, x: number, y: number, z: number, w: number, h: 
   }
   m.box(coat,x,y+eave*.48,z+d*.411,w*.40,eave*.73,.012);
   m.box(ridge,x,y+eave*.43,z+d*.421,w*.22,eave*.56,.013);
-  if (!site.simple) {
+  if (site.nation === "determia") {
+    factoryFront(site,x,y,z,w,eave,d);
+  } else if (!site.simple) {
     const full = w > .25;
     const glass = site.materials.glass;
     const fx = x-w*.425, fz = z+d*.441;

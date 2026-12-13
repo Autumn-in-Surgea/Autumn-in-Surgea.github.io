@@ -2,14 +2,15 @@ import { orePigments, oreVein, standingWheat } from "../../../scene/landscape";
 import { Miniature } from "../../../scene/miniature";
 import { bark, crate, gilt, hall, metal, pale, plank, sapwood, stone, type Site } from "./ruralKit";
 import { workRoof } from "./workRoof";
+import { zincRoof } from "./determiaWorks";
 import { boiler, foundry, granary, lumberTools, millGallery, sawBench, threshingYard, windingGear } from "./industry";
 
 function silo(site: Site, x: number, z: number, h: number) {
   const { m, coat, wall, ridge } = site;
   if (!site.simple) granary(site,x,z,h);
   m.part("drum",wall,x,h*.39,z,.166,h*.78,.166);
-  for (const y of [.13,.63]) m.part("drum",ridge,x,h*y,z,.175,.023,.175);
-  m.part("spire",coat,x,h*.89,z,.216,h*.22,.216);
+  for (const y of [.13,.63]) m.part("drum",site.nation === "determia" && y > .5 ? coat : ridge,x,h*y,z,.175,.023,.175);
+  m.part("spire",site.nation === "determia" ? zincRoof : coat,x,h*.89,z,.216,h*.22,.216);
 }
 
 export function farm(site: Site, includeStock: boolean) {
@@ -108,12 +109,20 @@ function logs(m: Miniature, x: number, z: number, count: number) {
 
 function chimney(site: Site, x: number, z: number, h: number) {
   const { m, coat, ridge } = site;
+  const concrete = site.nation === "determia";
   if (!site.simple) boiler(site,x,z,h);
   m.part("octagon",ridge,x,h*.50,z,.119,h,.119);
-  m.part("octagon",coat,x,h*.42,z,.137,h*.53,.137);
-  m.part("octagon",pale,x,h*.742,z,.122,.032,.122);
-  m.part("octagon","#c9452d",x,h-.048,z,.145,.054,.145);
+  m.part("octagon",concrete ? site.wall : coat,x,h*.42,z,.137,h*.53,.137);
+  m.part("octagon",concrete ? coat : pale,x,h*.742,z,.122,.032,.122);
+  m.part("octagon",concrete ? site.light : "#c9452d",x,h-.048,z,.145,.054,.145);
   m.part("octagon",metal,x,h-.017,z,.096,.036,.096);
+  if (concrete && !site.simple) {
+    for (const side of [-1,1])
+      m.box(site.trim,x+.062*side,h*.155,z,.025,h*.31,.096);
+    m.box(site.wall,x,h*.298,z,.173,.024,.152);
+    m.box(ridge,x,h*.293,z+.078,.09,.038,.014);
+    m.box(site.light,x,h*.293,z+.087,.06,.018,.006);
+  }
 }
 
 export function timberWorks(site: Site, sawing: boolean) {
@@ -176,15 +185,21 @@ export function mineOreSculpture() {
 
 export function mine(site: Site, includeStock: boolean) {
   const { m, tier, coat, light } = site;
+  const concrete = site.nation === "determia";
   if (includeStock) oreVein(m,1,site.simple);
   // The adit fits inside the landscape cut, aligned with both retained ore seams.
   const x = -.13;
   m.box("#19182c",x,.092,.124,.19,.184,.029);
   for (const side of [-1,1]) {
-    m.box(bark,x+side*.099,.094,.115,.038,.188,.115);
+    m.box(concrete ? site.trim : bark,x+side*.099,.094,.115,.038,.188,.115);
+    if (concrete) {
+      m.box(site.wall,x+side*.109,.086,.162,.04,.172,.067);
+      m.box(site.ridge,x+side*.109,.026,.163,.053,.052,.083);
+      if (!site.simple) m.box(light,x+side*.109,.077,.198,.029,.026,.009);
+    }
     m.beam(metal,[x+side*.055,.021,.138],[.08+side*.055,.021,.406],.018);
   }
-  m.box(light,x,.166,.132,.243,.034,.107);
+  m.box(concrete ? site.wall : light,x,.166,.132,.243,.034,.107);
   workRoof(site,x,.183,.127,.307,.113,.167);
   m.box(metal,.08,.061,.344,.185,.077,.103);
   m.box(coat,.08,.09,.344,.198,.042,.112);
@@ -196,10 +211,14 @@ export function mine(site: Site, includeStock: boolean) {
   for (const dx of [.128,.27]) m.box(metal,dx,head*.5,.158,.033,head,.068);
   for (let i = 0; i < tier; i++) {
     const y = .043+i*.15;
-    m.beam(plank,[.128,y,.174],[.27,y+.14,.174],.024);
-    m.beam(plank,[.27,y,.174],[.128,y+.14,.174],.024);
+    m.beam(concrete ? zincRoof : plank,[.128,y,.174],[.27,y+.14,.174],.024);
+    m.beam(concrete ? zincRoof : plank,[.27,y,.174],[.128,y+.14,.174],.024);
   }
   m.box(coat,.199,head-.033,.16,.234,.069,.137);
+  if (concrete) {
+    m.box(site.wall,.199,head-.064,.16,.244,.018,.145);
+    m.box(site.materials.glass,.081,head-.028,.16,.012,.035,.096);
+  }
   m.part("octagon",gilt,.2,head-.012,.237,.102,.033,.102,Math.PI/2);
   if (tier > 1) {
     m.box(metal,.224,head-.079,.265,.016,.161,.014);

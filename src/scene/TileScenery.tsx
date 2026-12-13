@@ -121,18 +121,17 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, spring, previou
 }
 
 export function TileScenery(props: ModelProps & {
-  visible: boolean;
   reducedMotion: boolean;
   change?: StructureChange;
   pressAt?: number;
   issuedAt: number;
   surfaceY: number;
 }) {
-  const { game, tile, tier, knownTiles, visible, reducedMotion, change, issuedAt, surfaceY } = props;
+  const { game, tile, tier, knownTiles, reducedMotion, change, issuedAt, surfaceY } = props;
   const road = hasRoadModel(tile) && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
     size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
-  const animate = visible && !props.simple && !reducedMotion;
-  const scene = <Scenery {...props} animate={animate} checkResourceAvailability={visible && props.checkResourceAvailability} />;
+  const animate = !props.simple && !reducedMotion;
+  const scene = <Scenery {...props} animate={animate} />;
   const lighthouse = tile.lighthouse && (animate && props.pressAt !== undefined
     ? <PressedModel at={props.pressAt} amount={.08}><LighthouseModel /></PressedModel> : <LighthouseModel />);
   if (!change || reducedMotion) return <>{road}{scene}{lighthouse}</>;

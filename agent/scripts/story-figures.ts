@@ -25,6 +25,7 @@ const paint = material.clone();
 const view = document.querySelector<HTMLSelectElement>("#view")!;
 const blink = document.querySelector<HTMLInputElement>("#blink")!;
 const afloat = document.querySelector<HTMLInputElement>("#afloat")!;
+const single = document.querySelector<HTMLInputElement>("#single")!;
 const roster = document.querySelector<HTMLElement>("#roster")!;
 for (const nation of NATIONS) {
   const emblem = new Image();
@@ -42,11 +43,14 @@ function portraits() {
   camera.updateMatrixWorld();
   material.map = portraitTexture(blink.checked, true);
 
-  for (const [index,id] of HERO_IDS.entries()) {
+  const rosterIds = single.checked ? HERO_IDS : HERO_IDS.filter(id => id !== "oriha");
+  roster.classList.toggle("single", single.checked);
+  for (const [index,id] of rosterIds.entries()) {
     const hero = HEROES[id];
     const nation = getNation(hero.nation)!;
     const role = afloat.checked ? "raft" : hero.type;
-    const { body, enamel } = nationalUnits(nation.id).unit(role,facing,id);
+    const paired = id === "myoukin" && !single.checked;
+    const { body, enamel } = nationalUnits(nation.id).unit(role,facing,id,paired ? "oriha" : undefined);
     const group = new THREE.Group();
     group.add(new THREE.Mesh(body, material), new THREE.Mesh(enamel, paint));
     group.rotation.y = unitFacingYaw[facing];
@@ -85,14 +89,14 @@ function portraits() {
     image.src = link.href = renderer.domElement.toDataURL("image/png");
     image.className = "figure";
     image.alt = "";
-    link.download = id + ".png";
-    link.title = hero.role + " · 保存兵人肖像";
-    title.textContent = hero.name;
-    skill.textContent = hero.skill;
+    link.download = paired ? "myoukin-oriha.png" : id + ".png";
+    link.title = (paired ? "华明瑾 × 折葉" : hero.role) + " · 保存兵人肖像";
+    title.textContent = paired ? "华明瑾 × 折葉" : hero.name;
+    skill.textContent = paired ? hero.skill + " · " + HEROES.oriha.skill : id === "myoukin" ? "金丝雀" : hero.skill;
     link.append(country,image,title,skill);
     roster.append(link);
   }
 }
 
-view.onchange = blink.onchange = afloat.onchange = portraits;
+view.onchange = blink.onchange = afloat.onchange = single.onchange = portraits;
 portraits();

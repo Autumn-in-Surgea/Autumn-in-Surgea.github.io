@@ -1,6 +1,8 @@
 import type { GameState, Position, UnitType } from "../game/types";
+import { isUnitVisible } from "../game/rules/engine";
 import { freshCombatEvents, witnessedMoves, type WitnessedMove } from "../workers/combatEvents";
 import { easeInOut, isVisibleTransition, movementDuration } from "./motion";
+import { legEndsAt, mistDuration } from "./unitSight";
 
 export type Projectile = "arrow" | "stone" | "bolt" | "shell";
 const missiles: Partial<Record<UnitType, Projectile>> = {
@@ -81,6 +83,8 @@ export interface TravelLeg {
   path: Position[];
   start: number;
   duration: number;
+  entered?: boolean;
+  exited?: boolean;
   swap?: boolean;
   passing?: number[];
   /** ID of the visible lethal contact that carries this piece into the next square. */
@@ -164,6 +168,7 @@ export function planEncounter(
   after: GameState,
   preceding?: CombatFrame,
   issuedAt = 0,
+  preview = false,
 ) {
   const journeys = new Map<string, TravelLeg[]>();
   const result: Strike[] = [];
@@ -187,20 +192,16 @@ export function planEncounter(
     }
     for (const [id, legs] of preceding.journeys ?? []) {
       const active = legs
-        .filter((leg) => leg.start + leg.duration > age)
+        .filter((leg) => legEndsAt(leg) > age)
         .map((leg) => ({ ...leg, start: leg.start - age }));
       if (!active.length) continue;
       const end = active[active.length - 1];
-      ready.set(id, Math.max(ready.get(id) ?? 0, end.start + end.duration));
+      ready.set(id, Math.max(ready.get(id) ?? 0, legEndsAt(end)));
       journeys.set(id, active);
     }
   }
   const moves = witnessedMoves(before, after);
   const actorsWithMoves = new Set([...journeys.keys(), ...moves.map((move) => move.unitId)]);
-  const hiddenJourneys = new Set(
-    moves.filter((move) => !move.path.length).map((move) => move.unitId),
-  );
-  for (const id of hiddenJourneys) journeys.delete(id);
   const size = after.options.size;
   function matchesAdvance(move: WitnessedMove, strike: Strike) {
     return !move.swapWith && move.path.length === 2 && strike.from &&
@@ -209,7 +210,7 @@ export function planEncounter(
   }
   let moveIndex = 0;
   function scheduleMove(move: WitnessedMove, readyAt: number, swap = false) {
-    if (hiddenJourneys.has(move.unitId) || move.path.length < 2) return;
+    if (!move.path.length) return;
     const attack = lethalContacts.get(move.unitId);
     lethalContacts.delete(move.unitId);
     const advance = !swap && attack && matchesAdvance(move, attack) ? attack : undefined;
@@ -217,12 +218,14 @@ export function planEncounter(
     let distance = 0;
     for (let i = 1; i < path.length; i++)
       distance += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-    const duration = swap ? 0.58 : movementDuration(distance);
-    const start = advance ? strikeAdvanceAt(advance) : readyAt;
+    const duration = !distance ? 0 : swap ? 0.58 : movementDuration(distance);
+    const start = advance ? strikeAdvanceAt(advance) : readyAt + (move.entered ? mistDuration : 0);
     const journey = journeys.get(move.unitId) ?? [];
-    journey.push({ from: path[0], path, start, duration, swap, passing: move.passing, advanceAfter: advance?.id });
+    const leg = { from: path[0], path, start, duration, entered: move.entered, exited: move.exited,
+      swap, passing: move.passing, advanceAfter: advance?.id };
+    journey.push(leg);
     journeys.set(move.unitId, journey);
-    ready.set(move.unitId, Math.max(readyAt, start + duration));
+    ready.set(move.unitId, Math.max(readyAt, legEndsAt(leg)));
   }
 
   function scheduleMoves(beforeId: number) {
@@ -230,8 +233,7 @@ export function planEncounter(
       const move = moves[moveIndex++];
       const start = ready.get(move.unitId) ?? 0;
       const partner = moves[moveIndex];
-      if (move.swapWith && partner?.id === move.id && partner.unitId === move.swapWith &&
-        !hiddenJourneys.has(move.unitId) && !hiddenJourneys.has(partner.unitId)) {
+      if (move.swapWith && partner?.id === move.id && partner.unitId === move.swapWith) {
         const together = Math.max(start, ready.get(partner.unitId) ?? 0);
         scheduleMove(move, together, true);
         scheduleMove(partner, together, true);
@@ -245,25 +247,29 @@ export function planEncounter(
   const now = new Set(after.players[0].visible);
   const oldUnits = new Map(before.units.map((unit) => [unit.id, unit]));
   const newUnits = new Map(after.units.map((unit) => [unit.id, unit]));
+  let sightLossAt = 0;
   for (const event of freshCombatEvents(before, after)) {
     scheduleMoves(event.id);
     const hit = event.combat!;
     const at = event.at,
       origin = event.from,
       sourceId = event.unitId;
-    if (!at || !origin || !sourceId) continue;
+    if (!at) continue;
     const pendingMove = moves[moveIndex];
-    const lethalContact = lethalContacts.get(sourceId);
+    const lethalContact = sourceId && lethalContacts.get(sourceId);
     // The rules record a giant's stomp before the witnessed move is appended.
     // A stomp at the advanced destination must wait for that move to land.
-    if (hit.kind === "stomp" && pendingMove?.unitId === sourceId && lethalContact &&
+    if (hit.kind === "stomp" && origin && sourceId && pendingMove?.unitId === sourceId && lethalContact &&
       lethalContact.at.x === origin.x && lethalContact.at.y === origin.y && matchesAdvance(pendingMove, lethalContact)) {
       scheduleMoves(pendingMove.id + 0.001);
     }
     const areaHit = hit.kind === "splash" || hit.kind === "stomp";
+    const observerKilled = hit.lethal && oldUnits.get(hit.targetId)?.owner === 0;
+    // The hit itself precedes loss of the observer. The previously witnessed
+    // trajectory remains valid even if those squares have since gone dark.
     const safeOrigin =
-      hit.originVisible &&
-      isVisibleTransition(origin, at, seen, now, size);
+      hit.originVisible && origin && sourceId &&
+      isVisibleTransition(origin, at, seen, observerKilled ? seen : now, size);
     const from =
       !areaHit && safeOrigin ? { x: origin.x, y: origin.y } : undefined;
     const primary =
@@ -279,19 +285,20 @@ export function planEncounter(
         : 0.33
       : contact ? contactCharge : 0.055;
     const windup = hit.kind === "stomp" ? 0 : contact ? contactWindup : strikeWindup;
-    const attacker = from && oldUnits.get(sourceId);
+    const attacker = sourceId && oldUnits.get(sourceId);
     const moved =
+      from && sourceId &&
       !actorsWithMoves.has(sourceId) &&
-      attacker &&
-      (attacker.x !== origin.x || attacker.y !== origin.y);
+      attacker && isUnitVisible(before, attacker, 0, seen) &&
+      (attacker.x !== from.x || attacker.y !== from.y);
     const arrive = moved
       ? movementDuration(
-          Math.hypot(origin.x - attacker.x, origin.y - attacker.y),
+          Math.hypot(from.x - attacker.x, from.y - attacker.y),
         )
       : 0;
     const start = Math.max(
       arrive,
-      ready.get(sourceId) ?? 0,
+      sourceId ? ready.get(sourceId) ?? 0 : 0,
       ready.get(hit.targetId) ?? 0,
     );
     const strike: Strike = {
@@ -314,17 +321,36 @@ export function planEncounter(
     if (hit.kind === "strike") volleys.set(event.id, strike);
     if (hit.kind === "splash" && hit.volleyId !== undefined && !primary)
       volleys.set(hit.volleyId, strike);
-    if (!areaHit) {
+    if (!areaHit && sourceId) {
       ready.set(sourceId, strikeReadyAt(strike));
       if (strike.lethal && strike.contact) lethalContacts.set(sourceId, strike);
       else lethalContacts.delete(sourceId);
     }
     ready.set(hit.targetId, strikeReadyAt(strike));
+    if (observerKilled) sightLossAt = Math.max(sightLossAt, strike.impact);
     lethalContacts.delete(hit.targetId);
     result.push(strike);
   }
   scheduleMoves(Infinity);
-  return { strikes: result, journeys, hiddenJourneys };
+  // A scout can move away, die or arrive while the observed piece itself
+  // stands still. The only safe transition is on its known square. At the
+  // end of combat keep the last hit visible before withdrawing the piece.
+  if (!preview && before !== after) {
+    for (const unit of after.units) {
+      const old = oldUnits.get(unit.id);
+      if (!old || (old.owner === 0 && unit.owner === 0)) continue;
+      const wasSeen = isUnitVisible(before, old, 0, seen);
+      const seenNow = isUnitVisible(after, unit, 0, now);
+      if (wasSeen === seenNow) continue;
+      const last = journeys.get(unit.id)?.at(-1);
+      if (last && (seenNow ? !last.exited : last.exited)) continue;
+      const at = seenNow ? unit : old;
+      const start = Math.max(ready.get(unit.id) ?? 0, seenNow ? 0 : sightLossAt);
+      scheduleMove({ id: Infinity, unitId: unit.id, path: [at.y * size + at.x],
+        entered: seenNow, exited: !seenNow }, start);
+    }
+  }
+  return { strikes: result, journeys };
 }
 export function planCombat(
   before: GameState,

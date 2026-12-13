@@ -47,7 +47,7 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
     const harvest = resource && resource in harvestTech ? harvestTech[resource as keyof typeof harvestTech] : null;
     if (harvest) site.projects.push({ tech: harvest, cost: 2, population: 1 });
     const adjacent = neighbors(s.tiles, s.options.size, plot)
-      .filter((t) => k.visible.has(t.id) && t.owner === k.player);
+      .filter((t) => k.known.has(t.id) && t.owner === k.player);
     for (const id of economicBuildings) {
       const b = BUILDINGS[id];
       if (!b.terrain.includes(plot.terrain) || (b.resource && b.resource !== resource)) continue;

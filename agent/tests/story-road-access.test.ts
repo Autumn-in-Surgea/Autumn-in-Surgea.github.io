@@ -163,14 +163,15 @@ describe("story road occupation", () => {
     expect(movementCost(s, mover, start, next)).toBe(Infinity);
   });
 
-  it.each(["free", "fair"] as const)("leaves %s games unchanged", scenario => {
+  it.each(["free", "fair"] as const)("grants the occupier the same movement bonus in %s games", scenario => {
     const s = battlefield();
     s.options.scenario = scenario;
     const mover = addUnit(s, 0, "warrior", 3, 4);
     const [start, end] = [3, 4].map(x => Object.assign(road(s, x), { owner: 1, road: true }));
-    expect(roadOccupier(s, start)).toBeNull();
-    expect(movementCost(s, mover, start, end)).toBe(1);
+    expect(roadOccupier(s, start)).toBe(0);
+    expect(movementCost(s, mover, start, end)).toBe(.5);
     peace(s, 0, 1);
+    expect(roadOccupier(s, start)).toBeNull();
     expect(movementCost(s, mover, start, end)).toBe(.5);
   });
 });

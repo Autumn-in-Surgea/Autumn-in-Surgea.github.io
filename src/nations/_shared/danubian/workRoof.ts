@@ -1,25 +1,26 @@
 import type { Site } from "./ruralKit";
 import { gilt, porcelain } from "./cityMasonry";
+import { northLights, zincRoof } from "./determiaWorks";
 
 type Point = [number, number, number];
 
-// The same hipped roof and clerestory sit on every production hall. In the
-// board view the near pitch shows the owner's colour even behind machinery.
-// Only the ridge cap and its hardware change their shape between nations.
+// Shared hips and eaves keep the production halls at the same scale. The
+// crest, glazing and folded seams mark where each workshop was built.
 export function workRoof(site: Site, x: number, y: number, z: number, w: number, h: number, d: number) {
   const { m, coat, ridge, light, materials, simple } = site;
   const at = (u: number, v: number, t: number): Point => [x+w*u, y+h*v, z+d*t];
   const sides = [-1, 1];
   const gauge = Math.min(w,d)*.04;
   const wide = w >= .23;
+  const sheet = site.nation === "determia" ? zincRoof : coat;
   m.box(ridge,...at(0,.044,0),w,h*.088,d);
-  m.box(porcelain,...at(0,.107,0),w*.993,h*.048,d*.992);
+  m.box(site.nation === "determia" ? coat : porcelain,...at(0,.107,0),w*.993,h*.048,d*.992);
   for (const s of sides) {
     const a = at(-.5,.13,s*.5), b = at(.5,.13,s*.5);
     const c = at(.32,.69,s*.091), e = at(-.32,.69,s*.091);
-    m.face(coat,s>0 ? [a,b,c,e] : [b,a,e,c]);
+    m.face(sheet,s>0 ? [a,b,c,e] : [b,a,e,c]);
     const hip = [at(.5*s,.13,.5),at(.5*s,.13,-.5),at(.32*s,.69,-.091),at(.32*s,.69,.091)];
-    m.face(coat,s>0 ? hip : hip.reverse());
+    m.face(sheet,s>0 ? hip : hip.reverse());
     if (!simple) {
       // Bargeboards, folded seams and the projecting gutter all end on
       // the same pitch. Keep the gutter legible on the smallest mine sheds.
@@ -29,11 +30,12 @@ export function workRoof(site: Site, x: number, y: number, z: number, w: number,
         m.box(light,...at(.428*end,.106,s*.495),gauge*1.23,h*.133,gauge*1.28);
       }
       if (wide) for (const u of [-.26,-.13,.13,.26]) {
-        m.beam(coat,at(u,.14,s*.49),at(u,.693,s*.089),gauge*.74);
-        m.box(porcelain,...at(u,.782,s*.098),gauge*.87,h*.184,gauge);
+        m.beam(sheet,at(u,.14,s*.49),at(u,.693,s*.089),gauge*.74);
+        if (site.nation !== "determia") m.box(porcelain,...at(u,.782,s*.098),gauge*.87,h*.184,gauge);
       }
     }
   }
+  if (site.nation === "determia") return northLights(site,x,y,z,w,h,d);
   m.box(ridge,...at(0,.755,0),w*.65,h*.16,d*.193);
   if (!simple && wide) for (const s of sides)
     m.box("#64adc9",...at(0,.757,s*.096),w*.566,h*.092,d*.011);
@@ -46,13 +48,6 @@ export function workRoof(site: Site, x: number, y: number, z: number, w: number,
       for (const s of sides) {
         m.beam(gilt,at(.29*s,.865,0),at(.392*s,1,0),h*.113,d*.127);
         if (!simple) m.part("gem",materials.trim,...at(.347*s,.977,0),w*.074,h*.23,d*.117);
-      }
-      break;
-    case "determia":
-      m.box(materials.trim,...at(0,.878,0),w*.714,h*.121,d*.252);
-      for (const s of sides) {
-        m.box(light,...at(s*.163,.958,0),w*.236,h*.064,d*.182);
-        if (!simple) m.box(ridge,...at(s*.163,.987,0),gauge,h*.03,d*.186);
       }
       break;
     case "nosta":

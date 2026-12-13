@@ -1,11 +1,17 @@
 import { cityMeter, cityMeterColors } from "../ui/cityMeter";
-import { drawCityTax, type CityControlMark } from "./cityControlMark";
+import type { getCityStats } from "../game";
 
 export interface CityNameplateDetails {
-  population: number;
+  development: number;
+  needed: number;
   units: number;
   capacity: number;
   income: number;
+}
+
+export function cityNameplateDetails(stats: ReturnType<typeof getCityStats>): CityNameplateDetails {
+  const { population, needed, units, capacity, retained } = stats;
+  return { development: population, needed, units, capacity, income: retained };
 }
 
 export interface CityNameplateMotion {
@@ -14,21 +20,45 @@ export interface CityNameplateMotion {
   pulse: number;
 }
 
-export const cityDetailHeight = 67;
+export const cityDetailHeight = 61;
 export const boardNumberFontSize = 31;
-const padding = 10;
+const iconSpace = 30;
+const gap = 14;
 
-export function measureCityDetails(ctx: CanvasRenderingContext2D, details: CityNameplateDetails, font: string, mark?: CityControlMark) {
-  const { population, units, capacity, income } = details;
-  const incomeText = `+${income}`;
-  const meter = cityMeter(population, units, capacity);
-  const meterWidth = Math.min(204, Math.max(142, capacity * 17.5));
+export function measureCityDetails(ctx: CanvasRenderingContext2D, details: CityNameplateDetails, font: string) {
+  const { development, needed, units, capacity, income } = details;
+  const populationText = `${units}/${capacity}`;
+  const incomeText = String(income);
+  const meter = cityMeter(development, needed);
   const detailFont = `600 ${boardNumberFontSize}px ${font}`;
   ctx.font = detailFont;
-  const tax = mark?.flag ? { flag: mark.flag, text: `税${mark.tax}` } : undefined;
-  const taxWidth = tax ? ctx.measureText(tax.text).width + 64 : 0;
-  const width = Math.max(meterWidth, ctx.measureText(incomeText).width + taxWidth) + padding * 2;
-  return { incomeText, meterWidth, detailFont, meter, width, tax, taxWidth };
+  const incomeX = iconSpace + ctx.measureText(populationText).width + gap;
+  const statsWidth = incomeX + iconSpace + ctx.measureText(incomeText).width;
+  const meterWidth = Math.min(206, Math.max(140, statsWidth));
+  return {
+    populationText, incomeText, incomeX, overLimit: units > capacity,
+    statsWidth, detailFont, meter, meterWidth, width: Math.max(meterWidth, statsWidth) + 20,
+  };
+}
+
+function populationIcon(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath();
+  ctx.arc(12, -7, 6.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(0, 2, 24, 11, [9, 9, 2, 2]);
+  ctx.fill();
+}
+
+function incomeIcon(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = i * Math.PI / 5;
+    const radius = i % 2 ? 7.6 : 14.5;
+    ctx.lineTo(13 + radius * Math.sin(angle), -radius * Math.cos(angle));
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 export function drawCityDetails(
@@ -38,71 +68,47 @@ export function drawCityDetails(
   width: number,
   motion?: CityNameplateMotion,
 ) {
-  const centerY = titleHeight + 17;
-  const incomeBounce = motion && motion.previous.income !== motion.target.income ? motion.pulse : 0;
+  const { previous, target, pulse = 0 } = motion ?? {};
+  const populationBounce = previous?.units !== target?.units || previous?.capacity !== target?.capacity ? pulse : 0;
+  const incomeBounce = previous?.income !== target?.income ? pulse : 0;
   ctx.save();
   ctx.font = row.detailFont;
-  ctx.textAlign = "center";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  if (row.tax) drawCityTax(ctx, row.tax.flag, width - padding - 52, titleHeight + 49, row.tax.text);
-  ctx.fillStyle = "#ecd9a2";
-  ctx.translate((width - row.taxWidth) / 2, titleHeight + 49 - incomeBounce * 4);
-  ctx.scale(1 + incomeBounce * 0.09, 1 + incomeBounce * 0.13);
-  ctx.fillText(row.incomeText, 0, 0);
+  ctx.translate((width - row.statsWidth) / 2, titleHeight + 40);
+  ctx.save();
+  ctx.translate(0, -populationBounce * 3);
+  ctx.fillStyle = row.overLimit ? cityMeterColors.deficit : cityMeterColors.population;
+  populationIcon(ctx);
+  ctx.fillText(row.populationText, iconSpace, 1);
+  ctx.restore();
+  ctx.translate(row.incomeX, -incomeBounce * 3);
+  ctx.fillStyle = "#ffdc89";
+  incomeIcon(ctx);
+  ctx.fillText(row.incomeText, iconSpace, 1);
   ctx.restore();
 
   const barLeft = (width - row.meterWidth) / 2;
-  const height = 24;
-  const top = centerY - height / 2;
+  const height = 14;
+  const top = titleHeight + 5;
   const { cells, deficit } = row.meter;
   const stride = row.meterWidth / cells.length;
-  const gap = Math.min(8, stride * 0.24);
-  const cellWidth = stride - gap;
+  const divider = Math.min(6, stride * 0.24);
+  const cellWidth = stride - divider;
   ctx.fillStyle = cityMeterColors.track;
   ctx.beginPath();
-  ctx.roundRect(barLeft - 3, top - 3, row.meterWidth + 6, height + 6, 4);
+  ctx.roundRect(barLeft - 2, top - 3, row.meterWidth + 4, height + 6, 4);
   ctx.fill();
-  for (const [index, { fill, unit }] of cells.entries()) {
-    const x = barLeft + stride * index + gap / 2;
+  for (const [index, fill] of cells.entries()) {
+    const x = barLeft + stride * index + divider / 2;
     ctx.fillStyle = cityMeterColors.empty;
     ctx.fillRect(x, top, cellWidth, height);
-    if (fill) {
-      const changing = motion && (motion.previous.population !== motion.target.population ||
-        motion.previous.capacity !== motion.target.capacity) &&
-        (motion.previous.capacity !== motion.target.capacity ||
-          index >= Math.min(motion.previous.population, motion.target.population) &&
-          index < Math.max(motion.previous.population, motion.target.population));
-      const lift = changing ? motion.pulse * 3 : 0;
-      ctx.fillStyle = cityMeterColors.population;
-      ctx.fillRect(x, top - lift, cellWidth * fill, height + lift);
-      if (motion && lift > 0) {
-        const gain = motion.target.capacity > motion.previous.capacity || motion.target.population > motion.previous.population;
-        ctx.save();
-        ctx.globalAlpha = motion.pulse * 0.75;
-        ctx.fillStyle = gain ? "#ffe7a3" : cityMeterColors.deficit;
-        ctx.fillRect(x, top - lift, cellWidth * fill, height + lift);
-        ctx.restore();
-      }
-    }
-    if (unit) {
-      const changing = motion && index >= Math.min(motion.previous.units, motion.target.units) &&
-        index < Math.max(motion.previous.units, motion.target.units);
-      const bounce = changing ? motion.pulse : 0;
-      const radius = Math.min(9, cellWidth * 0.31) * Math.sqrt(unit) * (1 + bounce * 0.2);
-      ctx.beginPath();
-      ctx.arc(x + cellWidth / 2, centerY - bounce * 3, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = cityMeterColors.track;
-      ctx.lineWidth = Math.min(3.6, radius * 0.65);
-      ctx.fillStyle = cityMeterColors.units;
-      ctx.stroke();
-      ctx.fill();
-    }
-  }
-  if (deficit) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, -deficit);
-    ctx.fillStyle = cityMeterColors.deficit;
-    ctx.fillRect(barLeft, top + height + 3, row.meterWidth, 2);
-    ctx.restore();
+    if (!fill) continue;
+    const changing = previous && target && (previous.needed !== target.needed ||
+      (index >= Math.min(previous.development, target.development) &&
+        index < Math.max(previous.development, target.development)));
+    const lift = changing ? pulse * 3 : 0;
+    ctx.fillStyle = deficit ? cityMeterColors.deficit : cityMeterColors.development;
+    ctx.fillRect(x, top - lift, cellWidth * fill, height + lift);
   }
 }

@@ -44,21 +44,6 @@
 .story-poll-effect { margin-top: 5px; color: #f2e6ca; }
 .story-relief { font-size: 14px; }
 .story-relief strong { color: var(--menu-brass); }
-.story-profile-bio header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 7px;
-}
-.story-profile-bio header .primary {
-  position: static;
-  padding: 8px 10px;
-  margin: 0;
-  font-size: 14px;
-}
-.story-profile-bio header + p { color: var(--menu-muted); }
 .story-nation header { flex-wrap: wrap; }
 @container (max-width: 720px) {
   .story-opening-columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }

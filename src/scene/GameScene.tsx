@@ -43,21 +43,23 @@ import { PlaybackContext, useBoardClock, usePlaybackClock } from "./playbackCloc
 import { ShotEffect, projectileName } from "./ShotEffect";
 import { carryStrikes, collapseDuration, hitFeedbackDuration, planEncounter } from "./combatMotion";
 import type { CombatFrame, Strike } from "./combatMotion";
+import { legEndsAt } from "./unitSight";
+import { UnitMist } from "./UnitMist";
 import { unitAppearDuration, usePresentedUnits, useUnitMotion } from "./unitMotion";
 import { getMapBadges, MapBadgeLayer, MapBadgePositions } from "./ActionBadges";
 import type { MapBadgesProps, OpenBadge } from "./ActionBadges";
 import { clampProgress, easeInOut, easeOut, getFreshEvents } from "./motion";
 import type { PresentedUnit } from "./motion";
-import { BOARD_UNIT_RENDER_ORDER, unitHealthAnchor } from "./unitModels";
+import { BOARD_UNIT_RENDER_ORDER, heroLabelShift, unitHealthAnchor } from "./unitModels";
 import { SelectionHalo, SquareOutline } from "./boardHighlights";
 import { ForeignTerritory, foreignTerritoryBrightness, isForeignTerritory } from "./territoryMaterials";
 import type { PlaybackStep } from "../store/actionPlayback";
 import {
-  boardNumberFontSize, cityDetailHeight, drawCityDetails, measureCityDetails,
+  boardNumberFontSize, cityDetailHeight, cityNameplateDetails, drawCityDetails, measureCityDetails,
   type CityNameplateDetails, type CityNameplateMotion,
 } from "./cityNameplate";
 import { cityMeterMotionMs, labelBounce, labelBounceMs, sampleCityNameplate } from "./labelMotion";
-import { cityControlMark, cityMarkWidth, drawCityControlMark, type CityControlMark } from "./cityControlMark";
+import { cityStatusMark, cityMarkWidth, drawCityStatusMark, type CityStatusMark } from "./cityStatusMark";
 import { roadCuts, type RoadCuts } from "../game/story/roadCuts";
 
 import {
@@ -157,6 +159,7 @@ function CameraRig({
   resetKey,
   preview,
   selectedTile,
+  cityPanel,
   playbackStep,
   reducedMotion,
   editor,
@@ -166,7 +169,7 @@ function CameraRig({
 }: Pick<
   GameSceneProps,
   "game" | "resetKey" | "preview" | "selectedTile" | "playbackStep" | "reducedMotion" | "editor"
-> & { boardShells: RefObject<THREE.Group | null>; onReplayFocus: (id: number) => void; onDrag: () => void }) {
+> & { cityPanel: boolean; boardShells: RefObject<THREE.Group | null>; onReplayFocus: (id: number) => void; onDrag: () => void }) {
   const { camera, gl, size } = useThree();
   const cameraControls = useRef<OrbitControls | null>(null);
   const seed = game.options.seed;
@@ -367,16 +370,24 @@ function CameraRig({
     // The drawer takes up nearly half the height of a landscape phone.
     // Place a newly selected tile between both bars when it would be obscured.
     const shortScreen = size.height <= 480;
-    const drawerTop = size.height - (shortScreen ? 162 : 222);
-    const lowerLimit = 1 - 2 * (drawerTop - 53) / size.height;
+    // The city panel stacks its data on narrow phones. Measure its stationary
+    // wrapper once per selection to keep the plate clear of the drawer.
+    const drawer = cityPanel ? gl.domElement.closest(".is-playing")?.querySelector(".hud-drawer-stack") : null;
+    const drawerTop = drawer ? drawer.getBoundingClientRect().top - size.top : size.height - (shortScreen ? 162 : 222);
+    const bottom = drawerTop - (cityPanel ? 66 : 53);
+    const lowerLimit = 1 - 2 * bottom / size.height;
     if (
       Math.abs(projected.x) > .84 ||
       projected.y > .74 || projected.y < lowerLimit
     ) {
       point.y = 0;
-      if (camera instanceof THREE.OrthographicCamera && size.height < 620) {
+      if (camera instanceof THREE.OrthographicCamera && (size.height < 620 || (cityPanel && bottom < size.height / 2))) {
         const top = shortScreen ? 46 : 70;
-        const lift = (size.height - top - drawerTop) / 2;
+        const center = (top + drawerTop) / 2;
+        // In landscape the upgrade badge sits higher than the plate extends
+        // below the city. Give it room while keeping the stats above the bar.
+        const aim = cityPanel && shortScreen ? Math.min(center + 16, drawerTop - 52) : center;
+        const lift = size.height / 2 - aim;
         const step = Math.SQRT1_2 * lift / (mapCameraDirection.y * camera.zoom);
         point.x -= step;
         point.z += step;
@@ -389,7 +400,7 @@ function CameraRig({
         duration: Math.min(0.36, 0.17 + from.distanceTo(point) * 0.025),
       };
     }
-  }, [selectedTile, preview, isEditor, n, camera, replayTile, size.height]);
+  }, [selectedTile, cityPanel, preview, isEditor, n, camera, gl, replayTile, size.height, size.top]);
   useFrame((_, delta) => {
     const controls = cameraControls.current;
     if (!controls) return;
@@ -444,7 +455,7 @@ const ignoreLabelRaycast = () => {};
 interface LabelDetails {
   cityDetails?: CityNameplateDetails;
   cityBackgroundOpacity?: number;
-  cityMark?: CityControlMark;
+  cityMark?: CityStatusMark;
   heroName?: string;
 }
 
@@ -467,10 +478,10 @@ function paintLabel(
   const metrics = ctx.measureText(text);
   const padding = kind === "city" ? 22 : kind === "health" ? 16 : 18;
   const nameWidth = heroName ? Math.ceil(ctx.measureText(heroName).width) + 14 : 0;
-  const markWidth = cityMarkWidth(cityMark, !!cityDetails);
+  const markWidth = cityMarkWidth(cityMark);
   const titleWidth = Math.ceil(metrics.width) + padding + nameWidth + markWidth;
   const titleHeight = size + (kind === "city" ? 8 : 16);
-  const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font, cityMark);
+  const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font);
   const width = Math.max(titleWidth, Math.ceil(detailRow?.width ?? 0));
   const height = titleHeight + (detailRow ? cityDetailHeight : 0);
   if (width !== canvas.width || height !== canvas.height) {
@@ -516,7 +527,7 @@ function paintLabel(
   }
   ctx.fillStyle = foreground;
   ctx.fillText(text, x, y);
-  if (cityMark) drawCityControlMark(ctx, cityMark, x + metrics.width / 2 + 10, titleHeight, style.font, !!cityDetails);
+  if (cityMark) drawCityStatusMark(ctx, cityMark, x + metrics.width / 2 + 10, titleHeight);
   if (detailRow) drawCityDetails(ctx, detailRow, titleHeight, canvas.width, cityMotion);
   texture.needsUpdate = true;
 }
@@ -550,7 +561,7 @@ function Label({
 }) {
   const style = useContext(MapLabelStyle);
   const showDetails = !!cityDetails;
-  const { population = 0, units = 0, capacity = 0, income = 0 } = cityDetails ?? {};
+  const { development = 0, needed = 0, units = 0, capacity = 0, income = 0 } = cityDetails ?? {};
   const [texture] = useState(() => {
     const canvasTexture = new THREE.CanvasTexture(document.createElement("canvas"));
     canvasTexture.colorSpace = THREE.SRGBColorSpace;
@@ -576,12 +587,12 @@ function Label({
     sprite.current.scale.set(texture.image.width * labelScale.current, texture.image.height * labelScale.current, 1);
   }
   useLayoutEffect(() => {
-    const next = showDetails ? { population, units, capacity, income } : undefined;
+    const next = showDetails ? { development, needed, units, capacity, income } : undefined;
     const last = previous.current;
     previous.current = { text, details: next };
     const from = painted.current;
     const change = next && last.details &&
-      (population !== last.details.population || units !== last.details.units ||
+      (development !== last.details.development || needed !== last.details.needed || units !== last.details.units ||
         capacity !== last.details.capacity || income !== last.details.income);
     if (!reducedMotion && from && next && change) {
       motion.current = { since: clock.time, nextPaint: clock.time, city: { from, to: next } };
@@ -595,8 +606,8 @@ function Label({
       sprite.current.position.y = originY;
       sprite.current.material.opacity = opacity;
     }
-  }, [texture, style, text, color, kind, showDetails, population, units, capacity, income, reducedMotion, clock, originY, opacity, cityBackgroundOpacity, heroName,
-    cityMark?.status, cityMark?.flag, cityMark?.tax]);
+  }, [texture, style, text, color, kind, showDetails, development, needed, units, capacity, income, reducedMotion, clock, originY, opacity,
+    cityBackgroundOpacity, heroName, cityMark]);
   useFrame(({ camera, size }) => {
     if (minimumTextPixels && sprite.current && camera instanceof THREE.OrthographicCamera && size.height > 0 && camera.zoom > 0) {
       // On small editor overviews only the capitals and current selection fit.
@@ -664,7 +675,6 @@ interface ShellBatch {
 const BoardTiles = memo(function BoardTiles({ game, explored, ...props }: {
   game: GameState;
   explored: Set<number>;
-  visible: Set<number>;
   offset: number;
   onClick: (id: number) => void;
   onHover: (id: number | null) => void;
@@ -692,9 +702,8 @@ const BoardTiles = memo(function BoardTiles({ game, explored, ...props }: {
   ))}</>;
 });
 
-function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, onHover }: ShellBatch & {
+function BoardPatch({ tiles, cap, plinth, explored, offset, onClick, onHover }: ShellBatch & {
   explored: Set<number>;
-  visible: Set<number>;
   offset: number;
   onClick: (id: number) => void;
   onHover: (id: number | null) => void;
@@ -702,7 +711,7 @@ function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, on
   const baseRef = useRef<THREE.InstancedMesh>(null);
   const topRef = useRef<THREE.InstancedMesh>(null);
   const lastLayout = useRef<{
-    tiles: Tile[]; explored: Set<number>; visible: Set<number>; offset: number;
+    tiles: Tile[]; explored: Set<number>; offset: number;
     base: THREE.InstancedMesh; top: THREE.InstancedMesh;
   } | null>(null);
   useLayoutEffect(() => {
@@ -710,7 +719,7 @@ function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, on
     if (!base || !top) return;
     const last = lastLayout.current;
     const previous = last && last.base === base && last.top === top && last.offset === offset ? last : null;
-    lastLayout.current = { tiles, explored, visible, offset, base, top };
+    lastLayout.current = { tiles, explored, offset, base, top };
     const matrix = new THREE.Matrix4();
     const color = new THREE.Color();
     let moved = false, recolored = false;
@@ -727,8 +736,8 @@ function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, on
         top.setMatrixAt(i, matrix);
         moved = true;
       }
-      const dark = visible.has(tile.id) && isForeignTerritory(tile.owner);
-      const wasDark = !!old && !!previous?.visible.has(old.id) && isForeignTerritory(old.owner);
+      const dark = known && isForeignTerritory(tile.owner);
+      const wasDark = wasKnown && isForeignTerritory(old.owner);
       if (!old || old.id !== tile.id || known !== wasKnown || dark !== wasDark ||
         (known && (old.terrain !== tile.terrain || old.terrainVariant !== tile.terrainVariant))) {
         const fleck = ((tile.x * 73 + tile.y * 129 + tile.x * tile.y * 17) % 19) - 9;
@@ -746,7 +755,7 @@ function BoardPatch({ tiles, cap, plinth, explored, visible, offset, onClick, on
       }
       if (recolored && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-  }, [tiles, explored, visible, offset]);
+  }, [tiles, explored, offset]);
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (e.delta < 6 && e.instanceId !== undefined)
@@ -790,7 +799,6 @@ const TileView = memo(function TileView({
   game,
   cuts,
   knownTiles,
-  visible,
   selected,
   pressAt,
   reachable,
@@ -816,7 +824,6 @@ const TileView = memo(function TileView({
   game: GameState;
   cuts?: RoadCuts;
   knownTiles: ReadonlySet<number>;
-  visible: boolean;
   selected: boolean;
   pressAt?: number;
   reachable: boolean;
@@ -841,11 +848,15 @@ const TileView = memo(function TileView({
   const explored = knownTiles.has(tile.id);
   const surface = knownTerrainHeight(tile, explored);
   const cityLabelOffset = city && city.owner !== null && city.level >= 5 ? 0.34 : 0.27;
-  const cityDetails = useMemo<CityNameplateDetails | undefined>(() => {
-    if (city?.owner !== 0 || !showCityNames || !showCityDetails) return;
-    const { population, units, capacity, retained } = getCityStats(game, city, cuts);
-    return { population, units, capacity, income: retained };
-  }, [city, game, cuts, showCityDetails, showCityNames]);
+  const cityLabel = useMemo(() => {
+    if (!explored || !city || city.owner === null || !showCityNames || editor) return;
+    const detailed = city.owner === 0 && showCityDetails;
+    const stats = getCityStats(game, city, cuts);
+    return {
+      details: detailed ? cityNameplateDetails(stats) : undefined,
+      mark: cityStatusMark(stats, city.owner === 0, siegeStart !== undefined),
+    };
+  }, [city, game, cuts, editor, explored, siegeStart, showCityDetails, showCityNames]);
   const click = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
     if (event.delta < 6) onClick(tile.id);
@@ -865,7 +876,6 @@ const TileView = memo(function TileView({
     city={city}
     tier={tier}
     knownTiles={knownTiles}
-    visible={visible}
     simple={simple}
     checkResourceAvailability={checkResourceAvailability}
     showResourceHints={showResourceHints}
@@ -884,27 +894,19 @@ const TileView = memo(function TileView({
     >
       {explored && (
         <group position={[0, surface + terrainCapOffset, 0]}>
-          <ForeignTerritory.Provider value={visible && isForeignTerritory(tile.owner)}>
+          <ForeignTerritory.Provider value={isForeignTerritory(tile.owner)}>
             {city ? <CitySiegeScenery startsAt={siegeStart} tileId={tile.id} reducedMotion={reducedMotion}>
               {scenery}
             </CitySiegeScenery> : scenery}
           </ForeignTerritory.Provider>
-          {!visible && (
-            <Piece
-              position={[0, 0.017, 0]}
-              scale={[0.989, 0.04, 0.989]}
-              color="#515c57"
-              opacity={0.25}
-            />
-          )}
           {showCityNames && city?.name && (
             <Label
               kind="city"
               text={editor && selected && !simple ? `${city.name} · ${city.level} 级` : city.name}
               color={editor && selected ? "#ffdb85" : "#fff9e6"}
-              cityBackgroundOpacity={visible ? .86 : .67}
-              cityDetails={cityDetails}
-              cityMark={visible && !editor ? cityControlMark(game, city, cuts) : undefined}
+              cityBackgroundOpacity={.86}
+              cityDetails={cityLabel?.details}
+              cityMark={cityLabel?.mark}
               reducedMotion={reducedMotion}
               minimumTextPixels={!editor || (selected && !simple) ? 13 : 8}
               preserveLabelSize={editor}
@@ -935,7 +937,7 @@ function glCursor(cursor: string) {
 
 // The panel reads the resolved rules immediately. On the board the HP number
 // changes on contact, even when several AI hits arrived in a single snapshot.
-function UnitHealth({ record, reducedMotion }: { record: PresentedUnit; reducedMotion: boolean }) {
+function UnitHealth({ record, reducedMotion, shift }: { record: PresentedUnit; reducedMotion: boolean; shift: number }) {
   const { unit, cue } = record;
   const playback = usePlaybackClock();
   const hits = cue.impacts;
@@ -961,14 +963,15 @@ function UnitHealth({ record, reducedMotion }: { record: PresentedUnit; reducedM
       hp = Math.min(unit.maxHp, hp + pending.reduce((sum, hit) => sum + hit.damage, 0));
     }
   } else if (cue.dying) return null;
+  const [x,y,z] = unitHealthAnchor(unit.type, unit.heroId);
   return (
     <Label
       kind="health"
       minimumTextPixels={12}
       text={String(hp)}
-      heroName={unit.heroId && HEROES[unit.heroId].name.split("·")[0]}
+      heroName={unit.companionId === "oriha" ? "明瑾×折葉" : unit.heroId && HEROES[unit.heroId].name.split("·")[0]}
       color={hp <= unit.maxHp * 0.4 ? "#ffc6ae" : "#fff9e8"}
-      position={unitHealthAnchor(unit.type, unit.heroId)}
+      position={[x+shift,y,z+shift]}
       reducedMotion={reducedMotion}
     />
   );
@@ -980,6 +983,7 @@ function AnimatedUnit({
   offset,
   selected,
   targeted,
+  labelShift,
   actionsSpent,
   onClick,
   reducedMotion,
@@ -990,13 +994,14 @@ function AnimatedUnit({
   offset: number;
   selected: boolean;
   targeted: boolean;
+  labelShift: number;
   actionsSpent: boolean;
   onClick: (id: number) => void;
   reducedMotion: boolean;
   onFinish: (id: string, serial: number) => void;
 }) {
   const { unit, cue } = record;
-  const { root, model, label, initial } = useUnitMotion(
+  const { root, model, label, initial, presence } = useUnitMotion(
     record,
     game,
     offset,
@@ -1007,16 +1012,17 @@ function AnimatedUnit({
   const tile = game.tiles[unit.y * game.options.size + unit.x];
   const color = boardColorForOwner(game.players, unit.owner);
   const { modelSet } = factionForOwner(game.players, unit.owner);
+  const leaving = cue.journey?.at(-1)?.exited;
   return (
     <group
       ref={root}
       position={initial}
-      onClick={(event) => {
+      onClick={leaving || cue.dying ? undefined : (event) => {
         event.stopPropagation();
         if (event.delta < 6) onClick(tile.id);
       }}
     >
-      {(selected || targeted) && !cue.dying && (
+      {(selected || targeted) && !cue.dying && !leaving && (
         <SelectionHalo kind={targeted && unit.owner !== 0 ? "target" : "selection"} reducedMotion={reducedMotion} />
       )}
       <group ref={model}>
@@ -1026,6 +1032,7 @@ function AnimatedUnit({
           blinkKey={reducedMotion || cue.dying ? undefined : unit.id}
           type={unit.type}
           heroId={unit.heroId}
+          companionId={unit.companionId}
           color={color}
           playerOwned={unit.owner === 0}
           actionsSpent={actionsSpent}
@@ -1033,8 +1040,9 @@ function AnimatedUnit({
         />
       </group>
       <group ref={label}>
-        <UnitHealth record={record} reducedMotion={reducedMotion} />
+        <UnitHealth record={record} reducedMotion={reducedMotion} shift={labelShift} />
       </group>
+      {!reducedMotion && cue.journey?.some(leg => leg.entered || leg.exited) && <UnitMist presence={presence} />}
       {!cue.dying && unit.owner === 0 && !actionsSpent && (
         <Piece
           shape="sphere"
@@ -1395,10 +1403,11 @@ function World({
   );
   const targets = useMemo(() => new Set(previewingSwap ? [] : attackTargets), [previewingSwap, attackTargets]);
   const targetTiles = useMemo(() => new Set(
-    game.units.filter((unit) => targets.has(unit.id)).map((unit) => unit.y * game.options.size + unit.x),
-  ), [game.units, game.options.size, targets]);
+    game.units.filter((unit) => targets.has(unit.id) && (preview || isUnitVisible(game, unit, 0, visible)))
+      .map((unit) => unit.y * game.options.size + unit.x),
+  ), [game, targets, preview, visible]);
   const buildingTiers = useMemo(() => buildTileTiers(game.cities, game.tiles.length), [game.cities, game.tiles.length]);
-  const cuts = useMemo(() => game.story ? roadCuts(game) : undefined, [game]);
+  const cuts = useMemo(() => preview ? undefined : roadCuts(game), [game, preview]);
   const cityById = useMemo(
     () => new Map(game.cities.map((city) => [city.id, city])),
     [game.cities],
@@ -1411,6 +1420,17 @@ function World({
       return game.cities.find(city => city.owner === tile.owner && city.territory.includes(tile.id));
     }
   }, [preview, game, explored, selectedTile, selectedUnit, cityById]);
+  const cityPanel = selectedTile !== null && selectedCity?.owner === 0 && game.tiles[selectedTile].cityId === selectedCity.id;
+  const shortLandscape = useThree(({ size }) => size.height < 360 && size.width > size.height);
+  const positionedBadges = useMemo(() => {
+    if (!shortLandscape || !cityPanel || selectedTile === null) return badges;
+    // A phone in landscape may only have 110px between both bars. Move
+    // the selected city's badge beside its roof, keeping grouped badges apart.
+    const y = terrainHeight(game.tiles[selectedTile]) + .36;
+    return badges.map((badge): typeof badge => badge.tileId !== selectedTile ? badge : {
+      ...badge, column: badge.column ?? -1.15, position: [badge.position[0], y, badge.position[2]],
+    });
+  }, [badges, game.tiles, cityPanel, selectedTile, shortLandscape]);
   const [view, setView] = useState<{ ids: number[]; simple: boolean }>({
     ids: [],
     simple: false,
@@ -1498,19 +1518,19 @@ function World({
   const combat = useMemo(() => {
     const issuedAt = playback.time;
     const before = previousFrame.current;
-    const encounter = planEncounter(before, game, pendingCombat.current, issuedAt);
+    const encounter = planEncounter(before, game, pendingCombat.current, issuedAt, preview);
     let appearanceDuration = 0;
     if (before !== game) {
       const beforeUnits = new Map(before.units.map(unit => [unit.id, unit]));
       for (const unit of game.units) {
         const old = beforeUnits.get(unit.id);
-        const appears = !old || encounter.hiddenJourneys.has(unit.id) || !isUnitVisible(before, old, 0);
+        const appears = !old || !isUnitVisible(before, old, 0);
         if (appears && isUnitVisible(game, unit, 0))
           appearanceDuration = Math.max(appearanceDuration, unitAppearDuration(!old));
       }
     }
     return { ...encounter, issuedAt, appearanceDuration };
-  }, [game, playback]);
+  }, [game, playback, preview]);
   const siegeStarts = useMemo(() => {
     const starts = new Map<string, number>();
     if (!preview) for (const [cityId, unit] of visibleCitySieges(game, visible))
@@ -1537,7 +1557,7 @@ function World({
         seconds = Math.max(seconds, strike.impact + (strike.lethal ? collapseDuration : hitFeedbackDuration));
       for (const journey of combat.journeys.values()) {
         const last = journey.at(-1);
-        if (last) seconds = Math.max(seconds, last.start + last.duration);
+        if (last) seconds = Math.max(seconds, legEndsAt(last));
       }
       for (const arrival of siegeStarts.values())
         seconds = Math.max(seconds, (arrival - combat.issuedAt) / 1000);
@@ -1578,11 +1598,13 @@ function World({
     const at = (point: { x: number; y: number }) =>
       renderedIds.has(point.y * game.options.size + point.x);
     if (at(record.unit)) return true;
-    return (
-      playback.time - record.cue.issuedAt < 800 &&
-      ((record.cue.from && at(record.cue.from)) || record.cue.path?.some(at))
-    );
+    const legs = record.cue.journey;
+    const elapsed = (playback.time - record.cue.issuedAt) / 1000;
+    if (legs?.length) return elapsed < legEndsAt(legs[legs.length - 1]) && legs.some(leg => leg.path.some(at));
+    return elapsed < .8 && ((record.cue.from && at(record.cue.from)) || record.cue.path?.some(at));
   });
+  const pair = visibleUnits.find(record => record.unit.companionId === "oriha" &&
+    !record.cue.dying && !record.cue.journey?.at(-1)?.exited)?.unit;
   return (
     <PlaybackContext.Provider value={playback}>
       <SceneQuality />
@@ -1594,12 +1616,13 @@ function World({
         editor={editor}
         boardShells={boardShells}
         selectedTile={selectedTile}
+        cityPanel={cityPanel}
         playbackStep={playbackStep}
         reducedMotion={reducedMotion}
         onReplayFocus={setFocusedReplayId}
       />
       <MapBadgePositions
-        badges={badges}
+        badges={positionedBadges}
         badgeElements={badgeElements}
         renderedIds={renderedIds}
       />
@@ -1617,14 +1640,13 @@ function World({
           <BoardTiles
             game={game}
             explored={explored}
-            visible={visible}
             offset={offset}
             onClick={onTileClick}
             onHover={setHoveredTile}
           />
         </group>
-        {!view.simple && <BoardWeather game={game} tileIds={view.ids} visible={visible} reducedMotion={!!reducedMotion} />}
-        {!view.simple && <TerrainInlays game={game} tileIds={view.ids} visible={visible} />}
+        {!view.simple && <BoardWeather game={game} tileIds={view.ids} visible={explored} reducedMotion={!!reducedMotion} />}
+        {!view.simple && <TerrainInlays game={game} tileIds={view.ids} visible={explored} />}
         {!preview && <ShippingLanes game={game} explored={explored} />}
         <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />
         {editor?.outline && <CityTerritoryOutline territory={editor.outline} explored={explored} size={game.options.size} />}
@@ -1635,7 +1657,6 @@ function World({
             tile={tile}
             game={game}
             knownTiles={explored}
-            visible={visible.has(tile.id)}
             selected={selectedTile === tile.id || swapTargetTile === tile.id}
             pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
             reachable={movable.has(tile.id)}
@@ -1667,6 +1688,7 @@ function World({
             offset={offset}
             selected={selectedUnit === record.unit.id}
             targeted={focusedTarget === record.unit.id}
+            labelShift={record.unit.heroId ? heroLabelShift(record.unit, pair) : 0}
             actionsSpent={!preview && record.unit.owner === 0 &&
               (!!record.unit.upkeep || !availableUnits?.has(record.unit.id))}
             onFinish={finish}

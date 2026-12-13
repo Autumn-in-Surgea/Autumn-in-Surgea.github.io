@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, GameState } from "../../src/game/types";
-import { applyAction, DEFAULT_OPTIONS, getAttackTargets, getReachableTiles, tileAt } from "../../src/game";
+import { applyAction, DEFAULT_OPTIONS, getAttackTargets, getReachableTiles, tileAt, updateVisibility } from "../../src/game";
 import { getNation } from "../../src/nations/registry";
 
 const jobs = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const jobs = vi.hoisted(() => ({
 vi.mock("../../src/workers/aiClient", () => ({ aiWorker: jobs }));
 import { useGameStore } from "../../src/store/gameStore";
 import { deserializeGame, serializeGame } from "../../src/store/save";
+import { witnessedMoves } from "../../src/workers/combatEvents";
 import { addUnit, battlefield } from "./helpers";
 
 beforeEach(() => {
@@ -46,6 +47,7 @@ describe("worker and game session coordination", () => {
 
   it("restores unread reward notices and removes them from the save after acknowledgement", () => {
     const game = battlefield();
+    updateVisibility(game);
     const notice = { title: "探索遗迹", message: "获得 10 星。" };
     const get = useGameStore.getState;
     get().importSave(serializeGame(game, [notice]));
@@ -102,6 +104,9 @@ describe("worker and game session coordination", () => {
     const game = battlefield();
     const first = addUnit(game, 1, "warrior", 4, 4);
     const second = addUnit(game, 1, "warrior", 6, 6);
+    const observer = addUnit(game, 0, "warrior", 5, 5);
+    tileAt(game, observer).terrain = "mountain";
+    updateVisibility(game);
     const actions: Action[] = [
       { type: "MOVE", unitId: first.id, to: 4 * 12 + 5 },
       { type: "MOVE", unitId: second.id, to: 6 * 12 + 7 },
@@ -145,6 +150,8 @@ describe("worker and game session coordination", () => {
     const game = battlefield();
     game.players[0].metPlayers = [];
     addUnit(game, 1, "warrior", 2, 2);
+    addUnit(game, 0, "warrior", 1, 1);
+    updateVisibility(game);
     useGameStore.setState({ game });
     const get = useGameStore.getState;
     const detach = get().attachPlayback();
@@ -163,6 +170,41 @@ describe("worker and game session coordination", () => {
     }
   });
 
+  it("skips a hidden AI order and waits for the observed middle of the next route", async () => {
+    const game = battlefield();
+    game.currentPlayer = 1;
+    const watcher = addUnit(game, 0, "warrior", 5, 4);
+    tileAt(game, watcher).terrain = "mountain";
+    const distant = addUnit(game, 1, "warrior", 7, 11);
+    const passing = addUnit(game, 1, "knight", 2, 6);
+    for (let id = 74; id <= 80; id++) game.tiles[id].road = true;
+    updateVisibility(game);
+    useGameStore.setState({ game });
+    const get = useGameStore.getState;
+    const detach = get().attachPlayback();
+    try {
+      get().advanceAI();
+      jobs.pending[0].resolve([
+        { type: "MOVE", unitId: distant.id, to: 140 },
+        { type: "MOVE", unitId: passing.id, to: 80 },
+        { type: "END_TURN" },
+      ]);
+      await vi.waitFor(() => expect(get().playbackStep?.focusTile).toBe(75));
+      const current = get().game!;
+      expect(current.units.find(unit => unit.id === distant.id)?.x).toBe(8);
+      expect(witnessedMoves(game, current)).toMatchObject([
+        { unitId: passing.id, entered: true, exited: true, path: [75, 76, 77, 78, 79] },
+      ]);
+      get().completePlayback(get().playbackStep!.id);
+      await vi.waitFor(() => expect(get().busy).toBe(false));
+      expect(get().playbackStep).toBeNull();
+      expect(get().game?.currentPlayer).toBe(0);
+    } finally {
+      get().menu();
+      detach();
+    }
+  });
+
   it("holds the remaining planned actions while a discovery from an opponent's move is open", async () => {
     const game = battlefield();
     game.currentPlayer = 1;
@@ -172,6 +214,8 @@ describe("worker and game session coordination", () => {
       .map((tile) => tile.id);
     const first = addUnit(game, 1, "warrior", 5, 3);
     const second = addUnit(game, 1, "warrior", 5, 5);
+    addUnit(game, 0, "warrior", 3, 4);
+    updateVisibility(game);
     useGameStore.setState({ game });
     const get = useGameStore.getState;
     const detach = get().attachPlayback();
@@ -208,6 +252,7 @@ describe("selection after moving", () => {
     const game = battlefield();
     const unit = addUnit(game, 0, "archer", 4, 4);
     const enemy = addUnit(game, 1, "warrior", 7, 4);
+    addUnit(game, 0, "warrior", 6, 3);
     useGameStore.setState({ game });
     const { select, command } = useGameStore.getState();
     const destination = tileAt(game, { x: 5, y: 4 }).id;

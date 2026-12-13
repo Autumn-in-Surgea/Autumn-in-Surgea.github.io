@@ -83,6 +83,28 @@ export function tradeCourt(site: Site, grand: boolean,h: number) {
 
 export function ceremonialGate(site: Site,h: number) {
   const { m, tier, ridge, wall, coat, trim } = site;
+  if (site.nation === "determia") {
+    // Deep, stepped reveals frame the passage. The two lamps pick out its
+    // edges from the road, with the dedication kept high on the lintel.
+    m.box(ridge,0,h-.062,.007,.359,.053,.19);
+    m.box(wall,0,h-.026,.116,.592,.057,.036);
+    for (const side of [-1,1]) {
+      const x = side*.183;
+      m.box(trim,x,h*.421,0,.154,h*.689,.181);
+      for (const edge of [-1,1]) {
+        const px = x+edge*.059;
+        m.box(wall,px,h*.459,.021,.041,h*.767,.218);
+        m.box(ridge,px,h*.204,.136,.039,.032,.025);
+        m.beam(trim,[px,h-.146,.077],[px,h-.044,.127],.038);
+      }
+      m.box(ridge,x+side*.083,h*.522,0,.014,h*.518,.094);
+      m.box(site.materials.glass,x+side*.091,h*.529,0,.011,h*.44,.068);
+      m.box(ridge,x,h-.092,0,.175,.024,.221);
+      m.box(coat,x,h-.021,.138,.138,.025,.014);
+      if (tier > 1) votiveLight(site,x+side*.077,.066,.116,.161);
+    }
+    return;
+  }
   // Voussoirs over a clear waterway, a pair of applied bronze door leaves
   // and a scalloped frieze above the enamelled commemorative medallion.
   for (let i = 0; i < 11; i++) {

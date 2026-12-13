@@ -138,7 +138,9 @@ export interface Player {
   resources: number;
   allowOverspend?: boolean;
   technologies: string[];
+  /** Permanently charted terrain, including towns and diplomatic surveys. */
   explored: number[];
+  /** Current sight from units, cities and embassies, rebuilt after each action. */
   visible: number[];
   eliminated: boolean;
   score: number;
@@ -158,13 +160,12 @@ export interface Player {
   };
 }
 export interface City extends Position {
-  /** Stored control before temporary route limits. Recipient is only a notice snapshot. */
-  control?: { value: number; recipient: number | null };
   id: string;
   name: string;
   owner: number | null;
   capitalOf: number | null;
   level: number;
+  /** Development progress, retained under its original save key. */
   population: number;
   incomeBonus: number;
   defenseBonus: number;
@@ -172,7 +173,6 @@ export interface City extends Position {
   pendingRewards: number;
   pendingRewardLevels: number[];
   connected: boolean;
-  connectionRewarded: boolean;
   borderExpanded: boolean;
   parks: number;
   infiltratedRound: number | null;
@@ -187,6 +187,8 @@ export interface Unit extends Position {
   id: string;
   /** A unique story character keeps their identity when boarding or landing. */
   heroId?: HeroId;
+  /** Oriha travels with Myoukin on one tile, sharing health and actions. */
+  companionId?: "oriha";
   owner: number;
   type: UnitType;
   hp: number;
@@ -340,14 +342,7 @@ export interface UnitDefinition {
   trainable: boolean;
 }
 export interface CityRates {
-  control: number;
-  unconnected: number;
-  recovery: number;
-  combinedRecovery: number;
-  blockaded: number;
-  interception: number;
-  connectionPopulation: number;
-  taxPerLevel: number;
+  connectionDevelopment: number;
   seaRange: number;
 }
 export interface TechDefinition {
@@ -358,7 +353,7 @@ export interface TechDefinition {
   branch: string;
   prerequisites: string[];
   unlocks: string;
-  /** Additive city bonuses. Percentage fields use points, not multipliers. */
+  /** Flat bonuses to transport. */
   cityEffects?: Partial<CityRates>;
 }
 export interface BuildingDefinition {

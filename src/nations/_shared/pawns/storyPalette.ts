@@ -9,7 +9,7 @@ export const storyPalette = {
     shade: "#2c2b60", trim: "#ffdb83", scarf: "#fbf4ff",
   },
   oriha: {
-    hair: "#e6b16e", root: "#9c5a42", gleam: "#fff3c4",
+    hair: "#c99176", root: "#895449", gleam: "#ffe2c7",
     iris: "#353044", light: "#9ca4bb", slope: 4,
     shade: "#2c2536", trim: "#fff2ea", scarf: "#802840",
   },

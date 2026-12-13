@@ -59,6 +59,9 @@
     h2 { font-size: clamp(21px,1.7vw,29px); line-height: 1.4 }
     p { margin: .15em 0 0; color: var(--gold); font-size: clamp(13px,1.04vw,16px) }
     footer { margin: 1.65rem 0 0; border-top: 1px solid #e0c08370; padding: 1rem 0; color: #c2cdd9; font-size: 14px }
+    @media (min-width: 1081px) {
+      section:not(.single) a { flex-basis: calc((100% - 4 * var(--gap))/5) }
+    }
     @media (max-width: 1080px) {
       a { flex-basis: calc((100% - 3 * var(--gap))/4) }
       main { padding: 1.5rem }
@@ -95,6 +98,7 @@
         </select>
         <label><input type="checkbox" id="afloat">登船</label>
         <label><input type="checkbox" id="blink">闭眼</label>
+        <label><input type="checkbox" id="single">单人造型</label>
       </nav>
       <aside aria-hidden="true"></aside>
     </header>

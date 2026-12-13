@@ -47,7 +47,6 @@ export function battlefield(): GameState {
       incomeBonus: 0,
       defenseBonus: 0,
       connected: false,
-      connectionRewarded: false,
       borderExpanded: false,
       parks: 0,
       infiltratedRound: null,
@@ -140,7 +139,6 @@ export function addCity(
     incomeBonus: 0,
     defenseBonus: 0,
     connected: false,
-    connectionRewarded: false,
     borderExpanded: false,
     infiltratedRound: null,
   };

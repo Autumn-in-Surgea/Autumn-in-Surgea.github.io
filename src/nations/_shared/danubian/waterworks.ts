@@ -5,12 +5,13 @@ import { barrel, cargoStraps, catenary, gantry, handrail, ladder, rope, strut, z
 
 function quayFittings(site: Site, x: number, z: number, w: number, d: number) {
   const { m } = site, deck = mooringDeck;
+  const concrete = site.nation === "determia";
   const width = w/2-.044, depth = d/2-.042;
   for (const side of [-1,1]) {
     const px = x+side*width;
-    m.beam(bark,[px,.022,z-depth],[px,deck-.041,z+depth],.023);
-    m.beam(bark,[px,.022,z+depth],[px,deck-.041,z-depth],.023);
-    m.box(plank,x+side*w*.496,deck-.043,z,.014,.022,d);
+    m.beam(concrete ? site.ridge : bark,[px,.022,z-depth],[px,deck-.041,z+depth],.023);
+    m.beam(concrete ? site.ridge : bark,[px,.022,z+depth],[px,deck-.041,z-depth],.023);
+    m.box(concrete ? site.light : plank,x+side*w*.496,deck-.043,z,.014,.022,d);
     for (const end of [-1,1]) {
       const pz = z+end*depth;
       m.box(zinc,px,deck-.081,pz,.072,.018,.071);
@@ -21,8 +22,8 @@ function quayFittings(site: Site, x: number, z: number, w: number, d: number) {
     for (const end of [-1,1])
       m.beam(bark,[x,.026,z+side*depth],[x+end*width,deck-.052,z+side*depth],.02);
   }
-  const count = Math.round(d/.038);
-  for (let i = 1; i < count; i++) m.box(plank,x,deck,z-d/2+d*i/count,w,.003,.004);
+  const count = Math.round(d/(concrete ? .09 : .038));
+  for (let i = 1; i < count; i++) m.box(concrete ? site.trim : plank,x,deck,z-d/2+d*i/count,w,.003,.004);
   for (const dz of [-.31,.31]) for (const dx of [-.42,.42])
     m.box(bark,x+w*dx,deck+.001,z+d*dz,.012,.004,.012);
 }
@@ -88,18 +89,19 @@ function cargoCrane(site: Site, h: number) {
 
 export function port(site: Site) {
   const { m, tier, coat, ridge, wall } = site;
+  const concrete = site.nation === "determia";
   const deck = mooringDeck;
   function pontoon(x: number, z: number, w: number, d: number) {
     if (!site.simple) quayFittings(site,x,z,w,d);
     for (const side of [-1,1]) for (const end of [-1,1]) {
       const px = x + side*(w/2-.047), pz = z + end*(d/2-.041);
-      m.part("octagon",bark,px,deck*.48,pz,.061,deck*.96,.061);
-      m.part("octagon",pale,px,deck+.013,pz,.047,.028,.047);
+      m.part("octagon",concrete ? site.trim : bark,px,deck*.48,pz,.061,deck*.96,.061);
+      m.part("octagon",concrete ? ridge : pale,px,deck+.013,pz,.047,.028,.047);
     }
     m.box(ridge,x,deck-.045,z,w,.063,d);
     m.box(coat,x,deck-.045,z,w+.002,.032,d+.002);
-    m.box(sapwood,x,deck-.014,z,w+.005,.028,d);
-    for (const dx of [-.25,0,.25]) m.box(plank,x+w*dx,deck,z,.009,.002,d);
+    m.box(concrete ? wall : sapwood,x,deck-.014,z,w+.005,.028,d);
+    for (const dx of [-.25,0,.25]) m.box(concrete ? site.trim : plank,x+w*dx,deck,z,.009,.002,d);
   }
   pontoon(-.018,.02,.733,.336);
   pontoon(-.269,.307,.214,.238);
@@ -108,6 +110,17 @@ export function port(site: Site) {
   if (!site.simple) cargoCrane(site,crane);
   m.part("octagon",ridge,.164,(crane+deck)/2,-.014,.095,crane-deck,.095);
   m.box(coat,.165,crane-.096,-.019,.143,.12,.141);
+  if (concrete) {
+    m.box(wall,.165,crane-.038,-.019,.19,.017,.185);
+    m.box(site.light,.091,crane-.122,-.019,.021,.023,.101);
+    m.box(site.trim,.164,deck+.046,-.014,.144,.092,.149);
+    for (const side of [-1,1]) {
+      const dx = .164+side*.046;
+      m.beam(ridge,[dx,deck+.065,.038],[dx,crane-.164,.006],.028);
+      if (!site.simple)
+        m.beam(ridge,[dx,deck+.065,-.072],[dx,crane-.164,-.027],.028);
+    }
+  }
   m.box(metal,.165,crane-.075,.055,.113,.036,.009);
   m.box(gilt,.17,crane-.02,.094,.067,.044,.525);
   m.beam(ridge,[.164,crane-.16,.018],[.164,crane-.025,.237],.032);
@@ -130,14 +143,15 @@ export function port(site: Site) {
 
 function bridgeWorks(site: Site, edge: number, frame: string) {
   const { m, tier, trim, coat, ridge, light, materials } = site;
+  const concrete = site.nation === "determia";
   const deck = bridgeDeckHeight;
   // Cross ties below the running surface. Two long wear strips give way to
   // a set of inset rails; neither projects past the mating road ends.
   for (let i = -4; i <= 4; i++) m.box(frame,0,deck-.065,i*.106,edge*2+.066,.025,.038);
   for (const side of [-1,1]) {
     const x = side*edge;
-    m.box(tier === 3 ? metal : plank,side*.052,deck+.001,0,.017,.004,.986);
-    m.box(tier === 3 ? zinc : sapwood,side*.052,deck+.003,0,.006,.003,.989);
+    m.box(tier === 3 || concrete ? metal : plank,side*.052,deck+.001,0,.017,.004,.986);
+    m.box(tier === 3 || concrete ? zinc : sapwood,side*.052,deck+.003,0,.006,.003,.989);
     m.box(frame,x,deck-.061,0,.036,.036,.948);
     const crown = deck+.117+tier*.066;
     for (const sign of [-1,1]) {
@@ -151,8 +165,13 @@ function bridgeWorks(site: Site, edge: number, frame: string) {
       m.box(ridge,x,deck+.116,z,.053,.024,.056);
       m.box("#ffe68f",x,deck+.151,z,.035,.061,.034);
       for (const dx of [-.021,.021]) m.box(frame,x+dx,deck+.151,z,.008,.051,.039);
-      m.part("hip",coat,x,deck+.192,z,.069,.033,.068);
-      m.part("gem",light,x,deck+.217,z,.025,.033,.025);
+      if (concrete) {
+        m.box(frame,x,deck+.188,z,.069,.016,.068);
+        m.box(coat,x,deck+.201,z,.054,.011,.056);
+      } else {
+        m.part("hip",coat,x,deck+.192,z,.069,.033,.068);
+        m.part("gem",light,x,deck+.217,z,.025,.033,.025);
+      }
       // A bridge tender's high lookout, tucked beneath each roof.
       m.box(ridge,x,crown-.082,sign*.037,.074,.092,.026);
       m.box(materials.glass,x,crown-.067,sign*.05,.046,.048,.008);
@@ -203,19 +222,25 @@ function bridgeWorks(site: Site, edge: number, frame: string) {
 export function bridge(site: Site) {
   const { m, tier, coat, ridge, light } = site;
   const deck = bridgeDeckHeight, edge = bridgePierOffset(tier);
-  const frame = tier === 1 ? bark : metal;
+  const concrete = site.nation === "determia";
+  const frame = concrete ? ridge : tier === 1 ? bark : metal;
   if (!site.simple) bridgeWorks(site,edge,frame);
   m.box(frame,0,deck-.039,0,edge*2+.032,.056,1);
-  m.box(tier === 1 ? sapwood : "#e5ccb0",0,deck-.012,0,edge*2,.024,1);
-  for (let i = -4; i < 5; i++) m.box(tier === 1 ? plank : stone,0,deck,i*.106,edge*2,.002,.009);
+  m.box(concrete ? site.wall : tier === 1 ? sapwood : "#e5ccb0",0,deck-.012,0,edge*2,.024,1);
+  for (let i = -4; i < 5; i++) m.box(concrete ? site.trim : tier === 1 ? plank : stone,0,deck,i*.106,edge*2,.002,.009);
   for (const side of [-1,1]) {
     const x = side*edge;
     for (const end of [-1,1]) {
       const z = end*.376;
-      m.box(frame,x,.076,z,.073,.152,.109);
-      m.box(stone,x,.033,z,.085,.066,.118);
-      m.box(ridge,x,deck+.048,z,.063,.096,.073);
+      m.box(concrete ? site.wall : frame,x,.076,z,.073,.152,.109);
+      m.box(concrete ? site.trim : stone,x,.033,z,.085,.066,.118);
+      m.box(concrete ? site.wall : ridge,x,deck+.048,z,.063,.096,.073);
       m.box(light,x,deck+.096,z,.077,.024,.087);
+      if (concrete) {
+        m.box(site.trim,x,deck-.028,z,.096,.072,.153);
+        m.box(site.wall,x,deck+.009,z,.098,.028,.159);
+        if (!site.simple) m.box(coat,x+side*.036,deck+.062,z,.011,.046,.038);
+      }
     }
     const arch = (i: number): [number,number,number] =>
       [x,deck+.066+(.026+.046*tier)*(1-(i/3)**2),i*.126];

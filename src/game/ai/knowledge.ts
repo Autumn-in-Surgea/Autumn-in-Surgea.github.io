@@ -1,7 +1,7 @@
 import { UNITS } from "../data/config";
 import { DEFAULT_TERRAIN_VARIANT } from "../../nations/registry";
 import { distance, neighbors } from "../map/generate";
-import { getBuildingLevel, getReachableTiles, getTerrainDefense } from "../rules/engine";
+import { getBuildingLevel, getReachableTiles, getTerrainDefense, isUnitVisible } from "../rules/engine";
 import type { City, GameState, Tile, Unit } from "../types";
 
 export interface Knowledge {
@@ -19,8 +19,7 @@ export interface Knowledge {
 export function observe(s: GameState): Knowledge {
   const p = s.players[s.currentPlayer];
   const known = new Set(p.explored), visible = new Set(p.visible);
-  const units = s.units.filter((u) => u.owner === p.id ||
-    (visible.has(u.y * s.options.size + u.x) && (!u.hidden || p.peaceWith.includes(u.owner))));
+  const units = s.units.filter((u) => isUnitVisible(s, u, p.id, visible));
   return {
     player: p.id, known, visible,
     own: units.filter((u) => u.owner === p.id),
@@ -45,12 +44,12 @@ export function observe(s: GameState): Knowledge {
 /** Forecast a present or proposed market from fully observable supply lines. */
 export function observableMarketIncome(s: GameState, k: Knowledge, market: Tile): number {
   const suppliers = neighbors(s.tiles, s.options.size, market).filter((tile) =>
-    k.visible.has(tile.id) && tile.owner === market.owner &&
+    k.known.has(tile.id) && tile.owner === market.owner &&
     (tile.building === "windmill" || tile.building === "sawmill" || tile.building === "forge"));
   // Computing a supplier level reads its own neighbours. An unseen input
   // cannot tell the AI how productive another faction's market is.
   const income = suppliers.reduce((stars, supplier) =>
-    neighbors(s.tiles, s.options.size, supplier).every((t) => k.visible.has(t.id))
+    neighbors(s.tiles, s.options.size, supplier).every((t) => k.known.has(t.id))
       ? stars + getBuildingLevel(s, supplier) : stars, 0);
   return Math.min(8, income);
 }
@@ -150,6 +149,7 @@ export function incomingDamage(s: GameState, k: Knowledge, threats: ThreatMap, u
 }
 
 export function frontierTiles(s: GameState, k: Knowledge): number[] {
+  if (k.known.size === s.tiles.length) return [];
   return [...k.known].filter((id) => neighbors(s.tiles, s.options.size, s.tiles[id])
     .some((t) => !k.known.has(t.id)));
 }

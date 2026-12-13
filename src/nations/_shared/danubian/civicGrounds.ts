@@ -2,6 +2,7 @@ import type { MonumentId } from "../../../game/types";
 import { bark, crate, gilt, glass, hall, pale, plank, roof, stone, type Site } from "./ruralKit";
 import { cascade, ceremonialGate, foldedWings, gallery, orrery, tombWalk, tradeCourt, vendor } from "./civicCraft";
 import { bellCourt, cliffTablet, pearlBasin, templeApproach } from "./templeCourts";
+import { libraryFloor } from "./determiaWorks";
 
 type Shrine = "temple" | "forestTemple" | "mountainTemple" | "waterTemple";
 type Civic = "market" | Shrine | MonumentId;
@@ -35,7 +36,7 @@ function market(site: Site, grand: boolean) {
     // A pair of silk awnings at the foot of a vaulted exchange.
     m.part("octagon",wall,.016,h*.234,-.103,.406,h*.468,.383);
     m.part("octagon",coat,.016,h*.391,-.103,.418,.045,.398);
-    roof(site,.016,h*.464,-.103,.458,h*.536,.401);
+    roof(site,.016,h*.464,-.103,.458,h*.536,.401,"exchange");
     m.part("octagon",gilt,.016,h,-.103,.045,.026,.045);
     m.part("gem",gilt,.016,h+.034,-.103,.067,.075,.067);
     canopy(site,-.163,.21,.17,.309,.182);
@@ -63,6 +64,7 @@ function market(site: Site, grand: boolean) {
 
 function shrine(site: Site, type: Shrine) {
   const { m, tier, coat, wall, ridge, trim } = site;
+  const concrete = site.nation === "determia";
   const mountain = type === "mountainTemple", forest = type === "forestTemple", sea = type === "waterTemple";
   const x = mountain ? .084 : forest ? -.061 : 0;
   const z = mountain ? .231 : forest ? .096 : -.033;
@@ -73,20 +75,29 @@ function shrine(site: Site, type: Shrine) {
     // Temple on piles with a circumferential pearl basin.
     for (const dir of [-1,1]) for (const end of [-1,1]) {
       m.part("octagon",ridge,dir*.19,.058,z+end*.19,.067,.116,.067);
-      m.part("gem",glass,dir*.19,.158,z+end*.19,.087,.134,.087);
+      if (concrete) m.box(wall,dir*.19,.143,z+end*.19,.064,.096,.064);
+      else m.part("gem",glass,dir*.19,.158,z+end*.19,.087,.134,.087);
     }
     m.part("octagon",coat,x,.067,z,.57,.071,.57);
     m.part("octagon",wall,x,.101,z,.629,.022,.629);
     // Pearl held by a rising fan of shell segments. The pendant crest and
     // the colour of the reflected canopy still identify the owner.
-    roof(site,x,.105,z,.386,.112,.383);
+    roof(site,x,.105,z,.386,.112,.383,"plinth");
     m.part("octagon",gilt,x,.194,z,.215,.051,.217);
     for (let i = 0; i < 8; i++) {
       const a = Math.PI*i/4;
       const dx = Math.sin(a), dz = Math.cos(a);
       const top = h - (i > 4 || i < 2 ? .211 : .086);
-      m.beam(i % 2 ? coat : trim,[dx*.069,.173,z+dz*.069],[dx*.222,top,z+dz*.222],.058);
-      m.part("gem",i % 2 ? glass : wall,dx*.222,top,z+dz*.222,.125,.163,.124);
+      if (concrete) {
+        const angle = Math.PI*i/4;
+        m.beam(wall,[dx*.113,.138,z+dz*.113],[dx*.222,top,z+dz*.222],.077);
+        m.box(ridge,dx*.222,top,z+dz*.222,.089,.072,.084,0,angle);
+        m.box(site.light,dx*.222,top+.026,z+dz*.222,.079,.04,.09,0,angle);
+        m.box(coat,dx*.222,top+.056,z+dz*.222,.113,.022,.113,0,angle);
+      } else {
+        m.beam(i % 2 ? coat : trim,[dx*.069,.173,z+dz*.069],[dx*.222,top,z+dz*.222],.058);
+        m.part("gem",i % 2 ? glass : wall,dx*.222,top,z+dz*.222,.125,.163,.124);
+      }
     }
     m.part("crown",glass,x,.19+h*.22,z,.216,.245,.216);
     m.part("crown",pale,x-.018,.198+h*.22,z+.018,.202,.219,.202);
@@ -107,10 +118,15 @@ function shrine(site: Site, type: Shrine) {
     // The split stone tablet rises above two squat lamp piers.
     m.part("hip",ridge,x,(base+h*.739)/2,z,w*.51,h*.739-base,.144);
     m.part("gem",gilt,x,h*.426,z+.065,w*.263,h*.35,.065);
-    roof(site,x,h*.739,z,w*.8,h*.261,.187);
+    roof(site,x,h*.739,z,w*.8,h*.261,.187,"tablet");
     for (const side of [-1,1]) {
       m.box(wall,x+.121*side,.093,z+.063,.057,.186,.069);
-      m.part("gem",coat,x+.121*side,.206,z+.063,.059,.104,.063);
+      if (concrete) {
+        m.box(wall,x+.077*side,h*.409,z,.046,h*.706,.152);
+        m.box(ridge,x+.121*side,.214,z+.063,.05,.058,.058);
+        m.box(site.light,x+.121*side,.215,z+.094,.031,.039,.011);
+        m.box(coat,x+.121*side,.247,z+.063,.069,.021,.081);
+      } else m.part("gem",coat,x+.121*side,.206,z+.063,.059,.104,.063);
     }
   } else {
     const lintel = h*(forest ? .69 : .735);
@@ -118,7 +134,11 @@ function shrine(site: Site, type: Shrine) {
     if (!site.simple) bellCourt(site,x,z,w,lintel,forest,chain);
     for (const side of [-1,1]) for (const dir of [-1,1]) {
       m.box(trim,x+w*.301*side,(base+lintel)/2,z+w*.239*dir,w*.098,lintel-base,w*.095);
-      m.box(gilt,x+w*.301*side,base+.03,z+w*.239*dir,w*.119,.06,w*.115);
+      m.box(concrete ? ridge : gilt,x+w*.301*side,base+.03,z+w*.239*dir,w*.119,.06,w*.115);
+      if (concrete) {
+        m.box(wall,x+w*.343*side,(base+lintel)/2,z+w*.239*dir,w*.06,lintel-base,w*.133);
+        m.box(coat,x+w*.301*side,lintel-.042,z+w*.239*dir,w*.151,.03,w*.143);
+      }
     }
     roof(site,x,lintel,z,w,h-lintel,w*.85);
     if (forest) {
@@ -173,7 +193,7 @@ function gate(site: Site) {
     }
   }
   m.box(ridge,0,h-.023,0,.594,.071,.238);
-  roof(site,0,h,0,.715,.131,.293);
+  roof(site,0,h,0,.715,.131,.293,"gate");
   m.part("octagon",gilt,0,h-.05,.124,.131,.048,.131,Math.PI/2);
 }
 
@@ -186,7 +206,7 @@ function cenotaph(site: Site) {
     m.box(i === 1 ? coat : wall,0,h*(i+.5)/3,-.039,s,h/3,s);
   }
   m.box(ridge,0,h*.48,.159,.12,h*.96,.112);
-  roof(site,0,h,-.039,.399,.125,.398);
+  roof(site,0,h,-.039,.399,.125,.398,"plinth");
   m.part("gem",gilt,0,h+.145,-.039,.117,.10,.117);
   if (tier >= 2) {
     for (let i = 0; i < 4; i++)
@@ -203,7 +223,7 @@ function dais(site: Site, h: number) {
   const { m, coat, wall } = site;
   m.part("octagon",wall,0,h*.215,0,.396,h*.43,.396);
   m.part("octagon",coat,0,h*.365,0,.401,.034,.401);
-  roof(site,0,h*.424,0,.319,h*.576,.285);
+  roof(site,0,h*.424,0,.319,h*.576,.285,"plinth");
   m.part("octagon",gilt,0,h-.018,0,.16,.038,.16);
 }
 
@@ -275,14 +295,25 @@ function tower(site: Site) {
   const stories = tier+1;
   for (let i = 0; i < stories; i++) {
     const w = .324-.037*i, y = i*.157;
+    if (site.nation === "determia") {
+      libraryFloor(site,w,y,i);
+      continue;
+    }
     if (!site.simple) gallery(site,w,y);
     m.box(i % 2 ? wall : ridge,0,y+.063,0,w*.69,.126,w*.69);
     m.box(i % 2 ? ridge : wall,0,y+.063,w*.348,w*.34,.071,.018);
     roof(site,0,y+.116,0,w,.071,w);
   }
   const h = stories*.157;
-  m.part("spire",coat,0,h+.066,0,.11,.131,.11);
-  m.part("gem",gilt,0,h+.131,0,.074,.094,.074);
+  if (site.nation === "determia") {
+    m.box(wall,-.047,h+.031,-.027,.141,.063,.116);
+    m.box(coat,-.047,h+.062,-.027,.149,.016,.122);
+    m.box(ridge,-.036,h+.102,-.017,.015,.131,.015);
+    m.box(site.light,-.003,h+.135,-.017,.062,.028,.013);
+  } else {
+    m.part("spire",coat,0,h+.066,0,.11,.131,.11);
+    m.part("gem",gilt,0,h+.131,0,.074,.094,.074);
+  }
   if (tier === 3) for (const dir of [-1,1]) hall(site,dir*.224,0,-.189,.214,.28,.226);
 }
 

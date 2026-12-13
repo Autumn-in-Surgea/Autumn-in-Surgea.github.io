@@ -16,7 +16,7 @@ export const sides = [-1, 1] as const;
 
 const uniforms = {
   imperia:  { shade: "#30205b", trim: "#ffbd3c", scarf: "#f03138", hair: "#392550", gleam: "#7967a0", root: "#1f1a38" },
-  determia: { shade: "#123466", trim: "#d5edff", scarf: "#64f5ff", hair: "#bdcbe8", gleam: "#f6f4ff", root: "#6f79a6" },
+  determia: { shade: "#16325a", trim: "#f4eacd", scarf: "#b65c35", hair: "#bdcbe8", gleam: "#f6f4ff", root: "#6f79a6" },
   nosta:    { shade: "#572944", trim: "#ffedbd", scarf: "#cc421c", hair: "#b55630", gleam: "#faa965", root: "#733441" },
   ida:      { shade: "#7d1b43", trim: "#fff1cc", scarf: "#ffb11c", hair: "#87223c", gleam: "#d35a5b", root: "#4e1d38" },
   rina:     { shade: "#063a50", trim: "#fff3cd", scarf: "#4ce4fb", hair: "#1d4d61", gleam: "#53a1ae", root: "#16273e" },
@@ -103,18 +103,28 @@ class Surface {
  * All coordinates are baked into two indexed meshes. +Y is up, -Z is forward.
  */
 export class Figure {
-  readonly colors;
   private readonly body = new Surface();
   private readonly paint = new Surface();
   private frame = new Matrix4();
-  private skin?: { start: number; end: number; frame: Matrix4 };
+  private readonly skins: { start: number; end: number; frame: Matrix4; id?: HeroId }[] = [];
+  private member?: { id: HeroId; scale: number };
 
   constructor(
     readonly nation: NationId,
     readonly facing: "left" | "right" | "front" = "right",
-    readonly heroId?: HeroId,
-  ) {
-    this.colors = heroId ? storyPalette[heroId] : uniforms[nation];
+    private readonly subject?: HeroId,
+    readonly paired = false,
+  ) {}
+
+  get heroId() { return this.member?.id ?? this.subject; }
+  get colors() { return this.heroId ? storyPalette[this.heroId] : uniforms[this.nation]; }
+
+  // A shared base, body mesh and enamel draw, with two independent costumes
+  // and portrait projections. The head scales with its own wearer.
+  person(id: HeroId, offset: Point, yaw: number, scale: number, draw: () => void) {
+    this.member = { id, scale };
+    this.at(offset, draw, [0,yaw,0], scale);
+    this.member = undefined;
   }
 
   at(offset: Point, draw: () => void, rotation: Point | Quaternion = origin, scale = 1) {
@@ -130,13 +140,13 @@ export class Figure {
   // The crew can sit lower on a saddle or deck. Their heads always use the
   // same physical dimensions, independent of the scale of their parent joint.
   rigid(offset: Point, draw: () => void) {
-    this.at(offset,draw,origin,1/this.frame.getMaxScaleOnAxis());
+    this.at(offset,draw,origin,(this.member?.scale ?? 1)/this.frame.getMaxScaleOnAxis());
   }
 
   faceSurface(draw: () => void) {
     const start = this.body.count;
     draw();
-    this.skin = { start, end: this.body.count, frame: this.frame.clone() };
+    this.skins.push({ start, end: this.body.count, frame: this.frame.clone(), id: this.heroId });
   }
 
   facet(color: Paint, vertices: Point[], twoSided = false) {
@@ -215,14 +225,14 @@ export class Figure {
   }
 
   finish() {
-    const { blankUV, portraitUV } = portraitLayout(this.nation, this.heroId);
+    const { blankUV } = portraitLayout(this.nation, this.heroId);
     const body = this.body.finish(), enamel = this.paint.finish();
     const positions = body.getAttribute("position");
     const normals = body.getAttribute("normal");
     const uv = new Float32BufferAttribute(new Float32Array(positions.count * 2),2);
     for (let i = 0; i < positions.count; i++) uv.setXY(i,...blankUV);
-    if (this.skin) {
-      const { start, end, frame } = this.skin;
+    for (const { start, end, frame, id } of this.skins) {
+      const { portraitUV } = portraitLayout(this.nation, id);
       const inverse = frame.clone().invert();
       for (let i = start; i < end; i++) {
         const { x, y, z } = point.fromBufferAttribute(positions,i).applyMatrix4(inverse);

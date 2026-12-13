@@ -4,7 +4,7 @@ import * as determia from "../../determia/fleet";
 import * as nosta from "../../nosta/fleet";
 import * as ida from "../../ida/fleet";
 import * as rina from "../../rina/fleet";
-import { soldier } from "./body";
+import { pairedCrew, soldier } from "./body";
 import { enamel, gilt, glint, ink, iron, pearl, sides, silver, wood, type Figure, type Paint, type Point } from "./sculpt";
 
 const ports = { imperia, determia, nosta, ida, rina };
@@ -26,6 +26,7 @@ function signal(f: Figure, z: number, low: number, high: number, scale = 1) {
 }
 
 function deckhand(f: Figure, type: Vessel, z: number, y: number, scale: number) {
+  if (f.paired) return pairedCrew(f, type, type === "raft" ? .114 : .15, true);
   f.at([0,y,z],() => soldier(f,type,[[-.132,.31,-.138],[.132,.31,-.138]],true),[0,0,0],scale);
 }
 
@@ -42,7 +43,7 @@ function hull(f: Figure, width: number, length: number, deck: number, top: Paint
   f.facet(top,section(1,deck));
   // Peaked gunwales expose the inside of the open boats from both diagonals.
   const lip = deck + .029;
-  const rail = top === oak || top === timber ? wood : silver;
+  const rail = top === oak || top === timber || f.nation === "determia" ? wood : silver;
   f.band(rail,section(1,deck),section(1,lip));
   f.band(rail,section(.85,lip),section(.85,deck));
   f.band(f.colors.trim,section(1,lip),section(.85,lip));
@@ -66,25 +67,28 @@ function hull(f: Figure, width: number, length: number, deck: number, top: Paint
 }
 
 function raft(f: Figure) {
-  for (let i=-2;i<=2;i++) {
-    const z = .236 - Math.abs(i)*.009;
+  const width = f.paired ? 3 : 2;
+  for (let i=-width;i<=width;i++) {
+    const z = (f.paired ? .316 : .236) - Math.abs(i)*.009;
     f.rod(i%2 ? timber : wood,[i*.085,.048,z],[i*.085,.048,-z],.092);
     f.rod(oak,[i*.085,.048,-z],[i*.085,.048,-z-.006],.071);
   }
   for (const s of sides) {
-    f.rod(ink,[-.206,.089,s*.16],[.206,.089,s*.16],.033);
-    f.rod(enamel,[s*.181,.095,-.169],[s*.181,.095,.177],.039);
+    const edge = f.paired ? .265 : .181;
+    f.rod(ink,[-edge-.025,.089,s*.16],[edge+.025,.089,s*.16],.033);
+    f.rod(enamel,[s*edge,.095,-.169],[s*edge,.095,.177],.039);
     for (const end of sides) {
-      f.drum(gilt,s*.181,.098,end*.161,.044,.051);
-      f.bead(glint,s*.181,.122,end*.161,.027,.015);
+      f.drum(gilt,s*edge,.098,end*.161,.044,.051);
+      f.bead(glint,s*edge,.122,end*.161,.027,.015);
     }
   }
   deckhand(f,"raft",-.06,.017,.52);
-  f.at([f.facing === "left" ? -.163 : .163,0,0],() => signal(f,.194,.085,.359,.89));
+  const mast = f.paired ? .224 : .163;
+  f.at([f.facing === "left" ? -mast : mast,0,0],() => signal(f,f.paired ? .258 : .194,.085,.359,.89));
 }
 
 function dinghy(f: Figure) {
-  hull(f,.358,.537,.113,timber,wood);
+  hull(f,f.paired ? .465 : .358,f.paired ? .666 : .537,.113,timber,wood);
   f.block(oak,0,.135,0,.329,.023,.113);
   f.block(oak,0,.131,-.139,.249,.023,.055);
   for (const s of sides) {
@@ -117,9 +121,11 @@ function sailing(f: Figure, pirate: boolean) {
   f.block(enamel,0,.22,.199,.288,.023,.162);
   for (const s of sides) {
     f.block(gilt,s*.124,.231,.205,.021,.021,.138);
-    f.rod(timber,[s*.123,.17,.152],[0,pirate ? .547 : .648,.04],.011,5);
+    if (f.nation !== "determia" || pirate)
+      f.rod(timber,[s*.123,.17,.152],[0,pirate ? .547 : .648,.04],.011,5);
   }
   if (pirate) {
+    if (f.nation === "determia") determia.sternLights(f);
     signal(f,.013,.12,.671,.92);
     f.rod(wood,[-.171,.571,.041],[.171,.571,.041],.028);
     // The black sail has a flared lower edge and a crossed ivory device.
@@ -141,10 +147,11 @@ function sailing(f: Figure, pirate: boolean) {
   } else {
     signal(f,.037,.123,.758,.91);
     f.rod(wood,[0,.237,-.402],[0,.661,.038],.012);
-    f.rod(wood,[0,.658,.038],[0,.295,.331],.016);
+    if (f.nation !== "determia") f.rod(wood,[0,.658,.038],[0,.295,.331],.016);
     f.rod(wood,[0,.166,-.219],[0,.218,-.429],.029);
     f.at([0,.221,-.196],() => canvas(f,pearl,.432,enamel),[.22,0,0]);
-    f.at([0,.277,.123],() => canvas(f,enamel,.426,pearl),[-.11,0,0]);
+    if (f.nation === "determia") determia.surveyBoat(f);
+    else f.at([0,.277,.123],() => canvas(f,enamel,.426,pearl),[-.11,0,0]);
     if (f.nation === "rina") {
       // Two high stabilising outriggers distinguish the island survey fleet.
       for (const s of sides) {
@@ -161,33 +168,41 @@ function rammer(f: Figure) {
   for (const lane of [-1,0,1]) {
     f.at([lane*.214,0,lane ? .117 : -.109],() => {
       hull(f,.179,.479,.088,enamel);
-      f.block(silver,0,.117,.039,.122,.059,.146);
-      f.block(ink,0,.158,.034,.095,.027,.114);
-      f.block(enamel,0,.184,.044,.081,.032,.082);
-      f.block(silver,0,.159,-.026,.074,.016,.018);
-      f.drum(gilt,0,.201,.048,.032,.019);
+      if (f.nation === "determia") determia.launch(f);
+      else {
+        f.block(silver,0,.117,.039,.122,.059,.146);
+        f.block(ink,0,.158,.034,.095,.027,.114);
+        f.block(enamel,0,.184,.044,.081,.032,.082);
+        f.block(silver,0,.159,-.026,.074,.016,.018);
+        f.drum(gilt,0,.201,.048,.032,.019);
+      }
       for (const s of sides) f.rod(f.colors.trim,[s*.051,.1,-.09],[0,.1,-.139],.012);
       f.rod(gilt,[0,.046,-.135],[0,.049,-.243],.064,6);
     });
   }
-  signal(f,.014,.09,.284,.764);
+  signal(f,f.nation === "determia" ? -.126 : .014,.09,.284,.764);
 }
 
 function ironclad(f: Figure, dreadnought: boolean) {
   const w = dreadnought ? .407 : .295;
   const h = dreadnought ? .193 : .158;
-  hull(f,w,dreadnought ? .994 : .972,h,iron,ink);
+  const steam = f.nation === "determia";
+  hull(f,w,dreadnought ? .994 : .972,h,steam ? oak : iron,ink);
   const z = dreadnought ? -.084 : -.058;
   const y = h + (dreadnought ? .275 : .185);
   f.block(f.colors.shade,0,h+.047,.045,w*.801,.098,.425);
   f.block(enamel,0,h+.11,.045,w*.729,.042,.453);
-  f.block(silver,0,(h + y)/2,z,w*.619,y-h,.149);
+  f.block(steam ? pearl : silver,0,(h + y)/2,z,w*.619,y-h,.149);
   f.block(ink,0,y-.026,z,w*.705,.043,.15);
   for (const s of sides) {
     for (const u of [-.044,0,.044])
-      f.block("#87d3f8",s*w*.353,y-.025,z+u,.013,.02,.029);
-    for (const u of [-.08,-.026,.028,.082,.136,.19])
-      f.block(silver,s*w*.403,h+.052,u,.015,.024,.031);
+      f.block(steam ? "#ecb667" : "#87d3f8",s*w*.353,y-.025,z+u,.013,.02,.029);
+    for (const u of [-.08,-.026,.028,.082,.136,.19]) {
+      if (steam) {
+        f.bead(gilt,s*w*.403,h+.052,u,.017,.039,.039);
+        f.bead(ink,s*w*.409,h+.052,u,.016,.024,.024);
+      } else f.block(silver,s*w*.403,h+.052,u,.015,.024,.031);
+    }
     f.block(silver,s*w*.304,h+.138,.16,.022,.021,.176);
     f.rod(iron,[s*w*.44,h+.03,.116],[s*w*.441,h+.038,.265],.016);
   }
@@ -196,9 +211,9 @@ function ironclad(f: Figure, dreadnought: boolean) {
     f.at([0,h+.072,stack], () => {
       const height = dreadnought ? .326 : .271;
       f.drum(ink,0,height/2,0,.115,height,.127);
-      f.drum(enamel,0,height-.095,0,.121,.101,.135);
+      f.drum(steam ? "#bb6331" : enamel,0,height-.095,0,.121,.101,.135);
       f.drum(gilt,0,height-.044,0,.124,.024,.139);
-      f.drum(silver,0,height-.008,0,.119,.021,.131);
+      f.drum(steam ? ink : silver,0,height-.008,0,.119,.021,.131);
       f.drum(ink,0,height+.004,0,.086,.009,.095);
     },[.245,0,0]);
   }

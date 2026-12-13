@@ -64,6 +64,7 @@ describe("population flight witnesses", () => {
 
   it("only exposes a population flight when the viewer can see both endpoints", () => {
     const previous = battlefield(), next = structuredClone(previous);
+    previous.currentPlayer = next.currentPlayer = 1;
     previous.players[0].visible = [13];
     next.players[0].visible = [13, 14];
     const first: PopulationGain = { cityId: previous.cities[0].id, cityTileId: 13, amount: 1,
@@ -74,6 +75,23 @@ describe("population flight witnesses", () => {
     expect(getPopulationFlights(next)).toEqual([first]);
     expect(getPopulationFlights(structuredClone(next))).toEqual([]);
     expect(populationFlightSeconds(next)).toBeGreaterThan(flightTiming(next, first, 0).flight);
+  });
+
+  it("keeps our own surveyed harvest visible but requires a simultaneous view of a foreign flight", () => {
+    const home = battlefield();
+    home.players[0].visible = [];
+    home.tiles[14].resource = "fruit";
+    const result = applyAction(home, { type: "HARVEST", tileId: 14 });
+    expect(result.ok).toBe(true);
+    expect(recordPopulationFlights(home, result.state, result.populationGains)).toHaveLength(1);
+    const before = battlefield(), after = structuredClone(before);
+    before.currentPlayer = after.currentPlayer = 1;
+    before.players[0].visible = [129];
+    after.players[0].visible = [130];
+    const gain: PopulationGain = { cityId: before.cities[1].id, cityTileId: 130, amount: 1,
+      source: { kind: "resource", resource: "fruit", tileId: 129 } };
+    expect(recordPopulationFlights(before, after, [gain])).toEqual([]);
+    expect(getPopulationFlights(after)).toEqual([]);
   });
 });
 

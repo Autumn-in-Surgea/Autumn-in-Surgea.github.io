@@ -21,8 +21,8 @@
     <option value="left">棋盘朝左</option>
     <option value="right">棋盘朝右</option>
   </select></label>
-  <label><input id="blink" type="checkbox"> 闭眼</label>
+  <label>表情 <select id="expression"><option value="open">常态</option><option value="blink">闭眼</option><option value="defeated">阵亡 &gt;_&lt;</option></select></label>
   <section id="roster"></section>
-  <p>点选兵人，下载 256 × 256 透明 PNG。更新开局肖像时，选择「各国初始兵种」和「开局肖像」，保留睁眼表情，将下载的图片放到对应国家目录下并命名为 <code>portrait.png</code>。</p>
+  <p>点选兵人，下载 256 × 256 透明 PNG。更新开局肖像时，选择「各国初始兵种」和「开局肖像」，选择「常态」表情，将下载的图片放到对应国家目录下并命名为 <code>portrait.png</code>。</p>
   <script type="module" src="./figure-atlas.ts"></script>
 </html>

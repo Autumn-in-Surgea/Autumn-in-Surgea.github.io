@@ -537,8 +537,9 @@ export function useUnitMotion(
     const death = state.dying
       ? clampProgress((elapsed - (cue.deathAt ?? 0)) / collapseDuration)
       : 0;
-    const topple = easeInOut((death - 0.055) / 0.65);
-    const deathScale = 1 - easeInOut((death - 0.30) / 0.70);
+    // Hold the squeezed eyes upright for the first beat of the recoil.
+    const topple = easeInOut((death - 0.26) / 0.56);
+    const deathScale = 1 - easeInOut((death - 0.43) / 0.57);
     const fall = cue.impacts?.find((shot) => shot.lethal)?.contact;
     const knockback = contact && !impact?.lethal ? hit * 0.15 : 0;
     const fallSlide = fall ? easeInOut(death / 0.72) * 0.17 : 0;

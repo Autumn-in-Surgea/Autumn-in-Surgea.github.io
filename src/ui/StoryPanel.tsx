@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight, ChevronRight, Clock3, Flag, History, Landmark, MapPinned, ScrollText, UsersRound, Waves,
 } from "lucide-react";
-import { getScore, getSpendableStars, isAtPeace, validateAction } from "../game";
+import { getScore, getSpendableStars, diplomaticStatus, validateAction } from "../game";
 import { getCampaignView, type CampaignView as Chapter } from "../game/story/campaign";
 import { HEROES, HERO_IDS } from "../game/story/heroes";
 import { roadCuts } from "../game/story/roadCuts";
@@ -173,7 +173,7 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
                 <NationEmblem nation={nation} />
                 <h3>{player.name}</h3>
                 <span>{player.eliminated ? "已出局" : player.id === 0 ? "本国"
-                  : isAtPeace(game, 0, player.id) ? "和平" : "战争"} · {cities.length} 城</span>
+                  : diplomaticStatus(game, 0, player.id)} · {cities.length} 城</span>
                 {capital && <button type="button" disabled={busy} aria-label={`定位${capital.name}`}
                   onClick={() => onLocate(capital.y * game.options.size + capital.x)}>
                   <MapPinned size={16} aria-hidden="true" />{capital.name}

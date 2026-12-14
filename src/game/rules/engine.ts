@@ -17,6 +17,7 @@ import { openingNations } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
 import { isUnitVisible, sightByPlayer } from "./sight";
+import { advanceRelations, initializeContacts, recordHostility, remember } from "./relations";
 export { getUnitVision, isUnitVisible } from "./sight";
 import { roadOccupier } from "./roadAccess";
 import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
@@ -60,7 +61,7 @@ export const cityAt = (s: GameState, p: Position): City | undefined =>
   s.cities.find((c) => c.x === p.x && c.y === p.y);
 export const hasTech = (p: Player, id: string): boolean =>
   p.technologies.includes(id);
-const skill = (u: Unit, id: UnitSkill): boolean =>
+const skill = (u: Pick<Unit, "type">, id: UnitSkill): boolean =>
   UNITS[u.type].skills.includes(id);
 export const getPlayerColor = (s: GameState, id: number): string =>
   s.players[id]?.color ?? "#aaa";
@@ -378,6 +379,7 @@ function discover(s: GameState, before: GameState, award = populationAward(s)): 
       )
         continue;
       if (
+        p.peaceOffers.includes(other.id) || other.embassies.includes(p.id) ||
         s.units.some(
           (u) => u.owner === other.id && isUnitVisible(s, u, p.id),
         ) ||
@@ -386,6 +388,7 @@ function discover(s: GameState, before: GameState, award = populationAward(s)): 
         )
       ) {
         p.metPlayers.push(other.id);
+        remember(s, p.id, other.id);
         const gift = Math.min(
           12,
           3 * Math.max(1, Math.ceil(getScore(s, other.id) / 1000)),
@@ -641,6 +644,7 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
     for (const player of before.players) player.explored = [];
     discover(s, before);
   }
+  initializeContacts(s);
   players.forEach((p) => {
     p.score = getScore(s, p.id);
   });
@@ -859,7 +863,7 @@ function hasTerrainDefense(p: Player, t: Tile): boolean {
     (isWater(t) && hasTech(p, "aquatism"))
   );
 }
-export function getTerrainDefense(s: GameState, u: Unit): number {
+export function getTerrainDefense(s: GameState, u: Position & Pick<Unit, "type" | "owner">): number {
   const t = tileAt(s, u),
     p = s.players[u.owner],
     c = cityAt(s, u);
@@ -889,28 +893,37 @@ export function getAttackTargets(s: GameState, id: string): Unit[] {
       isUnitVisible(s, t, u.owner),
   );
 }
-function combat(
-  s: GameState,
-  a: Unit,
-  d: Unit,
-): { damage: number; retaliation: number } {
+type Combatant = Pick<Unit, "type" | "hp" | "maxHp">;
+
+/** The same integer rounding applies to real hits and hypothetical defenders.
+ * A counter still requires range, sight, a surviving defender and the right skills. */
+export function combatDamage(a: Combatant, d: Combatant, multiplier: number) {
   const ad = UNITS[a.type],
     dd = UNITS[d.type];
   // Cancel the common max-HP denominator before division so a true 3.5
   // cannot become 3.4999999999999996 before rounding a wounded unit's hit.
   const attack = ad.attack * a.hp * d.maxHp,
-    defense = dd.defense * d.hp * a.maxHp * getTerrainDefense(s, d),
+    defense = dd.defense * d.hp * a.maxHp * multiplier,
     total = attack + defense;
-  const damage = total ? Math.round((attack * ad.attack * 4.5) / total) : 0;
+  return {
+    damage: total ? Math.round((attack * ad.attack * 4.5) / total) : 0,
+    counter: total ? Math.round((defense * dd.defense * 4.5) / total) : 0,
+  };
+}
+function combat(
+  s: GameState,
+  a: Unit,
+  d: Unit,
+): { damage: number; retaliation: number } {
+  const { damage, counter } = combatDamage(a, d, getTerrainDefense(s, d));
   const retaliation =
     d.hp > damage &&
     !d.upkeep &&
-    distance(a, d) <= dd.range &&
+    distance(a, d) <= UNITS[d.type].range &&
     !skill(d, "stiff") &&
     !skill(a, "surprise") &&
-    isUnitVisible(s, a, d.owner) &&
-    total
-      ? Math.round((defense * dd.defense * 4.5) / total)
+    isUnitVisible(s, a, d.owner)
+      ? counter
       : 0;
   return { damage, retaliation };
 }
@@ -1293,6 +1306,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         : "该奖励不属于城市当前升级等级。";
     }
     case "PEACE":
+    case "DECLINE_PEACE":
     case "BREAK_PEACE":
     case "EMBASSY": {
       const other = s.players[a.targetPlayer];
@@ -1303,6 +1317,8 @@ export function validateAction(s: GameState, a: Action): string | null {
         !p.metPlayers.includes(other.id)
       )
         return "尚未接触该势力。";
+      if (a.type === "DECLINE_PEACE")
+        return p.peaceOffers.includes(other.id) ? null : "没有待回复的和平提议。";
       if (a.type === "PEACE")
         return !isAtPeace(s, p.id, other.id) &&
           (hasTech(p, "strategy") || p.peaceOffers.includes(other.id)) &&
@@ -1372,6 +1388,10 @@ function checkVictory(s: GameState): void {
       )
         p.unlockedMonuments.push(b.id as MonumentId);
     if (!s.cities.some((c) => c.owner === p.id)) {
+      if (!p.eliminated || p.peaceOffers.length) {
+        p.peaceOffers = [];
+        for (const other of s.players) other.peaceOffers = other.peaceOffers.filter(id => id !== p.id);
+      }
       p.eliminated = true;
       s.units = s.units.filter((u) => u.owner !== p.id);
     }
@@ -1402,6 +1422,8 @@ function nextTurn(s: GameState): void {
         )[0].id;
         return;
       }
+      // Close the previous round using its survey, before new troops arrive.
+      advanceRelations(s);
     }
   } while (s.players[next].eliminated);
   s.currentPlayer = next;
@@ -1608,6 +1630,8 @@ function recordStrike(
   s: GameState, attacker: Unit, defender: Unit, damage: number,
   kind: NonNullable<GameEvent["combat"]>["kind"], message: string, volleyId?: number,
 ) {
+  if (kind !== "counter" && (kind === "strike" || damage > 0))
+    recordHostility(s, attacker.owner, defender.owner);
   event(s, {
     type: "attack",
     player: attacker.owner,
@@ -1754,10 +1778,6 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       u!.moved = true;
       u!.hidden = false;
       p.lastAttackRound = s.round;
-      p.embassies = p.embassies.filter((id) => id !== target.owner);
-      s.players[target.owner].embassies = s.players[
-        target.owner
-      ].embassies.filter((id) => id !== p.id);
       const damage = applyDamage(target, result.damage);
       const retaliation = applyDamage(u!, result.retaliation);
       const volleyId = s.nextId;
@@ -1838,10 +1858,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       break;
     case "CONVERT": {
       const t = s.units.find((t) => t.id === a.targetId)!;
-      p.embassies = p.embassies.filter((id) => id !== t.owner);
-      s.players[t.owner].embassies = s.players[t.owner].embassies.filter(
-        (id) => id !== p.id,
-      );
+      recordHostility(s, p.id, t.owner);
       t.owner = p.id;
       if (t.upkeep === "suspended") t.upkeepTransferRound = s.round;
       delete t.navalTraining;
@@ -1872,6 +1889,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );
       if (old !== null) {
+        recordHostility(s, p.id, old, true);
         const linkPopulation = cityRates(s.players[old]).connectionDevelopment;
         const oldCapital = s.cities.find(
           (city) => city.owner === old && city.capitalOf === old,
@@ -2145,6 +2163,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     }
     case "INFILTRATE": {
       const c = s.cities.find((c) => c.id === a.cityId)!;
+      recordHostility(s, p.id, c.owner!);
       p.resources += getCityIncome(s, c.id);
       c.infiltratedRound = s.round;
       const target = unitAt(s, c);
@@ -2174,17 +2193,34 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     }
     case "PEACE": {
       const target = s.players[a.targetPlayer];
+      const memory = remember(s, p.id, target.id);
       if (p.peaceOffers.includes(target.id)) {
+        const partner = remember(s, target.id, p.id);
+        memory.signedOn = partner.signedOn = s.round;
         p.peaceWith.push(target.id);
         target.peaceWith.push(p.id);
         p.peaceOffers = p.peaceOffers.filter((id) => id !== target.id);
-      } else target.peaceOffers.push(p.id);
+        event(s, { type: "info", player: target.id, message: `${p.name}接受了和平提议。` });
+      } else {
+        memory.offeredOn = s.round;
+        target.peaceOffers.push(p.id);
+        event(s, { type: "info", player: target.id, message: `${p.name}提议缔结和约。` });
+      }
+      break;
+    }
+    case "DECLINE_PEACE": {
+      remember(s, p.id, a.targetPlayer).declinedOn = s.round;
+      p.peaceOffers = p.peaceOffers.filter(id => id !== a.targetPlayer);
+      event(s, { type: "info", player: a.targetPlayer, message: `${p.name}婉拒了和平提议。` });
       break;
     }
     case "BREAK_PEACE": {
       const target = s.players[a.targetPlayer];
+      remember(s, p.id, target.id).brokeOn = s.round;
+      remember(s, target.id, p.id);
       p.peaceWith = p.peaceWith.filter((id) => id !== target.id);
       target.peaceWith = target.peaceWith.filter((id) => id !== p.id);
+      event(s, { type: "info", player: target.id, message: `${p.name}解除了和约。` });
       s.units = s.units.filter(
         (u) => u.owner !== p.id || tileAt(s, u).owner !== target.id,
       );
@@ -2194,6 +2230,8 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     case "EMBASSY":
       p.resources -= getEmbassyCost(s, p.id);
       p.embassies.push(a.targetPlayer);
+      remember(s, p.id, a.targetPlayer).embassyOn = s.round;
+      event(s, { type: "info", player: a.targetPlayer, message: `${p.name}在我国首都设立大使馆。` });
       break;
     case "SET_OVERSPEND":
       p.allowOverspend = a.enabled;
@@ -2218,7 +2256,6 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         c.territory = [];
       }
       s.units = s.units.filter((u) => u.owner !== p.id);
-      p.eliminated = true;
       updateConnections(s, award);
       checkVictory(s);
       if (s.status === "playing") nextTurn(s);
@@ -2353,7 +2390,7 @@ export function getAvailableActions(
     if (t.owner === null || t.owner === id) offer({ type: "ROAD", tileId });
   }
   for (const targetPlayer of p.metPlayers)
-    for (const type of ["PEACE", "BREAK_PEACE", "EMBASSY"] as const)
+    for (const type of ["PEACE", "DECLINE_PEACE", "BREAK_PEACE", "EMBASSY"] as const)
       offer({ type, targetPlayer });
   offer({ type: "END_TURN" });
   return actions;

@@ -129,6 +129,19 @@ export interface Tile extends Position {
   buildingLevel?: number;
   lighthouse?: boolean;
 }
+/** Directed memory. The dates describe this player's actions toward the
+ * other country, so retaliation never counts as a second declaration. */
+export interface RelationMemory {
+  value: number;
+  metRound: number;
+  attackedOn?: number;
+  capturedOn?: number;
+  offeredOn?: number;
+  declinedOn?: number;
+  signedOn?: number;
+  brokeOn?: number;
+  embassyOn?: number;
+}
 export interface Player {
   id: number;
   civilization: CivilizationId;
@@ -148,6 +161,8 @@ export interface Player {
   peaceOffers: number[];
   embassies: number[];
   metPlayers: number[];
+  /** Absent in earlier schema-2 saves. */
+  relations?: Record<number, RelationMemory>;
   lastAttackRound: number;
   builtMonuments: MonumentId[];
   unlockedMonuments?: MonumentId[];
@@ -305,7 +320,7 @@ export type Action =
       tileId: number;
     }
   | { type: "CITY_REWARD"; cityId: string; reward: Reward }
-  | { type: "PEACE" | "BREAK_PEACE" | "EMBASSY"; targetPlayer: number }
+  | { type: "PEACE" | "DECLINE_PEACE" | "BREAK_PEACE" | "EMBASSY"; targetPlayer: number }
   | { type: "SET_OVERSPEND"; enabled: boolean }
   | { type: "END_TURN" | "RESIGN" };
 export type PopulationSource = { tileId: number } & (

@@ -16,6 +16,7 @@ import { Canvas, events, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { factionForOwner } from "../nations/registry";
+import { hasCrew } from "../nations/_shared/pawns/fleet";
 import { getTerrainAssets } from "../nations/models";
 import { boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { SceneQuality } from "./SceneQuality";
@@ -48,7 +49,7 @@ import { UnitMist } from "./UnitMist";
 import { unitAppearDuration, usePresentedUnits, useUnitMotion } from "./unitMotion";
 import { getMapBadges, MapBadgeLayer, MapBadgePositions } from "./ActionBadges";
 import type { MapBadgesProps, OpenBadge } from "./ActionBadges";
-import { clampProgress, easeInOut, easeOut, getFreshEvents } from "./motion";
+import { clampProgress, easeInOut, easeOut, getFreshEvents, unitDefeatedAt } from "./motion";
 import type { PresentedUnit } from "./motion";
 import { BOARD_UNIT_RENDER_ORDER, heroLabelShift, unitHealthAnchor } from "./unitModels";
 import { SelectionHalo, SquareOutline } from "./boardHighlights";
@@ -945,9 +946,8 @@ function UnitHealth({ record, reducedMotion, shift }: { record: PresentedUnit; r
   const previousPhase = useRef(phase);
   useFrame(() => {
     if (reducedMotion || !hits?.length) return;
-    const elapsed = (playback.time - cue.issuedAt) / 1000;
     let landed = 0;
-    while (landed < hits.length && hits[landed].impact <= elapsed) landed++;
+    while (landed < hits.length && cue.issuedAt + hits[landed].impact * 1000 <= playback.time) landed++;
     if (previousPhase.current.serial === cue.serial && previousPhase.current.landed === landed) return;
     previousPhase.current = { serial: cue.serial, landed };
     setPhase(previousPhase.current);
@@ -968,7 +968,7 @@ function UnitHealth({ record, reducedMotion, shift }: { record: PresentedUnit; r
     <Label
       kind="health"
       minimumTextPixels={12}
-      text={String(hp)}
+      text={cue.dying && hp === 0 && !hasCrew(unit.type) ? ">_<" : String(hp)}
       heroName={unit.companionId === "oriha" ? "明瑾×折葉" : unit.heroId && HEROES[unit.heroId].name.split("·")[0]}
       color={hp <= unit.maxHp * 0.4 ? "#ffc6ae" : "#fff9e8"}
       position={[x+shift,y,z+shift]}
@@ -1029,7 +1029,8 @@ function AnimatedUnit({
         <UnitModel
           getGeometry={MODEL_SETS[modelSet].unit}
           pose={model}
-          blinkKey={reducedMotion || cue.dying ? undefined : unit.id}
+          blinkKey={reducedMotion ? undefined : unit.id}
+          defeatedAt={unitDefeatedAt(cue)}
           type={unit.type}
           heroId={unit.heroId}
           companionId={unit.companionId}

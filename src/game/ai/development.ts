@@ -4,7 +4,7 @@ import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { getCityCapacity, getCityUnitCount } from "../rules/engine";
 import type { City, GameState, Tile, Unit, UnitType } from "../types";
-import type { Knowledge } from "./knowledge";
+import { incomingDamage, type Knowledge, type ThreatMap } from "./knowledge";
 
 // Look only as far as the next objective. An unexplored neighbour of
 // passable land is a useful frontier, regardless of its actual terrain.
@@ -39,11 +39,10 @@ export function recruitmentOpen(s: GameState, k: Knowledge, city: City) {
 
 // The choice of city matters as much as the unit. Prefer an empty frontier
 // city over a barracks on the opposite coast, and count pending reinforcements.
-export function localRecruitment(s: GameState, k: Knowledge, city: City, army: Unit[], armySize: number, danger: number) {
+export function localRecruitment(s: GameState, k: Knowledge, city: City, army: Unit[], armySize: number, danger: number, urgent: boolean) {
   const nearby = army.filter(u => distance(u, city) <= 4);
   const enemies = k.enemies.filter(e => !e.upkeep && distance(e, city) <= 7);
   const occupied = k.occupants.has(city.y * s.options.size + city.x);
-  const urgent = !occupied && enemies.some(e => distance(e, city) <= UNITS[e.type].movement);
   const types = nearby.map(u => u.type);
   for (const c of k.ownCities)
     if (c.training && distance(c, city) <= 4) types.push(c.training.unitType);
@@ -60,7 +59,6 @@ export function localRecruitment(s: GameState, k: Knowledge, city: City, army: U
   // A queued unit cannot protect an empty city this turn. An immediate
   // garrison matters more than a theoretically stronger delayed unit.
   return (type: UnitType, delay: number) => {
-    if (urgent && delay > 0) return 0;
     const count = types.filter(t => t === type).length;
     const novelty = count ? -Math.min(20, count * 6) : 4;
     let score = priority + novelty - Math.max(0, delay - 1) * 2;
@@ -89,6 +87,23 @@ export function localRecruitment(s: GameState, k: Knowledge, city: City, army: U
       default: return 0;
     }
   };
+}
+
+/** A distant infantry screen does not protect a new gun crew from a ship
+ * already alongside the town. Score the actual defence of each recruit. */
+export function recruitmentRisk(s: GameState, k: Knowledge, threats: ThreatMap, tile: number,
+  type: UnitType, delay: number) {
+  if (!threats.byTile.has(tile)) return 0;
+  const { hp, defense } = UNITS[type];
+  const damage = incomingDamage(s, k, threats, { type, owner: k.player, hp, maxHp: hp }, tile);
+  if (!damage) return 0;
+  if (damage >= hp) {
+    // If nothing can hold, a cheap emergency garrison can still buy a turn.
+    if (type !== "warrior") return Infinity;
+    return 44;
+  }
+  if (!defense && damage >= hp / 2) return Infinity;
+  return (damage / hp) * (delay ? 24 : 42) + (defense < 1 ? 24 : 0);
 }
 
 /** Search outward from the existing capital network. Each frontier is one

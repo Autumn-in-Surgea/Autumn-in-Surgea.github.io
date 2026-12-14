@@ -1,8 +1,8 @@
 import { UNITS } from "../data/config";
 import { distance, isWater } from "../map/generate";
-import { getReachableTiles, movementCost, previewCombat } from "../rules/engine";
+import { getReachableTiles, getUnitVision, movementCost, previewCombat } from "../rules/engine";
 import type { City, GameState, Unit } from "../types";
-import { incomingDamage, type Knowledge, type ThreatMap } from "./knowledge";
+import { incomingDamage, nearPartner, type Knowledge, type ThreatMap } from "./knowledge";
 
 interface Shot {
   attacker: Unit;
@@ -26,7 +26,8 @@ export function bestAssault(
   if (commands < 2 || k.enemies.length === 0 || k.own.length < 2) return;
   const s = k.view, n = s.options.size;
   const index = (u: Unit) => u.y * n + u.x;
-  const guardsTown = (u: Unit) => guards.has(u.id) && distance(guards.get(u.id)!, u) === 0;
+  const guardsTown = (u: Unit) => threats.canOccupy.has(index(u)) ||
+    (guards.has(u.id) && distance(guards.get(u.id)!, u) === 0);
   const attackers = k.own.filter(u => {
     const def = UNITS[u.type], tile = s.tiles[index(u)];
     return !u.upkeep && !u.navalTraining && !u.attacked && def.attack > 0 &&
@@ -35,6 +36,7 @@ export function bestAssault(
   });
   if (attackers.length < 2) return;
   const targets = k.enemies.flatMap(target => {
+    if (k.restrained.has(target.owner)) return [];
     const def = UNITS[target.type];
     const adjacent = attackers.filter(u => {
       const a = UNITS[u.type];
@@ -54,9 +56,16 @@ export function bestAssault(
   let best: Assault | undefined;
   const moves = new Map<string, number[]>();
   for (const { target, adjacent, value, city } of targets.slice(0, 6)) {
+    // A temporary sighting can be lost when the first order refreshes sight.
+    // Prefer a first shooter who can also spot for the rest of the volley.
+    const spotted = k.own.some(u => distance(u, target) <= getUnitVision(s, u)) ||
+      k.cities.some(c => distance(c, target) <= 1 && (c.owner === k.player ||
+        (c.owner !== null && c.capitalOf === c.owner && s.players[k.player].embassies.includes(c.owner))));
     const options: Shot[] = [];
+    const collateral = nearPartner(k, target);
     for (const u of adjacent) {
       const def = UNITS[u.type], start = index(u);
+      if (collateral && (def.skills.includes("splash") || u.type === "juggernaut")) continue;
       const places = [start];
       if (def.skills.includes("dash") && !u.moved && !guardsTown(u)) {
         if (!moves.has(u.id)) moves.set(u.id, getReachableTiles(s, u.id).filter(id =>
@@ -67,6 +76,7 @@ export function bestAssault(
       for (const id of places) {
         const t = s.tiles[id];
         if (distance(t,target) > def.range) continue;
+        if (id !== start && t.cityId && t.owner !== null && k.restrained.has(t.owner)) continue;
         const attacker = id === start ? u : { ...u, x: t.x, y: t.y, moved: true };
         const exposure = incomingDamage(s, k, threats, u, id);
         candidates.push({ attacker, from: id, move: id !== start, exposure });
@@ -84,7 +94,7 @@ export function bestAssault(
     // At most 8 origins and 3 strikes per target. Only project the units
     // involved in this duel, never clone a 64x64 game for each permutation.
     const branches = options.slice(0,8);
-    const afterKill = without(k, target.id);
+    const defeated = { ...target, hp: 0 };
     const attack = (victim: Unit, order: Shot[], left: number, expense: number) => {
       for (const shot of branches) {
         const a = shot.attacker, def = UNITS[a.type];
@@ -94,11 +104,17 @@ export function bestAssault(
         const { damage, retaliation } = previewCombat(preview, a.id, victim.id);
         if (!damage) continue;
         const kill = damage >= victim.hp;
+        if (!kill && !order.length && !spotted && distance(a, victim) > getUnitVision(s, a)) continue;
         const advances = kill && def.range === 1 &&
           Number.isFinite(movementCost(s,a,s.tiles[shot.from],s.tiles[index(target)]));
-        const risk = kill
-          ? incomingDamage(s, afterKill, threats, a, advances ? index(target) : shot.from)
-          : shot.exposure;
+        // Every accepted sequence finishes the target. Check the survivors
+        // against the rest of the enemy line, including forced advances.
+        const exposed = { ...a, hp: a.hp - retaliation };
+        const risk = incomingDamage(s, k, threats, exposed, advances ? index(target) : shot.from, defeated);
+        if (guardsTown(a) && (
+          (advances && threats.canOccupy.get(shot.from)?.some(id => id !== target.id)) ||
+          (!kill && (risk >= exposed.hp || retaliation > damage))
+        )) continue;
         const loss = retaliation >= a.hp ? 16 + 3 * def.cost :
           (risk + retaliation >= a.hp && !def.skills.includes("escape") ? 8 + def.cost : 0);
         const cost = expense + 3 + retaliation * 2 + Number(shot.move) +
@@ -117,10 +133,4 @@ export function bestAssault(
     attack(target, [], commands, 0);
   }
   return best;
-}
-
-function without(k: Knowledge, id: string) {
-  const units = new Map(k.units);
-  units.delete(id);
-  return { ...k, units };
 }

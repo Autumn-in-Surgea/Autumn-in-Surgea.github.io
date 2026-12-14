@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, canApplyAction, getIncome, getSpendableStars, runAiTurnDetailed, updateVisibility, validateAction } from "../../src/game";
+import { applyAction, assessRelations, canApplyAction, getIncome, getSpendableStars, runAiTurnDetailed, updateVisibility, validateAction } from "../../src/game";
 import {
   advanceCampaign, getCampaignAiAction, getCampaignIncome, getCampaignProject, getCampaignView, isValidCampaign,
 } from "../../src/game/story/campaign";
@@ -98,6 +98,9 @@ describe("故事议程", () => {
     const partner = s.players.find(p => p.civilization === "rina")!;
     const next = choose(s);
     expect(next.players[partner.id].resources).toBe(partner.resources + 3);
+    const aid = (game: GameState) => assessRelations(game, partner.id).get(0)?.factors.find(f => f.label === "协查援助");
+    expect(aid(next)?.weight).toBe(22);
+    expect(aid({ ...next, round: next.round + 12 })).toBeUndefined();
     expect(view(next)).toMatchObject({ stage: 3, lead: "linling" });
     const capitalTask = choose(s, 1);
     expect(view(capitalTask)).toMatchObject({ stage: 3, lead: "tangxu" });

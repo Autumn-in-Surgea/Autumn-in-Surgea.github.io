@@ -14,7 +14,7 @@ import {
   strikeMotionEndsAt,
 } from "../../src/scene/combatMotion";
 import { rememberCombatEvents } from "../../src/workers/combatEvents";
-import { movementDuration } from "../../src/scene/motion";
+import { movementDuration, unitDefeatedAt } from "../../src/scene/motion";
 import { addUnit, battlefield } from "./helpers";
 
 function shoot(weapon: UnitType, retaliation = false) {
@@ -32,6 +32,22 @@ function shoot(weapon: UnitType, retaliation = false) {
 }
 
 describe("visible combat choreography", () => {
+  it("changes the defeated face on lethal contact, including a later counter, never on a wound", () => {
+    const before = battlefield();
+    const attacker = addUnit(before, 0, "rider", 5, 5);
+    attacker.hp = 3;
+    const guard = addUnit(before, 1, "defender", 6, 6);
+    const after = applyAction(before, { type:"ATTACK", unitId:attacker.id, targetId:guard.id }).state;
+    const [hit, counter] = planCombat(before, after);
+    expect(hit.lethal).toBe(false);
+    expect(counter).toMatchObject({ lethal: true, targetId: attacker.id });
+    const issuedAt = 1712;
+    expect(unitDefeatedAt({ issuedAt, dying: false, deathAt: hit.impact })).toBeUndefined();
+    const moment = unitDefeatedAt({ issuedAt, dying: true, deathAt: counter.impact })!;
+    expect(moment).toBeGreaterThan(issuedAt + hit.impact * 1000);
+    expect(moment).toBeCloseTo(issuedAt + counter.impact * 1000);
+    expect(unitDefeatedAt({ issuedAt, dying: true })).toBe(issuedAt);
+  });
   it("brings the two bases together at damage time, then clears the way for the counter", () => {
     const before = battlefield();
     const attacker = addUnit(before, 0, "warrior", 5, 5);

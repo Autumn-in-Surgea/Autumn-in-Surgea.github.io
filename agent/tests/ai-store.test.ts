@@ -12,7 +12,7 @@ vi.mock("../../src/workers/aiClient", () => ({ aiWorker: jobs }));
 import { useGameStore } from "../../src/store/gameStore";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { witnessedMoves } from "../../src/workers/combatEvents";
-import { addUnit, battlefield } from "./helpers";
+import { addUnit, battlefield, newGame } from "./helpers";
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -28,6 +28,43 @@ beforeEach(() => {
 });
 
 describe("worker and game session coordination", () => {
+  it("announces a real offer after worker replay and keeps the chosen answer across saves", async () => {
+    const game = battlefield();
+    game.players[0].technologies = [];
+    updateVisibility(game);
+    const get = useGameStore.getState;
+    expect(get().importSave(serializeGame(game))).toBe(true);
+    expect(get().command({ type:"END_TURN" })).toBe(true);
+    jobs.pending[0].resolve([{type:"PEACE",targetPlayer:0},{type:"EMBASSY",targetPlayer:0},{type:"END_TURN"}]);
+    await vi.waitFor(() => expect(get().busy).toBe(false));
+    expect(get().notice).toContain(game.players[1].name + "提议和平");
+    const mail = get().exportSave()!;
+    expect(get().command({type:"DECLINE_PEACE",targetPlayer:1})).toBe(true);
+    get().load();
+    expect(get().game!.players[0].peaceOffers).toEqual([]);
+    expect(get().game!.players[0].relations?.[1].declinedOn).toBe(2);
+    expect(get().importSave(mail)).toBe(true);
+    expect(get().command({type:"PEACE",targetPlayer:1})).toBe(true);
+    get().load();
+    expect(get().game!.players[0].peaceWith).toEqual([1]);
+  });
+  it("keeps a broken treaty visible when another country also sends a peace offer", async () => {
+    const game = newGame({ aiCount: 2 });
+    for (const p of game.players) p.metPlayers = game.players.filter(q => q !== p).map(q => q.id);
+    game.players[0].peaceWith = [1];
+    game.players[1].peaceWith = [0];
+    game.players[2].technologies.push("strategy");
+    const get = useGameStore.getState;
+    expect(get().importSave(serializeGame(game))).toBe(true);
+    expect(get().command({ type: "END_TURN" })).toBe(true);
+    jobs.pending[0].resolve([{type:"BREAK_PEACE",targetPlayer:0}, {type:"END_TURN"}]);
+    await vi.waitFor(() => expect(jobs.pending).toHaveLength(2));
+    jobs.pending[1].resolve([{type:"PEACE",targetPlayer:0}, {type:"END_TURN"}]);
+    await vi.waitFor(() => expect(get().busy).toBe(false));
+    expect(get().notice).toContain(game.players[1].name + "解除了和约");
+    expect(get().notice).toContain(game.players[2].name + "提议和平");
+    expect(get().game!.players[0].peaceOffers).toEqual([2]);
+  });
   it("restores a named fair opening notice and unlocks the turn after acknowledgement", () => {
     const nation = getNation("rina")!;
     const get = useGameStore.getState;

@@ -178,6 +178,15 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: light-dark(
 .hud-action-icon-row { display: flex; align-items: center; gap: 3px; }
 .hud-action-badge { display: flex; align-items: center; font-size: 12px; color: light-dark(#78592e, #efd395); }
 .hud-action-badge .cost { color: inherit; font-size: inherit; padding: 0 3px; }
+.hud-command-inner .hud-mail .hud-action-badge {
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 4px;
+  justify-content: center;
+  border-radius: 10px;
+  color: #fff9eb;
+  background: #9e4033;
+}
 .hud-action-secondary { color: light-dark(#715329, #e9d09e); font-size: 11px; font-weight: 600; }
 .hud-action-upkeep { color: var(--hud-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
 

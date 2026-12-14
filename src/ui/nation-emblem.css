@@ -12,7 +12,7 @@
   object-fit: contain;
 }
 
-.diplomacy-row .nation-emblem, .ranking .nation-emblem {
+.ranking .nation-emblem {
   inline-size: 24px;
   block-size: 26px;
 }

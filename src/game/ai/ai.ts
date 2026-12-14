@@ -2,13 +2,15 @@ import { getCampaignAiAction, getCampaignProject } from "../story/campaign";
 import { UNITS, VETERAN_KILLS_REQUIRED } from "../data/config";
 import { distance } from "../map/generate";
 import {
-  applyAction, canApplyAction, getPendingUpgradeCity, getSpendableStars, getUnitTrainingRounds,
+  applyAction, canApplyAction, getCityCapacity, getCityUnitCount, getPendingUpgradeCity,
+  getSpendableStars, getTrainingCost, getTrainingRefund, getUnitTrainingRounds,
   getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { Action, GameState, Unit } from "../types";
 import { bestAssault } from "./assault";
+import { proposePeace, reconsiderPeace, respondToPeace } from "./diplomacy";
 import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
-import { buildThreatMap, incomingDamage, observe } from "./knowledge";
+import { buildThreatMap, expanding, incomingDamage, observe } from "./knowledge";
 import { captureIncome, defensiveOrders, navigationField } from "./navigation";
 import { AI_PROFILES, getAiBudget, getArmyTarget } from "./profiles";
 import { chooseAttack, chooseFocus, chooseMove } from "./tactics";
@@ -35,7 +37,8 @@ export function chooseAiAction(s: GameState): Action {
     if (decision) return decision;
   }
   const knowledge = observe(s), profile = AI_PROFILES[s.options.difficulty];
-  return chooseEconomic(s, knowledge, buildThreatMap(s, knowledge, profile.coordinated), profile)
+  return respondToPeace(knowledge) ?? reconsiderPeace(knowledge) ?? proposePeace(knowledge)
+    ?? chooseEconomic(s, knowledge, buildThreatMap(s, knowledge, profile.coordinated), profile)
     ?? { type: "END_TURN" };
 }
 
@@ -54,7 +57,6 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   const actions: Action[] = [];
   if (s.status !== "playing") return { state: s, actions, diagnostics };
   let k = observe(s), threats = buildThreatMap(s, k, profile.coordinated);
-  let knownThreatPositions = new Map(k.enemies.map((e) => [e.id, `${e.x}:${e.y}:${e.type}`]));
   const simulations = {
     used: 0, limit: Math.min(profile.simulationLimit, 14 + k.own.length * 2),
   };
@@ -71,12 +73,14 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     else diagnostics.actionCount++;
     const previous = k;
     k = observe(s);
-    // An observer leaving range also removes the threat from city pressure.
-    if (k.enemies.length !== knownThreatPositions.size || k.enemies.some((e) => knownThreatPositions.get(e.id) !== `${e.x}:${e.y}:${e.type}`)) {
-      threats = buildThreatMap(s, k, profile.coordinated);
-      knownThreatPositions = new Map(k.enemies.map((e) => [e.id, `${e.x}:${e.y}:${e.type}`]));
-    }
-    if (action.type === "CAPTURE" || action.type === "RESEARCH" ||
+    // Capturing a town adds a new centre to protect even if the visible
+    // enemy formation hasn't changed. The lists retain the engine's order.
+    if (action.type === "CAPTURE" || k.enemies.length !== previous.enemies.length ||
+      k.enemies.some((e, i) => {
+        const before = previous.enemies[i];
+        return e.id !== before.id || e.x !== before.x || e.y !== before.y || e.type !== before.type;
+      })) threats = buildThreatMap(s, k, profile.coordinated);
+    if (action.type === "CAPTURE" || action.type === "RESEARCH" || "targetPlayer" in action ||
       (profile.coordinated && (k.cities.length !== previous.cities.length ||
         (action.type === "MOVE" && (s.tiles[action.to].cityId || s.tiles[action.to].ruin)))))
       fields.clear();
@@ -104,19 +108,18 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     const project = getCampaignProject(k.view, canApplyAction);
     if (project) perform(project, "economy");
   }
-  // A conquest must remain resolvable if the last powers have a treaty.
-  if (s.story && s.options.mode === "conquest") {
-    const rivals = s.players.filter(p => p.id !== player && !p.eliminated);
-    if (rivals.length && rivals.every(p => s.players[player].peaceWith.includes(p.id)))
-      perform({ type: "BREAK_PEACE", targetPlayer: rivals[0].id }, "diplomacy");
+  let realign = reconsiderPeace(k);
+  while (active() && realign?.type === "MOVE") {
+    if (!perform(realign)) break;
+    realign = reconsiderPeace(k);
   }
-  for (const targetPlayer of s.players[player].peaceOffers) {
-    const enemyPower = k.enemies.filter((e) => e.owner === targetPlayer).reduce((n, u) => n + u.hp, 0);
-    const ownPower = k.own.reduce((n, u) => n + u.hp, 0);
-    if (!profile.coordinated || s.options.mode === "score" ||
-      (enemyPower > ownPower * 1.5 && s.players.filter((p) => !p.eliminated).length > 2))
-      perform({ type: "PEACE", targetPlayer }, "diplomacy");
+  if (realign?.type === "BREAK_PEACE") perform(realign, "diplomacy");
+  while (active() && s.players[player].peaceOffers.length) {
+    const response = respondToPeace(k);
+    if (!response || !perform(response, "diplomacy")) break;
   }
+  const overture = !realign && proposePeace(k);
+  if (overture) perform(overture, "diplomacy");
   // Resolve free city rewards before ordering armies; a giant can join this
   // turn's unit pass and emergency walls protect the city immediately.
   settleRewards();
@@ -144,7 +147,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   if (profile.coordinated && active() && k.enemies.length) {
     // A conversion both clears the threat and recruits a friendly unit.
     for (const u of k.own.filter(u => UNITS[u.type].skills.includes("convert"))) {
-      const target = k.enemies.filter(e => distance(u,e) <= 1)
+      const target = k.enemies.filter(e => !k.restrained.has(e.owner) && distance(u,e) <= 1)
         .sort((a,b) => UNITS[b.type].cost + b.hp - UNITS[a.type].cost - a.hp)[0];
       if (target && canApplyAction(k.view, { type: "CONVERT", unitId: u.id, targetId: target.id }))
         perform({ type: "CONVERT", unitId: u.id, targetId: target.id });
@@ -172,7 +175,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   let focus = profile.coordinated ? chooseFocus(k) : undefined;
   const priority = (u: Unit) => {
     const c = k.cities.find((c) => c.x === u.x && c.y === u.y && c.owner !== player);
-    const attack = chooseAttack(s, k, u, profile.coordinated, focus);
+    const attack = chooseAttack(s, k, threats, u, profile.coordinated, focus);
     return (c ? 200 + (profile.coordinated ? Math.min(5, captureIncome(s, k, c)) * 7 : 0) : 0) +
       (guards.has(u.id) ? 80 : 0) +
       (attack ? attack.score + UNITS[u.type].range * 8 : 0) +
@@ -188,7 +191,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     const u = k.units.get(unitId);
     if (!u) return false;
     if (UNITS[u.type].skills.includes("convert")) {
-      const targets = k.enemies.filter((e) => distance(u, e) <= 1)
+      const targets = k.enemies.filter((e) => !k.restrained.has(e.owner) && distance(u, e) <= 1)
         .sort((a, b) => UNITS[b.type].cost + b.hp - UNITS[a.type].cost - a.hp);
       for (const target of targets)
         if (perform({ type: "CONVERT", unitId, targetId: target.id })) return true;
@@ -197,7 +200,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     }
     if (UNITS[u.type].skills.includes("infiltrate")) {
       const city = k.cities.find((c) => c.owner !== null && c.owner !== player &&
-        !s.players[player].peaceWith.includes(c.owner) && distance(c, u) <= 1);
+        !k.restrained.has(c.owner) && !s.players[player].peaceWith.includes(c.owner) && distance(c, u) <= 1);
       if (city && perform({ type: "INFILTRATE", unitId, cityId: city.id })) return true;
     }
     return false;
@@ -245,13 +248,14 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
       continue;
     }
     if (focus && !k.units.has(focus)) focus = profile.coordinated ? chooseFocus(k) : undefined;
-    let attack = chooseAttack(s, k, u, profile.coordinated, focus);
+    let attack = chooseAttack(s, k, threats, u, profile.coordinated, focus);
     const guard = guards.get(unitId);
     const risk = incomingDamage(s, k, threats, u, u.y * s.options.size + u.x);
     if (!attack && u.hp < u.maxHp * (guard ? 0.85 : 0.55) &&
       (!profile.coordinated || risk < u.hp * 0.5) &&
       canApplyAction(k.view, { type: "HEAL", unitId }) && perform({ type: "HEAL", unitId })) continue;
-    const key = `${u.type}:${u.carried?.type ?? ""}:${guard?.id ?? "campaign"}`;
+    const mission = guard?.id ?? (expanding(s, k) ? u.id : "campaign");
+    const key = `${u.type}:${u.carried?.type ?? ""}:${mission}`;
     if (!fields.has(key)) fields.set(key, navigationField(s, k, u, guard));
     let move = chooseMove(s, k, threats, u, fields.get(key)!, profile, simulations, guard, focus);
     if (attack && (!profile.coordinated || !move || move.score <= attack.score + 4 ||
@@ -259,7 +263,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
       perform(attack.action);
       u = k.units.get(unitId);
       if (!u) continue;
-      move = chooseMove(s, k, threats, u, fields.get(key)!, profile, simulations, guard, focus);
+      move = chooseMove(s, k, threats, u, fields.get(key) ?? navigationField(s, k, u, guard), profile, simulations, guard, focus);
     }
     if (move) perform({ type: "MOVE", unitId, to: move.to });
     if (special(unitId)) continue;
@@ -267,7 +271,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     // Persistence is bounded by visible target count as well as total budget.
     const chainLimit = Math.min(64, Math.max(12, k.enemies.length + 1));
     for (let chain = 0; chain < chainLimit && u && active(); chain++) {
-      attack = chooseAttack(s, k, u, profile.coordinated, focus);
+      attack = chooseAttack(s, k, threats, u, profile.coordinated, focus);
       if (!attack || !perform(attack.action)) break;
       u = k.units.get(unitId);
       if (!u || !UNITS[u.type].skills.includes("persist")) break;
@@ -288,10 +292,28 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   // The economy allowance scales with the empire and treasury. It shares
   // the global budget, so even huge saved games have a finite upper bound.
   threats = buildThreatMap(s, k, profile.coordinated);
+  // A previously safe production order may now be overtaken by the enemy.
+  // Cancel only with the budget, slot and refund to field a garrison now.
+  if (profile.coordinated && s.options.quickMode === false) for (const city of k.ownCities) {
+    if (!active() || diagnostics.budget - diagnostics.actionCount < 2) break;
+    const id = city.y * s.options.size + city.x;
+    if (!city.training || k.occupants.has(id) || !threats.canOccupy.has(id) ||
+      getCityUnitCount(k.view, city) >= getCityCapacity(city)) continue;
+    const { available, recurringRoom } = getMaintenanceBudget(s, k);
+    const charge = getTrainingCost(s, player, "warrior") + getUnitUpkeep(s, { type: "warrior" });
+    if (recurringRoom < 0 || available + getTrainingRefund(s, city) < charge) continue;
+    if (perform({ type: "CANCEL_TRAINING", cityId: city.id }, "economy"))
+      perform({ type: "TRAIN", cityId: city.id, unitType: "warrior" }, "economy");
+  }
   const economicLimit = Math.min(512, Math.max(16, k.ownCities.length * 5 + Math.floor(getSpendableStars(s, player) / 8)));
   for (let i = 0; i < economicLimit && active(); i++) {
     const action = chooseEconomic(s, k, threats, profile);
-    if (!action || !perform(action, "economy")) break;
+    if (!action || !perform(action, action.type === "EMBASSY" ? "diplomacy" : "economy")) break;
+  }
+  // New contacts, an embassy or research may open a channel this turn.
+  if (active() && !realign && !overture) {
+    const proposal = proposePeace(k);
+    if (proposal) perform(proposal, "diplomacy");
   }
   decide();
   diagnostics.truncated = diagnostics.actionCount >= diagnostics.budget;

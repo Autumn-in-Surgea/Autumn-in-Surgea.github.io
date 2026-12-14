@@ -26,6 +26,7 @@ interface ResearchBudget {
   horizon: number;
   coastal: boolean;
   armyShortage: boolean;
+  embassyIncome: number;
   reserve: number;
 }
 
@@ -192,9 +193,9 @@ export function estimateResearch(
           returnStars = Math.max(returnStars, income * (budget.horizon - beforePayoff) - cost);
       }
     }
-    if (target === "diplomacy" && p.metPlayers.some((other) => !p.embassies.includes(other) && !s.players[other].eliminated)) {
+    if (target === "diplomacy" && budget.embassyIncome) {
       const cost = getEmbassyCost(s, p.id);
-      const income = p.peaceWith.length ? 4 : 2;
+      const income = budget.embassyIncome;
       const beforePayoff = turnsToFund(path.cost + cost) + 1;
       if (beforePayoff < budget.horizon) returnStars = Math.max(returnStars, income * (budget.horizon - beforePayoff) - cost);
     }
@@ -227,7 +228,7 @@ export function estimateResearch(
     if ((target === "organization" || target === "climbing") && plots.some((plot) =>
       plot.terrain === (target === "organization" ? "plain" : "mountain")))
       utility += 5; // Prospect based on terrain, never check hidden crops or ore.
-    const firstWorkshop = breakthrough ? (net <= 2 ? 78 : 62) : 0;
+    const firstWorkshop = breakthrough ? (net <= 2 || k.own.length >= 2 ? 78 : 62) : 0;
     let score = Math.max(utility, incomeValue, unitValue, firstWorkshop) - costs.get(first)! * 0.45 -
       (path.steps.length - 1) * 5 - researchDelay * 2;
     if (modernize && (target === "chivalry" || target === "smithery" || target === "mathematics")) {

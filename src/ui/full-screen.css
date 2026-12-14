@@ -248,40 +248,11 @@
   padding-block: 7px;
 }
 
-.menu-page .diplomacy-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 14px;
-  padding-block: 8px;
-}
-
-.menu-page .diplomacy-row header {
-  min-width: 0;
-  margin-bottom: 0;
-}
-
-.menu-page .diplomacy-row header h3 {
-  overflow-wrap: anywhere;
-  font-weight: 700;
-  color: var(--menu-ink);
-}
-
-.menu-page .diplomacy-row header i,
 .menu-page .ranking i {
   flex: none;
   border: 1px solid var(--chrome-brass);
   border-radius: 2px;
   transform: rotate(45deg);
-}
-
-.menu-page .diplomacy-row > div {
-  flex-wrap: wrap;
-}
-
-.menu-page .diplomacy-row .secondary {
-  min-height: 44px;
-  padding: 6px 10px;
 }
 
 .menu-page .result-stats {
@@ -679,16 +650,15 @@
   color: var(--menu-ink);
 }
 
-.menu-page[data-menu-surface] :is(.diplomacy-row header span, .diplomacy-row .nation-name small,
-  .embassy-label, .ranking > div, .result-stats span, .tech-legend, .tech-center span) {
+.menu-page[data-menu-surface] :is(.ranking > div, .result-stats span, .tech-legend, .tech-center span) {
   color: var(--menu-muted);
 }
 
-.menu-page[data-menu-surface] :is(.diplomacy-row, .tech-legend) {
+.menu-page[data-menu-surface] :is(.tech-legend) {
   border-color: var(--menu-edge);
 }
 
-.menu-page[data-menu-surface] :is(.resource-pill, .radial-tech .cost, .diplomacy-row .cost) {
+.menu-page[data-menu-surface] :is(.resource-pill, .radial-tech .cost, .diplomacy-actions .cost) {
   color: var(--menu-brass);
 }
 .menu-page[data-menu-surface] .resource-pill { background: var(--menu-field); }
@@ -724,16 +694,6 @@
   .menu-page .setup-map-column {
     max-width: 285px;
     margin-inline: auto;
-  }
-}
-
-@container (max-width: 490px) {
-  .menu-page .diplomacy-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .menu-page .diplomacy-row header {
-    min-height: 24px;
   }
 }
 

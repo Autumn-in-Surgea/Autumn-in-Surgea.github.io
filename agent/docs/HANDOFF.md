@@ -45,6 +45,7 @@
 | `src/game/story/` | `opening.ts` 设置初始国境，`roadCuts.ts` 为三种模式判断占路和断路点。道路通行见 `rules/roadAccess.ts`，首都路网见 `rules/waterConnections.ts`，发展度增减见 `rules/engine.ts` 的 `updateConnections`。`chapters.ts` 存放剧情，`campaign.ts` 结算任务与外交影响，`heroes.ts` 定义人物和特效。图集和生成记录见[人物美术](STORY_ART.md)。 |
 | `src/nations/` | 每国维护中英文名、首都、开局配置、提示、徽章、棋盘色、模型和地块变体。地块变体开图时绑定坐标并保存，新局按初始据点分配五国地貌，旧档保留地块 ID。见 [国别包说明](../../src/nations/README.md)。 |
 | `src/game/ai/` 与 `src/workers/` | AI 经同一 Action 接口行动。普通档会权衡攻占城市的长期收入、行军时间与风险，并预测研究后的开发、城市升级、兵种训练和维护费。简单档偏重眼前收益。困难档复用普通档决策，只有正常产出的 AI 本国首都每回合额外收入 1 星。三档都受行动预算约束。注意维持迷雾下的知识边界、Worker 的取消与重试能力。 |
+| `src/game/rules/relations.ts` 与 `src/game/ai/diplomacy.ts` | 前者保存有方向的交往记录并在整轮交接时结算态度。后者评估提议、答复、设馆、撤军与解约。`src/ui/DiplomacyPanel.tsx` 显示他国对玩家的态度。规则见[外交与结束对局](RULES_REFERENCE.md#外交与结束对局)。开局扩张、守城和外交的对照方法见 [AI 实测记录](AI_BENCHMARK.md)。 |
 | `src/workers/visibleMove.ts` 与 `src/store/actionPlayback.ts` | 移动只记录连续可见的路径，单格也保留进出标志。镜头取目击位置。`combatEvents.ts` 按行动记录战斗与其他效果。回归见 `visibility-playback.test.ts`。 |
 | `src/store/` | Zustand 驱动逐步行动。Worker 给出命令计划，主线程逐条结算，可见动作等场景确认播放完成。事件弹窗等待玩家确认，未读提示随存档保存。切换对局会取消旧计划。`save.ts` 验证 `autumn-v2` JSON 和状态引用。 |
 | `src/scene/` | R3F 地图、程序化模型、裁剪和动画。场景读取每一步的前后快照，按渲染时钟播放可见动作，结束即推进。大地图的基础地块用实例化渲染，精细模型按视窗加载。海面、平地、山地的三级落差统一配置在 `terrainElevation.ts`。城市每升两级更换领内设施雕刻，三档封顶，换模跟随行动时钟。 |

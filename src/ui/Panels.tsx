@@ -4,7 +4,6 @@ import {
   BookOpen,
   Check,
   LockKeyhole,
-  Building2,
   Gem,
   TriangleAlert,
   X,
@@ -18,7 +17,6 @@ import {
   getTechCost,
   getScore,
   validateAction,
-  getEmbassyCost,
 } from "../game";
 import type { Action, GameState, TechDefinition } from "../game/types";
 import { getHeroDiscount } from "../game/story/heroes";
@@ -283,95 +281,7 @@ export function TechPanel({
   );
 }
 
-export function DiplomacyPanel({
-  game,
-  onClose,
-  onCommand,
-}: {
-  game: GameState;
-  onClose: () => void;
-  onCommand: (a: Action) => void;
-}) {
-  const player = game.players[0];
-  const others = game.players.filter(
-    (p) => p.id !== 0 && player.metPlayers.includes(p.id),
-  );
-  const button = (action: Action, label: string, cost?: number) => {
-    const reason = validateAction(game, action);
-    return (
-      <button
-        className="secondary"
-        disabled={!!reason || game.currentPlayer !== 0}
-        title={reason || label}
-        onClick={() => onCommand(action)}
-      >
-        {label}
-        {cost !== undefined && <Cost value={cost} />}
-      </button>
-    );
-  };
-  return (
-    <Modal title="外交" onClose={onClose} menuSurface>
-      <div className="diplomacy-body">
-        <p>本国城市和设有我方使馆的外国首都提供固定 3×3 视野。</p>
-        {others.length ? (
-          others.map((p) => {
-            const nation = getNation(p.civilization);
-            return (
-              <article className="diplomacy-row" key={p.id}>
-                <header>
-                  {nation ? <NationEmblem nation={nation} /> : <i style={{ background: p.color }} />}
-                  <h3 className="nation-name">
-                    {p.name}
-                    {nation && <small lang="en">{nation.english}</small>}
-                  </h3>
-                  <span>
-                    {p.eliminated
-                      ? "已消灭"
-                      : player.peaceWith.includes(p.id)
-                        ? "和平"
-                        : "战争"}
-                  </span>
-                </header>
-                {!p.eliminated && (
-                  <div>
-                    {player.peaceWith.includes(p.id)
-                      ? button(
-                          { type: "BREAK_PEACE", targetPlayer: p.id },
-                          "解除和平",
-                        )
-                      : button(
-                          { type: "PEACE", targetPlayer: p.id },
-                          player.peaceOffers.includes(p.id)
-                            ? "接受和平"
-                            : p.peaceOffers.includes(0)
-                              ? "已提议和平"
-                              : "提议和平",
-                        )}
-                    {player.embassies.includes(p.id) ? (
-                      <span className="embassy-label">
-                        <Building2 size={15} />
-                        已建大使馆
-                      </span>
-                    ) : (
-                      button(
-                        { type: "EMBASSY", targetPlayer: p.id },
-                        "大使馆",
-                        getEmbassyCost(game, 0),
-                      )
-                    )}
-                  </div>
-                )}
-              </article>
-            );
-          })
-        ) : (
-          <p>探索地图，结识其他阵营。</p>
-        )}
-      </div>
-    </Modal>
-  );
-}
+export { DiplomacyPanel } from "./DiplomacyPanel";
 
 export function ResultsPanel({
   game,

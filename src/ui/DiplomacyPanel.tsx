@@ -1,0 +1,152 @@
+import { useState } from "react";
+import { Building2, ChevronDown, Handshake, LockKeyhole, Mail, Swords } from "lucide-react";
+import {
+  assessRelations, attitudeName, diplomaticStatus, getEmbassyCost, getIncomeBreakdown,
+  getSpendableStars, replyTurnsLeft, validateAction,
+} from "../game";
+import type { Action, GameState, Player } from "../game";
+import { onlyTreatyPartners, relationStep, type RelationReport } from "../game/rules/relations";
+import { getNation } from "../nations/registry";
+import { useGameStore } from "../store/gameStore";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { Cost, Modal, ResourceIcon } from "./Common";
+import { NationEmblem } from "./NationEmblem";
+import "./diplomacy.css";
+
+type Command = (action: Action) => void;
+
+function Opinion({ report }: { report: RelationReport }) {
+  const { value, change } = report;
+  return (
+    <div className="opinion" data-tone={value >= 60 ? "positive" : value < 40 ? "negative" : undefined}
+      role="group" aria-label="对我国的态度">
+      <div>
+        <small className="opinion-direction">对我国</small>
+        {attitudeName(value)}
+        <strong><AnimatedNumber value={value} /></strong><small>/100</small>
+        <b data-tone={change > 0 ? "positive" : change < 0 ? "negative" : undefined}
+          aria-label={change ? `预计下轮${change > 0 ? "增加" : "减少"}${Math.abs(change)}点` : "关系稳定"}>
+          {change ? `${change > 0 ? "↑" : "↓"}${Math.abs(change)}` : "—"}
+        </b>
+      </div>
+      <div className="opinion-track" aria-hidden="true"><span style={{ width: value + "%" }} /></div>
+    </div>
+  );
+}
+
+function Connections({ game, other }: { game: GameState; other: Player }) {
+  const player = game.players[0];
+  const partners = player.metPlayers.filter(id => id !== other.id && !game.players[id].eliminated);
+  const names = (status: string) => partners.filter(id => diplomaticStatus(game, other.id, id) === status)
+    .map(id => game.players[id].name).join("、");
+  const treaties = names("和平"), wars = names("交战");
+  const outgoing = player.embassies.includes(other.id), incoming = other.embassies.includes(0);
+  if (!treaties && !wars && !outgoing && !incoming) return null;
+  const income = (Number(outgoing) + Number(incoming)) * (player.peaceWith.includes(other.id) ? 4 : 2);
+  return <div className="foreign-links">
+    {income > 0 && <span><Building2 />{outgoing && incoming ? "互设使馆" : outgoing ? "我方驻馆" : "对方驻馆"} +{income} 星</span>}
+    {treaties && <span><Handshake />与{treaties}有和约</span>}
+    {wars && <span><Swords />与{wars}交战</span>}
+  </div>;
+}
+
+export function DiplomacyRow({ game, other, busy, onCommand }: {
+  game: GameState; other: Player; busy: boolean; onCommand: Command;
+}) {
+  const [confirmBreak, setConfirmBreak] = useState(false);
+  const player = game.players[0], id = other.id;
+  const nation = getNation(other.civilization);
+  const status = other.eliminated ? "已出局" : diplomaticStatus(game, 0, id);
+  const incoming = player.peaceOffers.includes(id), outgoing = other.peaceOffers.includes(0);
+  const opinion = !other.eliminated && assessRelations(game, id).get(0);
+  const canAct = !busy && game.currentPlayer === 0 && game.status === "playing";
+  const breakLosses = confirmBreak ? game.units.filter(u =>
+    u.owner === 0 && game.tiles[u.y * game.options.size + u.x].owner === id).length : 0;
+  const button = (type: Extract<Action, { targetPlayer: number }>["type"], label: string, primary = false) => {
+    const action: Action = { type, targetPlayer: id };
+    const unavailable = !canAct ? "等待本方行动" : validateAction(game, action);
+    const locked = (type === "PEACE" && !incoming && !player.technologies.includes("strategy")) ||
+      (type === "EMBASSY" && !player.technologies.includes("diplomacy"));
+    return <button type="button" className="secondary" data-primary={primary}
+      disabled={!!unavailable} title={unavailable || label}
+      onClick={() => {
+        if (type === "BREAK_PEACE" && !confirmBreak) return setConfirmBreak(true);
+        setConfirmBreak(false);
+        onCommand(action);
+      }}>
+      {locked && <LockKeyhole size={14} aria-hidden="true" />}{label}
+      {type === "EMBASSY" && <Cost value={getEmbassyCost(game, 0)} />}
+    </button>;
+  };
+  return (
+    <article className="diplomacy-row" data-incoming={incoming} aria-label={other.name}>
+      <header>
+        {nation ? <NationEmblem nation={nation} /> : <i style={{ background: other.color }} />}
+        <h3 className="nation-name">{other.name}{nation && <small lang="en">{nation.english}</small>}</h3>
+        <span className="relation-status" data-status={status}>{status}</span>
+      </header>
+      {opinion && <Opinion report={opinion} />}
+      {!other.eliminated && <>
+        <div className="relation-factors" aria-label="对方看法">
+          {opinion && opinion.factors.length ? opinion.factors.map(factor =>
+            <span key={factor.label} data-tone={factor.weight > 0 ? "positive" : "negative"}>
+              {factor.weight > 0 ? "+" : "−"} {factor.label}
+            </span>) : <span>{opinion ? "尚在观察" : "对方尚未发现我国"}</span>}
+        </div>
+        <Connections game={game} other={other} />
+        {status === "和平" && !confirmBreak && onlyTreatyPartners(game, other) && (
+          <div className="break-note">对方已与所有对手停战，可能为争夺统治权而解除和约。</div>
+        )}
+        {(incoming || outgoing) && <div className="diplomacy-letter">
+          <Mail size={16} aria-hidden="true" />
+          {incoming ? `收到和平提议 · ${replyTurnsLeft(game, id, 0)} 回合内答复`
+            : `已提议和平 · 等待对方答复（余 ${replyTurnsLeft(game, 0, id)} 回合）`}
+        </div>}
+        {confirmBreak && status === "和平" && <div role="alert" className="break-note">
+          解除和约后，现有部队本回合将停止行动。{breakLosses > 0 && `驻在对方境内的 ${breakLosses} 支部队将被解散。`}
+        </div>}
+        <div className="diplomacy-actions">
+          {status === "和平" ? <>
+            {confirmBreak && <button type="button" className="secondary" onClick={() => setConfirmBreak(false)}>取消</button>}
+            {button("BREAK_PEACE", confirmBreak ? "确定解除" : "解除和平")}
+          </> : incoming ? <>
+            {button("PEACE", "接受和平", true)}
+            {button("DECLINE_PEACE", "婉拒")}
+          </> : !outgoing && button("PEACE", "提议和平")}
+          {!confirmBreak && !player.embassies.includes(id) && button("EMBASSY", "大使馆")}
+        </div>
+      </>}
+    </article>
+  );
+}
+
+export function DiplomacyPanel({ game, onClose, onCommand }: {
+  game: GameState; onClose: () => void; onCommand: Command;
+}) {
+  const player = game.players[0];
+  const busy = useGameStore(state => state.busy || !!state.playbackStep || !!state.eventNotice);
+  const rank = (p: Player) => p.eliminated ? 2 : player.peaceOffers.includes(p.id) ? 0 : 1;
+  const others = game.players.filter(p => player.metPlayers.includes(p.id)).sort((a,b) => rank(a) - rank(b));
+  const treaties = others.filter(p => !p.eliminated && player.peaceWith.includes(p.id)).length;
+  return (
+    <Modal title="外交" onClose={onClose} menuSurface>
+      <div className="diplomacy-body">
+        <div className="diplomacy-summary">
+          <span><Handshake />和约 {treaties}</span>
+          <span><Building2 />使馆 +{getIncomeBreakdown(game, 0).diplomacy} 星/回合</span>
+          <span>可支配 <ResourceIcon /><AnimatedNumber value={getSpendableStars(game, 0)} /></span>
+        </div>
+        {others.length ? others.map(other => <DiplomacyRow key={other.id} other={other}
+          game={game} busy={busy} onCommand={onCommand} />) : <p>探索地图，结识其他阵营。</p>}
+        <details className="diplomacy-guide">
+          <summary>关系、和约与使馆 <ChevronDown size={16} aria-hidden="true" /></summary>
+          <p>数值表示对方对我国的态度。每轮取影响最大的三项，最多变化 {relationStep} 点。箭头表示按当前局势预计的变化。</p>
+          <p>研究「筑垒战术」可提议和平，答复无需科技。提议期间仍可交战，交战将撤回提议。接受后双方停战，共用道路。</p>
+          <p>本轮或上轮发生敌对行动记为交战，中立时仍可互相攻击。解除和约会解散驻在对方境内的己方部队，己方现有部队本回合停止行动。</p>
+          {game.options.mode === "conquest" && <p>统治模式只有一方能获胜。只剩和约伙伴时，即使关系很好，缔约满五轮后对方也可能主动解约。</p>}
+          <p>研究「外交情报」后可向对方仍控制的首都派驻使馆，获得周围 3×3 视野。每座使馆每回合为双方各带来 2 星，和平时翻倍。交战会撤馆。</p>
+        </details>
+      </div>
+    </Modal>
+  );
+}

@@ -91,7 +91,7 @@ function onHomeGround(s: GameState, u: Unit) {
   return s.tiles[u.y * s.options.size + u.x].owner === u.owner;
 }
 
-function inRange(s: GameState, u: Unit, id: HeroId, radius: number) {
+function inRange(s: GameState, u: Pick<Unit, "x" | "y" | "owner">, id: HeroId, radius: number) {
   return s.units.some(ally => ally.owner === u.owner && ally.heroId === id && distance(ally, u) <= radius);
 }
 
@@ -134,7 +134,7 @@ export function heroMoveBonus(s: GameState, u: Unit, water: boolean) {
   return u.heroId === "linling" ? 1 : 0;
 }
 
-export function heroDefense(s: GameState, u: Unit) {
+export function heroDefense(s: GameState, u: Pick<Unit, "x" | "y" | "owner">) {
   return s.story && inRange(s, u, "batu", 1) ? 1.25 : 1;
 }
 

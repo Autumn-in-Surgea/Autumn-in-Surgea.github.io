@@ -1,27 +1,54 @@
 import { UNITS } from "../data/config";
 import { distance, neighbors } from "../map/generate";
 import { hashSeed } from "../map/random";
-import { applyAction, getAttackTargets, getReachableTiles, getUnitVision, previewCombat } from "../rules/engine";
+import { applyAction, getAttackTargets, getReachableTiles, getUnitVision, movementCost, previewCombat } from "../rules/engine";
 import type { Action, City, GameState, Unit } from "../types";
-import { incomingDamage, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, incomingDamage, nearPartner, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
 import { captureIncome, reserveForDelivery } from "./navigation";
 import type { AiProfile } from "./profiles";
 
 export interface SimulationBudget { used: number; limit: number }
 export interface AttackChoice { action: Extract<Action, {type: "ATTACK"}>; score: number }
 
-export function chooseAttack(s: GameState, k: Knowledge, u: Unit, normal: boolean, focus?: string): AttackChoice | undefined {
+export function chooseAttack(s: GameState, k: Knowledge, threats: ThreatMap, u: Unit, normal: boolean, focus?: string): AttackChoice | undefined {
   let best: AttackChoice | undefined;
+  const origin = u.y * s.options.size + u.x, here = s.tiles[origin];
+  const posted = here.cityId && here.owner === u.owner;
+  const holding = posted && !u.moved ? { ...u, hp: Math.min(u.maxHp, u.hp + 4) } : u;
   for (const target of getAttackTargets(k.view, u.id)) {
+    if (k.restrained.has(target.owner)) continue;
     const result = previewCombat(k.view, u.id, target.id);
+    if (!result.damage) continue;
     const killed = result.damage >= target.hp, lost = result.retaliation >= u.hp;
+    const tile = s.tiles[target.y * s.options.size + target.x];
+    const rescue = tile.cityId && tile.owner === k.player;
+    const advances = killed && UNITS[u.type].range === 1 &&
+      Number.isFinite(movementCost(k.view, u, here, tile, k.occupants));
+    if ((UNITS[u.type].skills.includes("splash") || (advances && u.type === "juggernaut")) &&
+      nearPartner(k, target)) continue;
+    const survivor = { ...u, hp: u.hp - result.retaliation };
+    const wounded = { ...target, hp: target.hp - result.damage };
+    const reply = incomingDamage(s, k, threats, survivor, advances ? tile.id : origin, wounded);
+    const lethal = lost || reply >= survivor.hp;
+    // Compare the next turn with doing nothing (including passive recovery).
+    // A forced advance can hand the centre to a second enemy even on a kill.
+    if (posted && !rescue) {
+      if (advances && threats.canOccupy.get(origin)?.some(id => id !== target.id)) continue;
+      if (!killed && (lost || result.retaliation > result.damage ||
+        (lethal && incomingDamage(s, k, threats, holding, origin) < holding.hp))) continue;
+    }
+    if (!rescue && !killed && result.retaliation >= result.damage * 2) continue;
     let score = result.damage * 2 - result.retaliation * (normal ? 1.5 : 0.8) +
       (killed ? 12 + UNITS[target.type].cost * 2 : 0) - (lost ? 16 + UNITS[u.type].cost * 3 : 0);
     if (normal) {
-      const tile = s.tiles[target.y * s.options.size + target.x];
-      const rescue = tile.cityId && tile.owner === k.player;
       // Do not let a focus marker turn a losing exchange into a charge.
       if (lost && !rescue) continue;
+      if (lethal && !rescue && !lost && !UNITS[u.type].skills.includes("escape")) {
+        const safeToHold = incomingDamage(s, k, threats, holding, origin) < holding.hp;
+        if (safeToHold && !killed && result.retaliation) continue;
+        if (safeToHold) score -= 12 + 3 * UNITS[u.type].cost;
+      }
+      if (!killed && score <= 0 && !rescue) continue;
       if (target.id === focus && (score > 0 || killed)) score += 12;
       if (rescue) score += 70;
       if (tile.cityId && tile.owner === target.owner && killed)
@@ -49,6 +76,7 @@ export function chooseAttack(s: GameState, k: Knowledge, u: Unit, normal: boolea
 export function chooseFocus(k: Knowledge): string | undefined {
   let best: string | undefined, bestScore = -Infinity;
   for (const target of k.enemies) {
+    if (k.restrained.has(target.owner)) continue;
     let damage = 0, attackers = 0;
     for (const u of k.own) {
       if (distance(u, target) > UNITS[u.type].range || u.attacked) continue;
@@ -79,15 +107,25 @@ export function chooseMove(
   const definition = UNITS[u.type];
   const dash = profile.coordinated && !u.attacked && definition.skills.includes("dash");
   const home = k.ownCities.find(c => c.x === u.x && c.y === u.y);
+  if (home && threats.canOccupy.has(current)) return;
   const clearQueue = home && !guard && reserveForDelivery(s,k,home);
+  const scouting = !guard && expanding(s, k);
+  // A direct route to an unclaimed village beats one extra strip of fog.
+  // When a closer scout is already on the way, continue surveying instead.
+  const claiming = scouting && before !== undefined && before <= 2 && k.cities.some(c =>
+    c.owner === null && !k.occupants.has(c.y * s.options.size + c.x) &&
+    distance(u, c) <= 4 && !k.own.some(other => !other.upkeep && other.capturedTurn === null &&
+      distance(other,c) < distance(u,c)));
   const candidateScores: { to: number; score: number; risk: number; opportunity: number }[] = [];
   for (const id of moves) {
     // This evaluator only scores the mover. Avoid spending another unit's
     // move or pulling an ally off a siege or guard assignment in that search.
     if (k.occupants.get(id)?.owner === u.owner) continue;
     const t = s.tiles[id], after = nav.get(id);
+    if (t.cityId && t.owner !== null && k.restrained.has(t.owner)) continue;
+    if ((u.type === "juggernaut" || (u.type === "giant" && t.building === "port")) && nearPartner(k,t)) continue;
     const risk = incomingDamage(s, k, threats, u, id);
-    let score = (before !== undefined && after !== undefined ? (before - after) * 9 : 0);
+    let score = (before !== undefined && after !== undefined ? (before - after) * (claiming ? 19 : 9) : 0);
     let discoveries = neighbors(s.tiles, s.options.size, t).filter((t) => !k.known.has(t.id)).length;
     if (profile.coordinated && getUnitVision(s, u, t) > 1) {
       const size = s.options.size;
@@ -97,11 +135,29 @@ export function chooseMove(
         if (!k.known.has(y * size + x)) discoveries += .6;
       }
     }
-    score += discoveries * (guard ? 0 : 2) + (t.ruin && !guard ? 15 : 0);
+    score += discoveries * (guard ? 0 : claiming ? 1 : 2) + (t.ruin && !guard ? 15 : 0);
     const city = t.cityId ? k.cities.find((c) => c.id === t.cityId) : undefined;
     if (city && city.owner !== k.player && (city.owner === null || !s.players[k.player].peaceWith.includes(city.owner))) {
       score += city.owner === null ? 36 : 28;
+      if (scouting && city.owner === null && risk < u.hp) score += 10;
       if (profile.coordinated) score += Math.min(16, (captureIncome(s, k, city) - 1) * 4);
+    }
+    if (scouting && !claiming && !risk && !t.cityId && !t.ruin && discoveries > 0) {
+      // Spread along different edges of explored terrain instead of filing
+      // behind a nearby scout. Do not read the contents of the unknown cells.
+      const nearby = k.own.reduce((d, ally) => ally === u || ally.upkeep ? d : Math.min(d, distance(ally, t)), 3);
+      score += (nearby - 2) * 3;
+      // Settlements cannot occupy the rim or touch an existing town.
+      // Rank unknown coordinates by this public spacing rule only.
+      const n = s.options.size;
+      const radius = getUnitVision(s, u, t);
+      for (let y = Math.max(1, t.y - radius); y <= Math.min(n - 2, t.y + radius); y++)
+        for (let x = Math.max(1, t.x - radius); x <= Math.min(n - 2, t.x + radius); x++) {
+          if (k.known.has(y * n + x) || k.cities.some(c => distance(c, { x,y }) < 3)) continue;
+          score += 2;
+        }
+      const inland = (p: Unit | typeof t) => Math.min(p.x, p.y, n-1-p.x, n-1-p.y, 3);
+      score += (inland(t) - inland(u)) * 3;
     }
     if (guard) {
       score += (distance(u, guard) - distance(t, guard)) * 18;
@@ -125,6 +181,7 @@ export function chooseMove(
     // from the nearest settlement. This bonus only orders simulations.
     let opportunity = 0;
     if (dash) for (const e of k.enemies) {
+      if (k.restrained.has(e.owner)) continue;
       if (distance(t,e) > definition.range) continue;
       opportunity = Math.max(opportunity, 23 + UNITS[e.type].cost +
         (e.hp <= definition.attack * 3 ? 14 : 0) + (e.id === focus ? 8 : 0));
@@ -150,7 +207,7 @@ export function chooseMove(
       let after = moved.state, knowledge = perceive(after);
       const attacker = knowledge.units.get(u.id);
       if (!attacker) continue;
-      const attack = chooseAttack(after, knowledge, attacker, true, focus);
+      const attack = chooseAttack(after, knowledge, threats, attacker, true, focus);
       if (attack && simulations.used < simulations.limit) {
         simulations.used++;
         const fought = applyAction(after, attack.action);

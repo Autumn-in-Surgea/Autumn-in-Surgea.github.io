@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { portraitTexture } from "../nations/_shared/pawns/face";
+import { portraitTexture, type FaceExpression } from "../nations/_shared/pawns/face";
 import { hasCrew } from "../nations/_shared/pawns/fleet";
 import { usePlaybackClock } from "./playbackClock";
 import { memo, useMemo, useRef, type RefObject } from "react";
@@ -91,19 +91,25 @@ function getGlaze(color: string, brightness: number) {
   return glaze;
 }
 
-const expressions = new Map<THREE.MeshStandardMaterial, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
-const storyExpressions = new Map<THREE.MeshStandardMaterial, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
-const alternatingExpressions = new Map<THREE.MeshStandardMaterial, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
+type Faces = Record<FaceExpression, THREE.MeshStandardMaterial>;
+const expressions = new Map<THREE.MeshStandardMaterial, Faces>();
+const storyExpressions = new Map<THREE.MeshStandardMaterial, Faces>();
+const alternatingExpressions = new Map<THREE.MeshStandardMaterial, Faces>();
 function faceMaterials(base: THREE.MeshStandardMaterial, story: boolean, alternate = false) {
   const cache = alternate ? alternatingExpressions : story ? storyExpressions : expressions;
-  let pair = cache.get(base);
-  if (!pair) {
-    pair = [base.clone(), base.clone()];
-    pair[0].map = portraitTexture(false,story,alternate);
-    pair[1].map = portraitTexture(true,story,alternate);
-    cache.set(base,pair);
+  let faces = cache.get(base);
+  if (!faces) {
+    const face = (expression: FaceExpression) => {
+      const material = base.clone();
+      // Even an exhausted pawn must read clearly during its brief last pose.
+      if (expression === "defeated") material.color.copy(foregroundMaterial.color);
+      material.map = portraitTexture(expression, story, alternate);
+      return material;
+    };
+    faces = { open: face("open"), blink: face("blink"), defeated: face("defeated") };
+    cache.set(base, faces);
   }
-  return pair;
+  return faces;
 }
 
 function phaseFor(id?: string) {
@@ -122,6 +128,7 @@ export const UnitModel = memo(function UnitModel({
   foreignTerritory = false,
   getGeometry,
   blinkKey,
+  defeatedAt,
   pose,
 }: {
   type: UnitType;
@@ -132,6 +139,7 @@ export const UnitModel = memo(function UnitModel({
   actionsSpent?: boolean;
   foreignTerritory?: boolean;
   blinkKey?: string;
+  defeatedAt?: number;
   pose?: RefObject<THREE.Group | null>;
   getGeometry: (type: UnitType, facing?: UnitFacing, heroId?: HeroId, companionId?: HeroId) => UnitGeometry;
 }) {
@@ -148,7 +156,7 @@ export const UnitModel = memo(function UnitModel({
   const body = spent ? spentMaterial : onForeignGround ? foreignMaterial : foregroundMaterial;
   const mesh = useRef<THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>>(null);
   const enamel = useRef<THREE.Mesh>(null), outline = useRef<THREE.Mesh>(null);
-  const [eyes,blink] = faceMaterials(body, !!heroId && hasCrew(type));
+  const faces = faceMaterials(body, !!heroId && hasCrew(type));
   const alternating = companionId === "oriha" && heroId === "myoukin" && hasCrew(type) && blinkKey
     ? faceMaterials(body,true,true) : undefined;
   const phase = phaseFor(blinkKey);
@@ -162,13 +170,14 @@ export const UnitModel = memo(function UnitModel({
     }
     if (outline.current) outline.current.geometry = outlineGeometry(sculpt);
     const beat = (clock.time + phase) % 4663;
-    mesh.current.material = blinkKey && beat < 123 ? alternating?.[1] ?? blink :
-      alternating && beat > 1850 && beat < 1973 ? alternating[0] : eyes;
+    mesh.current.material = defeatedAt !== undefined && clock.time >= defeatedAt ? faces.defeated :
+      blinkKey && beat < 123 ? alternating?.blink ?? faces.blink :
+      alternating && beat > 1850 && beat < 1973 ? alternating.open : faces.open;
   });
   const brightness = spent ? spentBrightness : onForeignGround ? foreignTerritoryBrightness : 1;
   return (
     <group dispose={null}>
-      <mesh {...foregroundProps} ref={mesh} geometry={geometry.body} material={eyes} castShadow receiveShadow />
+      <mesh {...foregroundProps} ref={mesh} geometry={geometry.body} material={faces.open} castShadow receiveShadow />
       <mesh {...foregroundProps} ref={enamel} geometry={geometry.enamel} material={getGlaze(color, brightness)} castShadow receiveShadow />
       {playerOwned && !spent && <mesh {...outlineProps} ref={outline} name="unit-outline-glow" geometry={outlineGeometry(geometry)} />}
     </group>

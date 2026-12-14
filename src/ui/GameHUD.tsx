@@ -78,6 +78,7 @@ export function GameHUD({
   const locked = busy || !!playbackStep || !!eventNotice;
   const canEndTurn = !locked && game.status === "playing" && game.currentPlayer === 0;
   const hint = showHints && !active && !notice && !aiError;
+  const offers = game.players[0].peaceOffers.length;
   const feedback = aiError || notice || (hint ? "选中单位，点高亮地块移动。" : "");
   const turnHint = busy ? "等待对手" : playbackStep ? "正在播放行动" : upgradePending ? "选择升级奖励" : undefined;
   const netLabel = netIncome < 0 ? `−${-netIncome}` : `+${netIncome}`;
@@ -156,7 +157,9 @@ export function GameHUD({
         </div>
         <nav className="hud-command-inner" aria-label="对局菜单">
           <HudAction icon={Settings2} label="设置" onClick={onSettings} />
-          <HudAction icon={Handshake} label="外交" onClick={onDiplomacy} />
+          <HudAction icon={Handshake} label="外交" onClick={onDiplomacy}
+            badge={offers || undefined} className={offers ? "hud-mail" : undefined}
+            title={offers ? `${offers} 份和平提议待答复` : undefined} />
           <HudAction icon={BookOpen} label="科技" title="科技树 (T)" onClick={onTech} />
           <button type="button" className="hud-end-turn" data-upgrade={upgradePending}
             title={turnHint} aria-description={turnHint} disabled={!canEndTurn}

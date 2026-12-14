@@ -3,8 +3,9 @@ import type { HeroId } from "../../../game/types";
 import type { NationId } from "../../types";
 import { storyPalette } from "./storyPalette";
 
-// The last column stays white for the rest of each miniature. The two rows
-// carry the same painting with open and closed lids, sharing the same UVs.
+// The last column stays white for the rest of each miniature. All three
+// expressions share the same cheek projection and the original model UVs.
+export type FaceExpression = "open" | "blink" | "defeated";
 const faces = {
   imperia:  { iris: "#8464ff", light: "#f7adff", hair: "#342447", slope: -3 },
   determia: { iris: "#198ee5", light: "#74fff2", hair: "#675d81", slope: -8 },
@@ -48,7 +49,7 @@ function fill(c: Painter, color: string, points: string) {
 
 // Artwork in a 440 × 360 coordinate system. Eyelashes and irises keep a strong
 // outline at board zoom. Specular dots face the same light across both eyes.
-function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
+function paint(c: Painter, id: NationId | HeroId, expression: FaceExpression) {
   const look = portraits[id], lash = "#20182f";
   const mature = id === "batu" || id === "eugene";
   c.lineCap = "round";
@@ -98,11 +99,18 @@ function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
     }
     if (id === "myoukin") oval(c,"#69376d",137,65,4);
     c.translate(85,25);
+    if (expression === "defeated") {
+      // The X mirror turns this inward-pointing fold into the other eye.
+      c.lineJoin = "round";
+      stroke(c,lash,16,"M37 -31 L-35 0 L37 31");
+      c.restore();
+      continue;
+    }
     if (mature || id === "yuqian") c.scale(1,id === "batu" ? .57 : .74);
     c.rotate(look.slope / 140);
     stroke(c,mature ? "#342032" : look.hair,mature ? 14 : 6,
       id === "batu" ? "M-38 -53 Q-8 -74 29 -86" : "M-32 -61 Q-8 -80 27 -65");
-    if (blink) {
+    if (expression === "blink") {
       stroke(c,lash,10,"M-41 16 Q-1 -20 41 11 L50 6");
       c.restore();
       continue;
@@ -131,6 +139,10 @@ function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
     stroke(c,"#723846",3,"M-20 43 Q9 53 28 39");
     c.restore();
   }
+  if (expression === "defeated") {
+    stroke(c,lash,11,"M191 269 H249");
+    return;
+  }
   // A reserved smile, a level line or an open grin reflect the five courts.
   c.translate(0,2);
   if (id === "ida" || id === "mira" || id === "linling") {
@@ -149,8 +161,8 @@ function paint(c: Painter, id: NationId | HeroId, blink: boolean) {
 }
 
 // Allocate the extra sheet only when a named character is actually rendered.
-const sheets = new Map<string, [CanvasTexture, CanvasTexture]>();
-export function portraitTexture(blink = false, story = false, alternate = false) {
+const sheets = new Map<string, Record<FaceExpression, CanvasTexture>>();
+export function portraitTexture(expression: FaceExpression = "open", story = false, alternate = false) {
   const key = alternate ? "alternating" : story ? "story" : "nation";
   let textures = sheets.get(key);
   if (!textures) {
@@ -161,27 +173,30 @@ export function portraitTexture(blink = false, story = false, alternate = false)
     // Retain the normalised UVs, including the blank white area of the model.
     const count = alternate ? Math.max(characters.indexOf("myoukin"),characters.indexOf("oriha")) + 1 : ids.length;
     surface.width = width * (count + 1);
-    surface.height = width * 2;
+    surface.height = width * 3;
     const context = surface.getContext("2d")!;
     context.fillStyle = "white";
     context.fillRect(0,0,surface.width,surface.height);
     for (const [column,id] of ids.slice(0,count).entries()) {
-      for (const row of [0,1]) {
+      for (const [row, face] of (["open","blink","defeated"] as const).entries()) {
         context.save();
         context.translate(column*width, row*width);
         context.scale(width/440,width/360);
-        paint(context,id,alternate && id === "oriha" ? row === 0 : row === 1);
+        paint(context,id,alternate && id === "oriha" && row < 2 ? (row ? "open" : "blink") : face);
         context.restore();
       }
     }
     const eyes = new CanvasTexture(surface);
-    eyes.repeat.x = (ids.length + 1)/(count + 1);
+    eyes.repeat.set((ids.length + 1)/(count + 1), 2/3);
+    eyes.offset.y = 1/3;
     eyes.colorSpace = SRGBColorSpace;
     eyes.anisotropy = 4;
     const closed = eyes.clone();
-    closed.offset.y = -.5;
-    textures = [eyes,closed];
+    closed.offset.y = 0;
+    const defeated = eyes.clone();
+    defeated.offset.y = -1/3;
+    textures = { open: eyes, blink: closed, defeated };
     sheets.set(key,textures);
   }
-  return textures[blink ? 1 : 0];
+  return textures[expression];
 }

@@ -69,6 +69,11 @@ export interface UnitCue {
   trained: boolean;
   dying: boolean;
 }
+/** The board clock is in ms, encounter timings are in seconds. A lethal
+ * counter can land well after the attacking pawn has made its first move. */
+export function unitDefeatedAt(cue: Pick<UnitCue, "dying" | "issuedAt" | "deathAt">) {
+  return cue.dying ? cue.issuedAt + (cue.deathAt ?? 0) * 1000 : undefined;
+}
 export interface PresentedUnit {
   unit: Unit;
   cue: UnitCue;

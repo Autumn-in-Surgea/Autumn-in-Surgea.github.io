@@ -281,6 +281,19 @@ export function deserializeGame(raw: string): GameState {
           !(player[field] as number[]).includes(id),
         "外交关系",
       );
+    if (player.relations !== undefined) {
+      for (const [key, value] of Object.entries(record(player.relations, "外交记忆"))) {
+        const other = Number(key);
+        const entry = record(value, "外交记忆");
+        check(playerIndex(other) && other !== id && key === String(other) &&
+          count(entry.value) && entry.value <= 100 && count(entry.metRound, 1) && entry.metRound <= round,
+        "外交记忆");
+        for (const field of ["attackedOn", "capturedOn", "offeredOn", "declinedOn", "signedOn", "brokeOn", "embassyOn"]) {
+          const date = entry[field];
+          check(date === undefined || (count(date, entry.metRound) && date <= round), "外交日期");
+        }
+      }
+    }
     check(
       count(player.lastAttackRound) && player.lastAttackRound <= round,
       "攻击回合",
@@ -618,6 +631,13 @@ export function deserializeGame(raw: string): GameState {
   }
   const state = game as unknown as GameState;
   check(isValidCampaign(state), "故事进度");
+  // A unilateral contact in an earlier save could deliver an offer without
+  // ever making the sender selectable. Restore the channel without a new gift.
+  for (const p of state.players) {
+    p.peaceOffers = p.peaceOffers.filter(other => !p.eliminated && !state.players[other].eliminated);
+    for (const q of state.players) if (!p.metPlayers.includes(q.id) &&
+      (p.peaceOffers.includes(q.id) || q.embassies.includes(p.id))) p.metPlayers.push(q.id);
+  }
   const characters = new Set<string>();
   for (const unit of state.units) {
     const id = unit.heroId;

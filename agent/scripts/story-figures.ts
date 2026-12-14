@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { HEROES, HERO_IDS } from "../../src/game/story/heroes";
-import { portraitTexture } from "../../src/nations/_shared/pawns/face";
+import { portraitTexture, type FaceExpression } from "../../src/nations/_shared/pawns/face";
 import { nationalUnits } from "../../src/nations/_shared/pawns";
 import { getNation, NATIONS } from "../../src/nations/registry";
 import { miniatureMaterial } from "../../src/scene/miniature";
 import { unitFacingYaw } from "../../src/scene/unitFacing";
 
-// Render the same cached body, enamel and blink textures used by GameScene.
+// Render the same cached body, enamel and facial expressions used by GameScene.
 // The atlas never needs a game or access to a save.
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setSize(768, 768);
@@ -23,7 +23,7 @@ material.metalness = .018;
 material.roughness = .84;
 const paint = material.clone();
 const view = document.querySelector<HTMLSelectElement>("#view")!;
-const blink = document.querySelector<HTMLInputElement>("#blink")!;
+const expression = document.querySelector<HTMLSelectElement>("#expression")!;
 const afloat = document.querySelector<HTMLInputElement>("#afloat")!;
 const single = document.querySelector<HTMLInputElement>("#single")!;
 const roster = document.querySelector<HTMLElement>("#roster")!;
@@ -41,7 +41,7 @@ function portraits() {
   else camera.position.set(-3.9,5.1,3.9);
   camera.lookAt(0,0,0);
   camera.updateMatrixWorld();
-  material.map = portraitTexture(blink.checked, true);
+  material.map = portraitTexture(expression.value as FaceExpression, true);
 
   const rosterIds = single.checked ? HERO_IDS : HERO_IDS.filter(id => id !== "oriha");
   roster.classList.toggle("single", single.checked);
@@ -98,5 +98,5 @@ function portraits() {
   }
 }
 
-view.onchange = blink.onchange = afloat.onchange = single.onchange = portraits;
+view.onchange = expression.onchange = afloat.onchange = single.onchange = portraits;
 portraits();

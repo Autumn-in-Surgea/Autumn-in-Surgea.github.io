@@ -2,7 +2,7 @@ import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
 import type { City, GameState, Tile, Unit } from "../types";
-import { frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
 
 /** A binary heap keeps map-wide navigation O(V log V), including 64² boards. */
@@ -30,9 +30,13 @@ class MinHeap {
 export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap): Map<string, City> {
   const orders = new Map<string, City>();
   if (s.options.difficulty === "easy") return orders;
-  const endangered = k.ownCities.filter((c) => threats.cityPressure.has(c.id))
-    .sort((a, b) => (threats.cityPressure.get(b.id)! + (b.capitalOf === k.player ? 5 : 0)) -
-      (threats.cityPressure.get(a.id)! + (a.capitalOf === k.player ? 5 : 0)));
+  const scouting = expanding(s, k);
+  const urgency = (city: City) => (threats.cityPressure.get(city.id) ?? 0) + (city.capitalOf === k.player ? 5 : 0);
+  const endangered = k.ownCities.filter(c => {
+    const id = c.y * s.options.size + c.x;
+    return threats.canOccupy.has(id) || (threats.cityPressure.has(c.id) &&
+      (!scouting || threats.byTile.has(id) || k.enemies.some(e => distance(c, e) <= 2)));
+  }).sort((a, b) => urgency(b) - urgency(a));
   for (const city of endangered) {
     // A unit cannot be delivered through a garrison. Keep the centre free
     // unless a visible opponent could step in before the reinforcement.
@@ -98,16 +102,24 @@ export function captureIncome(s: GameState, k: Knowledge, city: City): number {
   return Math.max(1, income);
 }
 
-export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: City): Map<number, number> {
+export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: City, withdrawFrom?: number): Map<number, number> {
   const values = new Map<number, number>(), heap = new MinHeap();
   const goal = (id: number, cost: number) => {
     if (cost >= (values.get(id) ?? Infinity)) return;
     values.set(id, cost); heap.push(id, cost);
   };
-  if (guard) goal(guard.y * s.options.size + guard.x, 0);
+  if (withdrawFrom !== undefined) {
+    // A treaty break disbands our troops across this border. Route to
+    // the nearest charted exit, even when it takes more than one turn.
+    for (const id of k.known) if (s.tiles[id].owner === withdrawFrom)
+      for (const tile of neighbors(s.tiles, s.options.size, s.tiles[id]))
+        if (k.known.has(tile.id) && tile.owner !== withdrawFrom && !k.occupants.has(tile.id)) goal(tile.id, 0);
+  } else if (guard) goal(guard.y * s.options.size + guard.x, 0);
   else {
+    const scouting = expanding(s, k);
     for (const c of k.cities) {
-      if (c.owner === k.player || (c.owner !== null && s.players[k.player].peaceWith.includes(c.owner))) continue;
+      if (c.owner === k.player || (c.owner !== null &&
+        (s.players[k.player].peaceWith.includes(c.owner) || k.restrained.has(c.owner)))) continue;
       if (UNITS[u.type].skills.includes("infiltrate") && c.owner !== null) {
         for (const tile of neighbors(s.tiles, s.options.size, c))
           if (k.known.has(tile.id)) goal(tile.id, 1);
@@ -115,6 +127,15 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
         const id = c.y * s.options.size + c.x;
         const rival = c.owner !== null;
         let cost = rival ? 2 : 0;
+        if (scouting && !rival && !k.occupants.has(id)) {
+          // Let the nearer explorer finish the trip. A reserved village
+          // remains a fallback if every other route ends at a barrier.
+          const d = distance(c, u);
+          const covered = d > 1 && k.own.some(other => other.id !== u.id && !other.upkeep &&
+            other.capturedTurn === null && !UNITS[other.type].skills.includes("water") &&
+            distance(other, c) < d && distance(other, c) <= 3);
+          cost += covered ? 5 : -2;
+        }
         if (s.options.difficulty !== "easy") {
           const planningTurns = AI_PROFILES[s.options.difficulty].economicHorizon;
           const horizon = s.options.mode === "score" ? Math.min(planningTurns, Math.max(1, s.options.maxRounds - s.round)) : planningTurns;
@@ -128,6 +149,7 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
           const contest = occupant?.owner === k.player ? 1 : occupant ? Math.min(2, UNITS[occupant.type].defense) : 0;
           cost += contest - incomeValue;
           if (rival && c.capitalOf === c.owner) cost -= 1.5;
+          if (rival && scouting && occupant && occupant.owner !== k.player) cost += 3;
         }
         goal(id, cost);
       }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { UNITS } from "../../src/game/data/config";
 import type { UnitType } from "../../src/game/types";
-import { portraitTexture } from "../../src/nations/_shared/pawns/face";
+import { portraitTexture, type FaceExpression } from "../../src/nations/_shared/pawns/face";
 import { nationalUnits } from "../../src/nations/_shared/pawns";
 import { NATIONS } from "../../src/nations/registry";
 import { miniatureMaterial } from "../../src/scene/miniature";
@@ -31,7 +31,7 @@ material.roughness = .84;
 const paint = material.clone();
 const select = document.querySelector<HTMLSelectElement>("#role")!;
 const viewpoint = document.querySelector<HTMLSelectElement>("#view")!;
-const blink = document.querySelector<HTMLInputElement>("#blink")!;
+const expression = document.querySelector<HTMLSelectElement>("#expression")!;
 const roster = document.querySelector<HTMLElement>("#roster")!;
 for (const [id, unit] of Object.entries(UNITS)) select.add(new Option(unit.name, id));
 
@@ -42,7 +42,7 @@ function portraits() {
   else camera.position.set(-3.9,5.1,3.9);
   camera.lookAt(0,0,0);
   camera.updateMatrixWorld();
-  material.map = portraitTexture(blink.checked);
+  material.map = portraitTexture(expression.value as FaceExpression);
   // Use one scale for all openings and a second, wider frame for the
   // complete roster. Changing the equipment must never resize the face.
   const figures = NATIONS.map(nation => {
@@ -92,5 +92,5 @@ function portraits() {
 
 select.onchange = portraits;
 viewpoint.onchange = portraits;
-blink.onchange = portraits;
+expression.onchange = portraits;
 portraits();

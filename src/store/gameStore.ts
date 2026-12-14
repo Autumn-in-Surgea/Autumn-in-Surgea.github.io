@@ -15,6 +15,27 @@ export { deserializeGame, serializeGame } from "./save";
 export type { MatchHistoryEntry } from "./matchHistory";
 
 const SAVE_KEY = "four-shades-of-autumn.save.v2";
+
+/** Read the actual end-of-round situation, even if the player resumed an
+ * AI turn from a checkpoint after an offer had already been delivered. */
+function turnBulletin(game: GameState) {
+  const p = game.players[0], last = game.round - 1;
+  const messages: string[] = [];
+  if (p.peaceOffers.length > 1) messages.push(`${p.peaceOffers.length} 份和平提议待答复`);
+  else if (p.peaceOffers.length) messages.push(`${game.players[p.peaceOffers[0]].name}提议和平`);
+  for (const id of p.metPlayers) {
+    const q = game.players[id], contact = q.relations?.[0];
+    if (!contact || q.eliminated) continue;
+    if (contact.brokeOn === last) messages.unshift(`${q.name}解除了和约`);
+    else if (contact.declinedOn === last) messages.push(`${q.name}婉拒了和平提议`);
+    else if (contact.signedOn === last && p.relations?.[id]?.offeredOn === last)
+      messages.push(`${q.name}接受了和平提议`);
+    else if (!p.peaceOffers.includes(id) && contact.embassyOn === last && q.embassies.includes(0))
+      messages.push(`${q.name}在我国设立大使馆`);
+  }
+  return messages.length ? "外交 · " + messages.join("，") : `第 ${game.round} 回合 · 轮到你了`;
+}
+
 const SETTINGS_KEY = "four-shades-of-autumn.settings.v1";
 export interface Settings {
   sound: boolean;
@@ -341,7 +362,7 @@ export const useGameStore = create<Store>((set, get) => {
           const next = get().game;
           set({
             busy: false,
-            notice: get().notice || (next?.status === "playing" ? `第 ${next.round} 回合 · 轮到你了` : ""),
+            notice: get().notice || (next?.status === "playing" ? turnBulletin(next) : ""),
           });
         } catch (error) {
           if (currentGeneration !== generation) return;

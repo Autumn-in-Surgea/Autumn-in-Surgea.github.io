@@ -154,7 +154,7 @@ const thatch = { stone: "#ffdc9c", roof: "#b95c38", trim: "#db914c", dark: "#674
 type Companions = (model: Miniature, stage: number, enamel: string) => void;
 
 function city(country: NationId, color: string, level: number, capital: boolean,
-  walls: boolean, variant: number, simple: boolean, companions?: Companions) {
+  walls: boolean, layoutSeed: number, simple: boolean, companions?: Companions) {
   const stage = Math.min(level, 6);
   const m = new Miniature();
   const p = stage ? glazes(country, color) : { country, ...thatch, accent: porcelain };
@@ -164,7 +164,7 @@ function city(country: NationId, color: string, level: number, capital: boolean,
   if (stage) landmarks[country](lot, stage);
   else village(lot);
   if (companions) companions(m, stage, color);
-  else cityBlocks(m, p, stage, variant, simple);
+  else cityBlocks(m, p, stage, layoutSeed, simple);
   if (stage && walls) fortifications(m, p, simple);
   if (stage && capital) standard(m, p, stage, h, simple);
   // Leave a strip outside the lots for the rampart, keeping each roof and
@@ -173,11 +173,9 @@ function city(country: NationId, color: string, level: number, capital: boolean,
   return m.finish().scale(w, 1, w);
 }
 
-export const cityVariantCount = 4;
-
 export function nationalCity(country: NationId) {
-  return (color: string, level: number, capital: boolean, walls: boolean, variant = 0, simple = false) =>
-    city(country, color, level, capital, walls, variant, simple);
+  return (color: string, level: number, capital: boolean, walls: boolean, layoutSeed = 0, simple = false) =>
+    city(country, color, level, capital, walls, layoutSeed, simple);
 }
 
 export function danubianCity(color: string, level: number, capital: boolean, walls: boolean,

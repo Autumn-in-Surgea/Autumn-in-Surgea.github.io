@@ -1,0 +1,68 @@
+import { BufferGeometry } from "three";
+import { expect, it, vi } from "vitest";
+import { CityGeometryCache } from "../../src/scene/cityGeometryCache";
+
+function mesh() {
+  const geometry = new BufferGeometry();
+  vi.spyOn(geometry, "dispose");
+  return geometry;
+}
+
+it("reuses both detail levels across panning, then retires the off-screen city together", async () => {
+  const cache = new CityGeometryCache();
+  cache.keep(new Set(["city", "other"]));
+  const near = cache.get("city", false, mesh);
+  const far = cache.get("city", true, mesh);
+  const other = cache.get("other", true, mesh);
+  expect(far).not.toBe(near);
+  const release = cache.retain("city");
+  release();
+  await Promise.resolve();
+  expect(cache.get("city", true, mesh)).toBe(far);
+  expect(cache.get("city", false, mesh)).toBe(near);
+  cache.keep(new Set(["other"]));
+  await Promise.resolve();
+  expect(near.dispose).toHaveBeenCalledOnce();
+  expect(far.dispose).toHaveBeenCalledOnce();
+  expect(other.dispose).not.toHaveBeenCalled();
+});
+
+it("keeps an outgoing city through a model exchange even if it mounts after the new one", async () => {
+  const cache = new CityGeometryCache();
+  const previous = cache.get("villagers", false, mesh);
+  const current = cache.get("settled", false, mesh);
+  cache.keep(new Set(["settled"]));
+  const incoming = cache.retain("settled");
+  const outgoing = cache.retain("villagers");
+  await Promise.resolve();
+  expect(previous.dispose).not.toHaveBeenCalled();
+  outgoing();
+  const remounted = cache.retain("villagers");
+  await Promise.resolve();
+  expect(previous.dispose).not.toHaveBeenCalled();
+  remounted();
+  incoming();
+  await Promise.resolve();
+  expect(previous.dispose).toHaveBeenCalledOnce();
+  expect(current.dispose).not.toHaveBeenCalled();
+});
+
+it("survives a StrictMode cleanup and releases both detail levels on scene exit", async () => {
+  const cache = new CityGeometryCache();
+  const near = cache.get("city", false, mesh);
+  const far = cache.get("city", true, mesh);
+  const mount = () => {
+    const unmount = cache.retain("city");
+    cache.keep(new Set(["city"]));
+    return () => { cache.keep(new Set()); unmount(); };
+  };
+  mount()();
+  const remove = mount();
+  await Promise.resolve();
+  expect(near.dispose).not.toHaveBeenCalled();
+  expect(far.dispose).not.toHaveBeenCalled();
+  remove();
+  await Promise.resolve();
+  expect(near.dispose).toHaveBeenCalledOnce();
+  expect(far.dispose).toHaveBeenCalledOnce();
+});

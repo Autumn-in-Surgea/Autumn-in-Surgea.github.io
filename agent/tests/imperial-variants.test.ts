@@ -1,7 +1,7 @@
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../../src/game/data/config";
-import { MODEL_SETS, structureVariant } from "../../src/nations/models";
+import { cityLayoutSeed, MODEL_SETS } from "../../src/nations/models";
 import { danubianCity } from "../../src/nations/_shared/danubian/cities";
 import { cityAppearance } from "../../src/scene/factionModels";
 import { deserializeGame, serializeGame } from "../../src/store/save";
@@ -39,7 +39,7 @@ function roofPlan(geometry: BufferGeometry, material: MeshBasicMaterial) {
 }
 
 describe("Imperial architecture variations", () => {
-  it.each([0, 1, 2, 3, 4, 5, 6])("provides four city silhouettes within the square at stage %i", level => {
+  it.each([0, 1, 2, 3, 4, 5, 6])("keeps sampled city silhouettes within the square at stage %i", level => {
     const base = MODEL_SETS.danubian.city("#937051", level, level > 0, level > 0);
     verifyVariations(base, variant => MODEL_SETS.imperia.city("#937051", level, level > 0, level > 0, variant));
   });
@@ -101,10 +101,10 @@ describe("Imperial architecture variations", () => {
     const oldSave = JSON.parse(serializeGame(game));
     for (const tile of oldSave.game.tiles) delete tile.terrainVariant;
     const restored = deserializeGame(JSON.stringify(oldSave));
-    const choices = game.cities.map(city => structureVariant(MODEL_SETS.imperia, game.options.seed, city));
-    expect(new Set(choices)).toEqual(new Set([0, 1, 2, 3]));
-    expect(restored.cities.map(city => structureVariant(MODEL_SETS.imperia, restored.options.seed, city))).toEqual(choices);
-    expect(restored.cities.map(city => structureVariant(MODEL_SETS.imperia, "different-seed", city))).not.toEqual(choices);
+    const choices = game.cities.map(city => cityLayoutSeed(game.options.seed, city));
+    expect(new Set(choices).size).toBe(game.cities.length);
+    expect(restored.cities.map(city => cityLayoutSeed(restored.options.seed, city))).toEqual(choices);
+    expect(restored.cities.map(city => cityLayoutSeed("different-seed", city))).not.toEqual(choices);
   });
 
   it("uses the terrain nation's village model then switches to the current owner's models", () => {
@@ -114,7 +114,7 @@ describe("Imperial architecture variations", () => {
     expect(cityAppearance(game.players, { ...neutral, owner: 0 }, "nosta").modelSet).toBe("imperia");
     const nosta = game.players.find(player => player.civilization === "nosta")!;
     expect(cityAppearance(game.players, { ...neutral, owner: nosta.id }, "imperia").modelSet).toBe("nosta");
-    expect(structureVariant(MODEL_SETS.nosta, game.options.seed, neutral))
-      .toBe(structureVariant(MODEL_SETS.imperia, game.options.seed, neutral));
+    const captured = { ...neutral, owner: nosta.id, level: 1 };
+    expect(cityLayoutSeed(game.options.seed, captured)).toBe(cityLayoutSeed(game.options.seed, neutral));
   });
 });

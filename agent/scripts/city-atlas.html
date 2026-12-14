@@ -11,11 +11,11 @@
     a { color: #155889 } canvas { display: block; width: 100% }
   </style>
   <form>
-    <label>街区样式
-      <select id="variant">
-        <option value="0">一</option><option value="1">二</option><option value="2">三</option><option value="3">四</option>
-      </select>
-    </label>
+    <label>地图种子 <input id="seed" value="西陆" size="12"></label>
+    <label>X <input id="x" type="number" min="0" max="79" value="5"></label>
+    <label>Y <input id="y" type="number" min="0" max="79" value="5"></label>
+    <button type="button" id="next">换一处城址</button>
+    <label><input id="simple" type="checkbox"> 远景</label>
     <label><input id="capital" type="checkbox" checked> 首都旗</label>
     <label><input id="walls" type="checkbox"> 城墙</label>
     <a id="download" download="cities.png">保存图集</a>

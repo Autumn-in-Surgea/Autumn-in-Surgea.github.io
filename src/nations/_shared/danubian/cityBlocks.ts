@@ -1,6 +1,7 @@
 import type { Miniature } from "../../../scene/miniature";
 import { colonnade, office } from "../../determia/blocks";
 import { Lot, porcelain, type Glazes } from "./cityMasonry";
+import { cityPlan } from "./cityPlan";
 import { cupola, mansard } from "./cityRoofs";
 import { courtFurniture, streetDetails } from "./streets";
 
@@ -106,30 +107,6 @@ function streetHouse(lot: Lot, stage: number, index: number) {
 
 const wood = "#ae5533";
 
-// Small towns form an L around the square. Streets remain unpaved and the
-// low, nearest lots leave the city name and a garrison visible.
-type Plot = [x: number, z: number, width: number, depth: number, scale: number];
-const squares: Plot[][] = [
-  [[.354, -.144, .257, .578, .90], [-.172, .339, .543, .264, .60]],
-  [[.362, -.297, .239, .344, .64], [.195, .326, .529, .220, .88], [-.296, .335, .284, .264, .54]],
-  [[.348, .131, .229, .616, .72], [-.240, .352, .45, .231, .93], [.351, -.337, .231, .245, .52]],
-  [[.340, -.291, .218, .300, .92], [.343, .039, .246, .261, .60], [-.016, .342, .462, .251, .53]],
-];
-
-const streets: Plot[][] = [
-  [[.358, -.144, .232, .578, .87], [-.194, .340, .524, .249, .57], [.307, .337, .324, .253, .68]],
-  [[.347, -.267, .222, .369, .53], [-.305, .336, .288, .278, .86], [.205, .354, .548, .227, .92]],
-  [[.355, .135, .245, .654, .65], [.349, -.352, .225, .229, .98], [-.157, .327, .482, .247, .78]],
-  [[.342, -.290, .241, .324, .76], [.348, .043, .253, .24, .88], [-.100, .33, .728, .209, .51]],
-];
-
-const districts: Plot[][] = [
-  [[.35, -.31, .239, .319, .98], [.353, .025, .241, .245, .69], [-.244, .343, .438, .228, .54], [.243, .333, .399, .264, .81]],
-  [[.36, -.305, .216, .268, .66], [.34, .147, .237, .628, .79], [-.323, .332, .302, .266, .90], [.031, .331, .301, .23, .44]],
-  [[.354, -.135, .246, .612, .75], [.337, .325, .243, .226, .56], [-.310, .338, .279, .271, .67], [.018, .333, .26, .261, .91]],
-  [[.353, -.27, .21, .355, .48], [.333, .051, .243, .212, .84], [-.226, .351, .409, .227, .82], [.257, .327, .376, .261, .50]],
-];
-
 // Add real occupied storeys below the upper floors. A stretched roof, clock
 // dial or window moulding would change the proportions of the national style.
 export function onPodium(lot: Lot, rise: number) {
@@ -160,46 +137,26 @@ export function onPodium(lot: Lot, rise: number) {
   return new Lot(m, p, x, z, width, depth, height - rise, simple, rise);
 }
 
-export function cityBlocks(m: Miniature, p: Glazes, stage: number, variant: number, simple: boolean) {
-  if (stage < 5) {
-    const plans = stage < 3 ? squares : stage === 3 ? streets : districts;
-    const height = [.24, .347, .399, .502, .574][stage];
-    for (const [i, [x, z, w, d, scale]] of plans[variant].entries())
-      streetHouse(new Lot(m, p, x, z, w, d, height * scale, simple), stage, i + variant);
-    if (!simple) courtFurniture(m, p, stage);
-    return;
-  }
-
-  // Repeat the same limestone and muted window glass around the perimeter.
-  // The centre keeps the national finish, so the tower reads above a busy block.
+export function cityBlocks(m: Miniature, p: Glazes, stage: number, seed: number, simple: boolean) {
+  // Keep the coloured bank and arcades at the centre. The surrounding
+  // offices share limestone, muted window glass and a dark cornice.
   const street = { ...p, stone: "#f8eacf", glass: "#49657e", dark: "#37435c" };
-  // Shop houses rise into a belt of offices. Step down towards the camera
-  // (-X, +Z) and leave a lower shoulder at the far corner behind the crown.
   const towers = stage === 6;
-  const heights = towers ? [.655, .784, .94, 1.104] : [.342, .437, .524, .629];
-  const front = towers ? [.484, .546, .62, .681] : [.3, .346, .379, .42];
-  for (let i = 0; i < 12; i++) {
-    const edge = Math.floor(i / 3);
-    const u = (i % 3) * .25 - .375;
-    const [x, z] = [[-.375, u], [u, .375], [.375, -u], [-u, -.375]][edge];
-    const size = (i + variant) % 3 ? .225 : .236;
-    const tier = (i * 3 + edge * 2 + variant) % 4;
-    const near = x < 0 && z > 0;
-    const height = near ? front[tier] : heights[tier];
-    const h = i === 9 ? Math.min(height, towers ? .939 : .562) : height;
-    const rise = h * (towers ? .36 : .47);
-    streetHouse(onPodium(new Lot(m, street, x, z, size, size, h, simple), rise), stage, i + variant);
+  for (const { kind, x, z, width, depth, height, style } of cityPlan(seed, stage)) {
+    const lot = new Lot(m, kind === "office" ? street : p, x, z, width, depth, height, simple);
+    if (kind === "house") {
+      streetHouse(lot, stage, style);
+    } else if (kind === "office") {
+      streetHouse(onPodium(lot, height * (towers ? .36 : .47)), stage, style);
+    } else if (kind === "bank") {
+      const bank = onPodium(lot, towers ? .31 : .224);
+      if (p.country === "imperia") {
+        bank.facade(p.stone, 0, .62, .898, .921, 3, 2);
+        cupola(bank, .62, 1, towers ? p.roof : p.accent);
+      } else streetHouse(bank, stage, style);
+    } else {
+      streetHouse(onPodium(lot, towers ? .296 : .223), stage, style);
+    }
   }
-  // A second, lower landmark and two arcade houses complete the four
-  // central lots, with a crossroads under the neighbouring clock tower.
-  const bank = onPodium(new Lot(m, p, .147, -.08, .158, .275, towers ? 1.063 : .765, simple),
-    towers ? .31 : .224);
-  if (p.country === "imperia") {
-    bank.facade(p.stone, 0, .62, .898, .921, 3, 2);
-    cupola(bank, .62, 1, towers ? p.roof : p.accent);
-  } else streetHouse(bank, stage, variant);
-  for (const s of [-1, 1]) streetHouse(
-    onPodium(new Lot(m, p, s * .119, .148, .208, .16, (towers ? .829 : .625) - .05 * s, simple),
-      towers ? .296 : .223),
-    stage, s + variant + 2);
+  if (stage < 5 && !simple) courtFurniture(m, p, stage);
 }

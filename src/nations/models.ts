@@ -7,16 +7,15 @@ import { models as rina, terrain as rinaTerrain } from "./rina/models";
 import type { NationId } from "./registry";
 import type { TerrainAssets } from "./terrainAssets";
 import { DEFAULT_TERRAIN_VARIANT } from "./types";
-import { seededRandom } from "../game/map/random";
+import { hashSeed } from "../game/map/random";
 import type { Position } from "../game/types";
 
 export interface NationModels {
   unit: typeof danubianModels.unit;
   weaponMuzzles?: typeof danubianModels.weaponMuzzles;
   labelHeight: typeof danubianModels.labelHeight;
-  city: (color: string, level: number, capital: boolean, walls: boolean, variant?: number, simple?: boolean) => ReturnType<typeof danubianModels.city>;
+  city: (color: string, level: number, capital: boolean, walls: boolean, layoutSeed?: number, simple?: boolean) => ReturnType<typeof danubianModels.city>;
   building: typeof danubianModels.building;
-  structureVariantCount?: number;
 }
 export const MODEL_SETS = {
   // Free-mode custom countries borrow the imperial sculpt and paint their own enamel.
@@ -30,11 +29,9 @@ export const MODEL_SETS = {
 
 export type ModelSetId = keyof typeof MODEL_SETS;
 
-export function structureVariant(models: NationModels, seed: string, { x, y }: Position) {
-  const count = models.structureVariantCount;
-  if (!count) return undefined;
-  // Coordinates remain stable through upgrades, replay, and both old and new saves.
-  return Math.floor(seededRandom(`${seed}:sculpture:${x}:${y}`)() * count);
+// A city's site remains stable through upgrades, ownership changes and reloads.
+export function cityLayoutSeed(seed: string, { x, y }: Position) {
+  return hashSeed(`${seed}:sculpture:${x}:${y}`);
 }
 
 export const TERRAIN_ASSETS: Record<NationId, TerrainAssets> = {

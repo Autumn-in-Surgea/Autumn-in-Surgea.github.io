@@ -1864,7 +1864,7 @@ export default function GameScene(props: GameSceneProps) {
             }
           >
             <MapLabelStyle.Provider value={labelStyle}>
-              <WorldModelLibrary>
+              <WorldModelLibrary game={props.game}>
                 <World {...props} badges={badges} badgeElements={badgeElements} />
               </WorldModelLibrary>
             </MapLabelStyle.Provider>

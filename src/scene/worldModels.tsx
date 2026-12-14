@@ -1,25 +1,34 @@
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3, type BufferGeometry, type Group, type MeshStandardMaterial } from "three";
 import { windmillHub, windmillRotor } from "../nations/_shared/danubian/workyards";
 import { usePlaybackClock } from "./playbackClock";
-import type { BuildingId, City, Player, Resource, Tile } from "../game/types";
+import type { BuildingId, City, GameState, Player, Resource, Tile } from "../game/types";
 import { resourceTurn, siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { getNation, factionForOwner } from "../nations/registry";
-import { getTerrainAssets, representativeTerrain, structureVariant, type NationModels } from "../nations/models";
+import { cityLayoutSeed, getTerrainAssets, representativeTerrain } from "../nations/models";
 import { cityAppearance, boardColorForOwner, MODEL_SETS } from "./factionModels";
+import { CityGeometryCache } from "./cityGeometryCache";
 import { useTerritoryMaterial } from "./territoryMaterials";
 import { makeGlowGeometry, resourceSilhouetteMask, silhouetteGlowProps, writeSilhouette } from "./silhouetteGlow";
 
-const Library = createContext<Map<string, BufferGeometry> | null>(null);
+const Library = createContext<{ common: Map<string, BufferGeometry>; cities: CityGeometryCache } | null>(null);
 
 // Share prototypes between equal tiles, including during panning. Their lifetime
 // is one scene so customized faction colours do not accumulate between matches.
-export function WorldModelLibrary({ children }: { children: ReactNode }) {
-  const [models] = useState(() => new Map<string, BufferGeometry>());
-  useEffect(() => () => { for (const geometry of models.values()) geometry.dispose(); }, [models]);
+export function WorldModelLibrary({ game, children }: { game: GameState; children: ReactNode }) {
+  const [models] = useState(() => ({ common: new Map<string, BufferGeometry>(), cities: new CityGeometryCache() }));
+  useLayoutEffect(() => {
+    const keys = game.cities.map(city => {
+      const tile = game.tiles[city.y * game.options.size + city.x];
+      return cityModel(city, game.players, game.options.seed, tile.terrainVariant).key;
+    });
+    models.cities.keep(new Set(keys));
+    return () => models.cities.keep(new Set());
+  }, [models, game]);
+  useEffect(() => () => { for (const geometry of models.common.values()) geometry.dispose(); }, [models]);
   return <Library.Provider value={models}>{children}</Library.Provider>;
 }
 
@@ -42,7 +51,7 @@ function Sculpture({ modelKey, build, highlight = false }: {
   build: () => BufferGeometry;
   highlight?: boolean;
 }) {
-  const models = useContext(Library)!;
+  const models = useContext(Library)!.common;
   const material = useTerritoryMaterial();
   let geometry = models.get(modelKey);
   if (!geometry) {
@@ -136,17 +145,25 @@ export function NativeStock({ tile, kind, section, simple }: {
     build={() => terrain.mineSeams(section, simple)} />;
 }
 
+function cityModel(city: City, players: readonly Player[], seed: string, terrainVariant: Tile["terrainVariant"]) {
+  const { modelSet, color: savedColor, level, capital, walls } = cityAppearance(players, city, terrainVariant);
+  // Previously saved campaigns carry the old palette. Repaint without touching their serialized fields.
+  const color = city.owner === null ? savedColor : getNation(players[city.owner]?.civilization)?.color ?? savedColor;
+  const layout = cityLayoutSeed(seed, city);
+  const key = `${modelSet}:${color}:${level}:${capital}:${walls}:${layout}`;
+  return { key, modelSet, color, level, capital, walls, layout };
+}
+
 export const CityModel = memo(function CityModel({ city, players, seed, terrainVariant, simple }: {
   simple: boolean;
   city: City; players: readonly Player[]; seed: string; terrainVariant: Tile["terrainVariant"];
 }) {
-  const { modelSet, color: savedColor, level, capital, walls } = cityAppearance(players, city, terrainVariant);
-  // Previously saved campaigns carry the old palette. Repaint without touching their serialized fields.
-  const color = city.owner === null ? savedColor : getNation(players[city.owner]?.civilization)?.color ?? savedColor;
-  const models: NationModels = MODEL_SETS[modelSet];
-  const variant = structureVariant(models, seed, city);
-  return <Sculpture modelKey={`city:${modelSet}:${color}:${level}:${capital}:${walls}:${variant ?? ""}:${simple}`}
-    build={() => models.city(color, level, capital, walls, variant, simple)} />;
+  const cache = useContext(Library)!.cities;
+  const material = useTerritoryMaterial();
+  const { key, modelSet, color, level, capital, walls, layout } = cityModel(city, players, seed, terrainVariant);
+  const geometry = cache.get(key, simple, () => MODEL_SETS[modelSet].city(color, level, capital, walls, layout, simple));
+  useLayoutEffect(() => cache.retain(key), [cache, key]);
+  return <mesh geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
 });
 
 const rotorAxis = new Vector3(-Math.SQRT1_2, 0, Math.SQRT1_2);

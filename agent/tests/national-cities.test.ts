@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Mesh, OrthographicCamera, Raycaster, Vector3, type BufferGeometry } from "three";
-import { MODEL_SETS, structureVariant } from "../../src/nations/models";
+import { cityLayoutSeed, MODEL_SETS } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
 import { glazes, Lot } from "../../src/nations/_shared/danubian/cityMasonry";
+import { cityPlan } from "../../src/nations/_shared/danubian/cityPlan";
 import { civicLandmark } from "../../src/nations/determia/landmark";
 import { nation as determia } from "../../src/nations/determia";
 import { cityRoofHeight } from "../../src/scene/buildingVisualTier";
@@ -42,16 +43,36 @@ describe("national skylines", () => {
     }
   });
 
-  it("selects all four district layouts for every nation", () => {
-    for (const nation of NATIONS) {
-      const models = MODEL_SETS[nation.id];
-      const choices = Array.from({ length: 64 }, (_, x) =>
-        structureVariant(models, "national-skylines", { x, y: 1 }));
-      expect(new Set(choices)).toEqual(new Set([0, 1, 2, 3]));
+  it.each([0, 1, 2, 3, 4, 5, 6])("combines parcels, elevations and styles around a clear landmark at stage %i", stage => {
+    const sites = new Set<string>(), roofs = new Set<string>();
+    for (let x = 0; x < 64; x++) {
+      const seed = cityLayoutSeed("national-skylines", { x, y: 1 });
+      const plots = cityPlan(seed, stage);
+      expect(cityPlan(seed, stage)).toEqual(plots);
+      sites.add(JSON.stringify(plots.map(p => [p.x, p.z, p.width, p.depth])));
+      roofs.add(plots.map(p => p.style).join(","));
+      const occupied = [stage < 5
+        ? { x: -.116, z: -.119, width: .598, depth: .54 }
+        : { x: -.091, z: -.092, width: .268, depth: .277 }];
+      for (const p of plots) {
+        expect(Math.abs(p.x) + p.width / 2).toBeLessThan(.5);
+        expect(Math.abs(p.z) + p.depth / 2).toBeLessThan(.5);
+        expect(occupied.every(q => Math.abs(p.x - q.x) > (p.width + q.width) / 2 ||
+          Math.abs(p.z - q.z) > (p.depth + q.depth) / 2)).toBe(true);
+        occupied.push(p);
+      }
+      if (stage >= 5) {
+        const offices = plots.filter(p => p.kind === "office");
+        expect(offices).toHaveLength(12);
+        const front = offices.filter(p => p.x < 0 && p.z > 0);
+        expect(Math.max(...front.map(p => p.height))).toBeLessThan(stage === 5 ? .43 : .69);
+      }
     }
+    expect(sites.size).toBe(64);
+    expect(roofs.size).toBeGreaterThan(16);
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6])("sculpts four layouts per country at stage %i in one tile", level => {
+  it.each([0, 1, 2, 3, 4, 5, 6])("sculpts distinct city layouts per country at stage %i in one tile", level => {
     const layouts = new Set<number>();
     for (const nation of NATIONS) {
       const models = MODEL_SETS[nation.id];

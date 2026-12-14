@@ -1,13 +1,16 @@
 // npm run dev → /agent/scripts/city-atlas.html. The comparison sheet is
 // generated from the actual meshes and stays outside the release bundle.
 import * as THREE from "three";
-import { MODEL_SETS, getTerrainAssets } from "../../src/nations/models";
+import { MODEL_SETS, cityLayoutSeed, getTerrainAssets } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
 import { miniatureMaterial } from "../../src/scene/miniature";
 import { terrainCapOffset } from "../../src/scene/terrainElevation";
 
 const atlas = document.querySelector("canvas")!;
-const variant = document.querySelector<HTMLSelectElement>("#variant")!;
+const seed = document.querySelector<HTMLInputElement>("#seed")!;
+const column = document.querySelector<HTMLInputElement>("#x")!;
+const rowNumber = document.querySelector<HTMLInputElement>("#y")!;
+const simple = document.querySelector<HTMLInputElement>("#simple")!;
 const capital = document.querySelector<HTMLInputElement>("#capital")!;
 const walls = document.querySelector<HTMLInputElement>("#walls")!;
 const link = document.querySelector<HTMLAnchorElement>("#download")!;
@@ -50,6 +53,7 @@ function text(value: string, x: number, y: number, size: number, small = false) 
 }
 
 function draw() {
+  const site = cityLayoutSeed(seed.value, { x: +column.value, y: +rowNumber.value });
   paper.fillStyle = "#edf2f3";
   paper.fillRect(0, 0, atlas.width, atlas.height);
   text("西陆经略", 84, 42, 23);
@@ -82,7 +86,7 @@ function draw() {
     plinth.scale.set(.984, .24, .984);
     scene.add(top, plinth);
     for (let level = late ? 4 : 0; level < levels.length; level++) {
-      const mesh = MODEL_SETS[nation.id].city(nation.color, level, capital.checked, walls.checked, +variant.value);
+      const mesh = MODEL_SETS[nation.id].city(nation.color, level, capital.checked, walls.checked, site, simple.checked);
       const city = new THREE.Mesh(mesh, miniatureMaterial);
       city.castShadow = city.receiveShadow = true;
       scene.add(city);
@@ -111,4 +115,8 @@ function draw() {
 Promise.all([document.fonts.load("700 22px Han"), document.fonts.load("400 15px Han")]).then(() => {
   draw();
   document.querySelector("form")!.addEventListener("change", draw);
+  document.querySelector("#next")!.addEventListener("click", () => {
+    column.value = String((+column.value + 1) % 80);
+    draw();
+  });
 });

@@ -95,7 +95,10 @@ function streetHouse(lot: Lot, stage: number, index: number) {
         lot.course(glaze, .68, .808, 1, 1, 0, 0, "hip");
         lot.course(dark, .803, .938, .444);
         lot.course(glaze, .917, 1, .593, .592, 0, 0, "hip");
-      } else lot.course(glaze, .68, 1, 1, 1, 0, 0, index % 2 ? "hip" : "spire");
+      } else if (index % 2) {
+        // The detailed roof has a separate cap at 1.
+        lot.course(glaze, .68, lot.simple ? 1 : .997, 1, 1, 0, 0, "hip");
+      } else lot.course(glaze, .68, 1, 1, 1, 0, 0, "spire");
       break;
   }
   if (!lot.simple) streetDetails(lot, stage, index, glaze, wall);
@@ -139,8 +142,9 @@ export function onPodium(lot: Lot, rise: number) {
   }
   const span = p.country === "rina" ? .857 : .925;
   const arched = p.country === "ida";
-  base.course(p.stone, 0, 1, span);
-  if (!simple) base.course(porcelain, 1 - .127 / floors, 1, span + .042);
+  const capBase = simple ? 1 : 1 - .127 / floors;
+  base.course(p.stone, 0, capBase, span);
+  if (!simple) base.course(porcelain, capBase, 1, span + .042);
   for (const side of [true, false]) {
     const offset = span / 2;
     for (let f = 0; f < floors; f++) {

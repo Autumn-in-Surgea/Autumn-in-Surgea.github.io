@@ -53,7 +53,8 @@ export function sheaf(m: Miniature, x: number, z: number, index: number) {
     }
     m.part("gem","#fff391",...point(top+.01),.025,.057,.024,0,-yaw,-k*.17);
   }
-  m.part("octagon","#c97627",x,.08,z,.13,.029,.105,0,-yaw);
+  // The gold binding covers the collar's top face, with .0005 clearance.
+  m.part("octagon","#c97627",x,.07975,z,.13,.0285,.105,0,-yaw);
   m.part("octagon","#ffcb52",x,.09,z,.134,.009,.107,0,-yaw);
 }
 

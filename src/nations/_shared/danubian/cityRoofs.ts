@@ -58,7 +58,8 @@ export function cupola(lot: Lot, low: number, top: number, color: string) {
 
 export function terrace(lot: Lot, offset: number, low: number, top: number, color: string) {
   const w = offset, h = top - low;
-  lot.course(lot.p.dark, low, low + h * .42, w);
+  // Tuck the slab inside the parapet so only the parapet owns the outer face.
+  lot.course(lot.p.dark, low, low + h * .42, lot.simple ? w : w - .049);
   if (lot.simple) return;
   for (const s of [-1, 1]) {
     lot.course(color, low, top, w, .049, 0, s * (w - .049) / 2);

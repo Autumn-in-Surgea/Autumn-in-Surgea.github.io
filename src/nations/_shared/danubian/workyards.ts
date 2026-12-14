@@ -57,7 +57,7 @@ function vanes(m: Miniature, coat: string, tier: Site["tier"], [x,hub,z]: Point,
       const height = r*(Math.sin(a)*l+Math.cos(a)*offset);
       m.box(color,x+span,hub+height,z+span,r*length,r*width,depth,0,-yaw,a);
     };
-    arm(.52,0,1.04,.113,bark);
+    arm(.52,0,1.04,.113,bark,.031);
     arm(.691,.218,.69,.34,"#fff9db");
     arm(.968,.218,.145,.34,coat,.035);
     if (!simple) {

@@ -20,6 +20,10 @@ import { hasCrew } from "../nations/_shared/pawns/fleet";
 import { getTerrainAssets } from "../nations/models";
 import { boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { SceneQuality } from "./SceneQuality";
+import {
+  alignShadowTarget, detailBudget, mapCameraDirection, mapCameraOffset, overscanX, overscanY,
+  shadowSpan, sunlightOffset, preferDistantModels,
+} from "./boardView";
 import { knownTerrainHeight, terrainCapOffset } from "./terrainElevation";
 import { TerrainInlays } from "./TerrainInlays";
 import { TerritoryBorders } from "./TerritoryBorders";
@@ -100,11 +104,8 @@ export interface GameSceneProps {
   };
 }
 
-const mapCameraOffset = new THREE.Vector3(-13, 17, 13);
 const mapViewAngles = new THREE.Spherical().setFromVector3(mapCameraOffset);
-const mapCameraDirection = mapCameraOffset.clone().normalize();
 const panCoastSeconds = 0.175;
-const detailZoom = 48;
 
 function boardFitZoom(width: number, height: number, side: number) {
   return Math.min(width / (side * 1.5), height / (side * 1.13));
@@ -130,17 +131,17 @@ function BoardSun({ animated, tiles, game, selected }: {
     if (!light) return;
     const point = center.current.copy(camera.position);
     point.addScaledVector(mapCameraDirection, -point.y / mapCameraDirection.y);
-    const x = Math.round(point.x), z = Math.round(point.z);
     const view = light.shadow.camera;
-    const span = Math.min(38, Math.max(7, Math.ceil(Math.hypot(size.width, size.height) / camera.zoom * .8)));
-    const moved = x !== target.position.x || z !== target.position.z || span !== view.right;
+    const span = shadowSpan(size.width, size.height, camera.zoom, view.right);
+    alignShadowTarget(point, 2 * span / light.shadow.mapSize.x);
+    const moved = !point.equals(target.position) || span !== view.right;
     const time = refresh.current;
     // Idle ships, fish and windmills need fewer shadow redraws than moving pieces.
     if (!moved && !animated && clock.time > time.until && clock.time - time.last < 80) return;
     time.last = clock.time;
     light.shadow.needsUpdate = true;
-    target.position.set(x, 0, z);
-    light.position.set(x - 10, 16, z + 5);
+    target.position.copy(point);
+    light.position.copy(point).add(sunlightOffset);
     if (span !== view.right) {
       view.top = view.right = span;
       view.bottom = view.left = -span;
@@ -149,7 +150,7 @@ function BoardSun({ animated, tiles, game, selected }: {
   });
   return <>
     <primitive object={target} />
-    <directionalLight ref={sun} target={target} position={[-10, 16, 5]} intensity={1.95} color="#ffefd5"
+    <directionalLight ref={sun} target={target} position={sunlightOffset} intensity={1.95} color="#ffefd5"
       castShadow shadow-autoUpdate={false} shadow-mapSize-width={1024} shadow-mapSize-height={1024}
       shadow-camera-near={.1} shadow-camera-far={68} shadow-bias={-.00021} shadow-normalBias={.015} />
   </>;
@@ -1456,8 +1457,8 @@ function World({
     const current = scan.current;
     // The overscan is much larger than this threshold. Refresh after camera
     // travel, so models arrive before they enter view without waiting on a timer.
-    const zoomChanged = Math.abs(camera.zoom - current.zoom) > camera.zoom * 0.035 ||
-      (camera.zoom < detailZoom) !== (current.zoom < detailZoom);
+    const simple = preferDistantModels(size.width, size.height, camera.zoom, explored.size, view.simple);
+    const zoomChanged = Math.abs(camera.zoom - current.zoom) > camera.zoom * 0.035 || simple !== view.simple;
     const travel = camera.position.distanceToSquared(current.position) * camera.zoom ** 2;
     if (!current.dirty && !zoomChanged && travel < 12 ** 2 &&
       current.width === size.width && current.height === size.height) return;
@@ -1472,16 +1473,15 @@ function World({
         .set(tile.x - offset, 0.25, tile.y - offset)
         .applyMatrix4(current.projection);
       const { x, y, z } = scratch.current;
-      if (x > -1.18 && x < 1.18 && y > -1.2 && y < 1.2 && z > -1 && z < 1)
+      if (Math.abs(x) < overscanX && Math.abs(y) < overscanY && z > -1 && z < 1)
         candidates.push({
           id,
           rank: x * x + y * y - (tile.cityId?.length ? 0.3 : 0),
         });
     }
-    const simple = camera.zoom < detailZoom || candidates.length > 420;
     const ids = candidates
       .sort((a, b) => a.rank - b.rank)
-      .slice(0, simple ? 650 : 420)
+      .slice(0, simple ? 650 : detailBudget)
       .map((t) => t.id)
       .sort((a, b) => a - b);
     setView((old) =>

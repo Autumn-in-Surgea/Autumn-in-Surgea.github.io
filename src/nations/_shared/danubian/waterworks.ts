@@ -98,7 +98,8 @@ export function port(site: Site) {
       m.part("octagon",concrete ? site.trim : bark,px,deck*.48,pz,.061,deck*.96,.061);
       m.part("octagon",concrete ? ridge : pale,px,deck+.013,pz,.047,.028,.047);
     }
-    m.box(ridge,x,deck-.045,z,w,.063,d);
+    // Recess the support by .0005 at each end to clear the deck fascia.
+    m.box(ridge,x,deck-.045,z,w,.063,d-.001);
     m.box(coat,x,deck-.045,z,w+.002,.032,d+.002);
     m.box(concrete ? wall : sapwood,x,deck-.014,z,w+.005,.028,d);
     for (const dx of [-.25,0,.25]) m.box(concrete ? site.trim : plank,x+w*dx,deck,z,.009,.002,d);
@@ -225,7 +226,7 @@ export function bridge(site: Site) {
   const concrete = site.nation === "determia";
   const frame = concrete ? ridge : tier === 1 ? bark : metal;
   if (!site.simple) bridgeWorks(site,edge,frame);
-  m.box(frame,0,deck-.039,0,edge*2+.032,.056,1);
+  m.box(frame,0,deck-.039,0,edge*2+.032,.056,.999);
   m.box(concrete ? site.wall : tier === 1 ? sapwood : "#e5ccb0",0,deck-.012,0,edge*2,.024,1);
   for (let i = -4; i < 5; i++) m.box(concrete ? site.trim : tier === 1 ? plank : stone,0,deck,i*.106,edge*2,.002,.009);
   for (const side of [-1,1]) {

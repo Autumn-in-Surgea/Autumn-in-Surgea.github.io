@@ -9,7 +9,7 @@ const iron = "#48515b";
 function entrance(lot: Lot, lintel: number) {
   const { dark, stone, roof } = lot.p;
   lot.course(dark, 0, .065, .95, .855);
-  lot.course(stone, .065, lintel, .893, .79);
+  lot.course(stone, .065, lintel - .001, .893, .79);
   lot.window(dark, false, .395, -.06, .415, .064, lintel);
   lot.window(lantern, false, .404, -.06, .358, lintel * .52, lintel * .82);
   lot.course(roof, lintel - .044, lintel, .57, .17, -.06, .45);

@@ -236,7 +236,7 @@ export function streetDetails(lot: Lot, stage: number, index: number, glaze: str
       for (const s of [-1, 1]) {
         if (!bulb && index % 3 !== 1)
           lot.line(wall, [s * .483, .539, .486], [0, .955, .486], .036);
-        lot.relief(cedar, false, .456, s * .376, .057, 0, .555, .021);
+        lot.relief(cedar, false, .456, s * .376, .057, 0, .555, .023);
         lot.relief(cedar, true, .426, s * .398, .051, 0, .544, .028);
       }
       lot.relief(cedar, false, .451, 0, .865, .461, .545, .045);

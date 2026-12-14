@@ -5,12 +5,12 @@ import { Modal } from "./Common";
 import { scenarioLabels } from "./setupLabels";
 
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { game, screen, settings, updateSettings, save, menu, busy, playbackStep, eventNotice, resetCamera } =
+  const { game, screen, settings, updateSettings, saveAndFlush, menu, busy, playbackStep, eventNotice, resetCamera } =
     useGameStore();
   return (
     <Modal title="设置" onClose={onClose} menuSurface>
       <div className="settings-body">
-        <PwaControls canUpdate={!busy && !playbackStep && !eventNotice} beforeUpdate={save} />
+        <PwaControls canUpdate={!busy && !playbackStep && !eventNotice} beforeUpdate={saveAndFlush} />
         <div className="setting-row menu-theme-setting">
           <Palette size={20} aria-hidden="true" />
           <span><strong id="menu-theme-label">界面主题</strong></span>

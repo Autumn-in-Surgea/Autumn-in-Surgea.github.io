@@ -89,9 +89,11 @@ function booleans(value: Record<string, unknown>, keys: string[]): boolean {
   return keys.every((key) => typeof value[key] === "boolean");
 }
 
-export function serializeGame(game: GameState, pendingNotices: readonly EventNotice[] = []): string {
+export function serializeGame(game: GameState, pendingNotices: readonly EventNotice[] = [],
+  slot?: { id: string; startedAt: number; updatedAt: number }): string {
   return JSON.stringify({
     format: "autumn-v2",
+    ...(slot && { slot }),
     game,
     ...(pendingNotices.length ? { pendingNotices } : {}),
   });

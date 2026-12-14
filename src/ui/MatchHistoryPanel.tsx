@@ -1,9 +1,12 @@
 import { useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Download, Save, Upload } from "lucide-react";
+import { Check, ChevronDown, Copy, Download, Flag, Play, Save, Trash2, Upload } from "lucide-react";
 import { OPENING_PROFILES } from "../game";
 import type { GameOptions } from "../game/types";
 import { getNation } from "../nations/registry";
-import { hasSavedGame, useGameStore } from "../store/gameStore";
+import { useGameStore, type MatchHistoryEntry } from "../store/gameStore";
+import type { SavedMatch } from "../store/matchArchive";
+import { MAX_SAVE_BYTES } from "../store/save";
+import { NationEmblem } from "./NationEmblem";
 import { Modal } from "./Common";
 import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
 import "./match-history.css";
@@ -79,127 +82,176 @@ function FreeSettings({ options }: { options: GameOptions }) {
   );
 }
 
+type Entry = SavedMatch | MatchHistoryEntry;
+
+function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
+  entry: Entry;
+  latest: boolean;
+  disabled: boolean;
+  confirming: boolean;
+  confirm: (active: boolean) => void;
+  run: (message: string, task: () => Promise<boolean>, success?: string) => void;
+}) {
+  const { options } = entry;
+  const match = "id" in entry ? entry : undefined;
+  const nation = getNation(options.civilization);
+  const faction = match?.name || nation?.name || options.factionNames[0] || "随机阵营";
+  const date = new Date(match?.updatedAt ?? entry.startedAt);
+  const [copied, setCopied] = useState<boolean>();
+  const finished = match && match.outcome !== "playing";
+  const mode = options.mode === "score" ? `完美 · ${options.maxRounds} 回合` : "统治";
+
+  function download(match: SavedMatch) {
+    run("正在导出…", async () => {
+      const raw = await useGameStore.getState().exportMatch(match);
+      if (!raw) return false;
+      const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `game-${options.seed.replace(/[\\/:*?"<>|]/g, "-")}-turn${match.round}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    }, "存档已导出。");
+  }
+
+  return (
+    <li className="match-history-entry" data-latest={latest} data-confirming={confirming}
+      onKeyDown={e => {
+        if (confirming && e.key === "Escape") {
+          e.stopPropagation();
+          confirm(false);
+        }
+      }}>
+      <header>
+        {nation ? <NationEmblem nation={nation} /> : <Flag className="match-flag" size={23} aria-hidden="true" />}
+        <div className="match-identity">
+          <h3>{faction}</h3>
+          <span>{scenarioLabels[options.scenario]}</span>
+        </div>
+        <div className="match-date">
+          {latest && <strong>最近游玩</strong>}
+          <time dateTime={date.toISOString()}>{timestamp.format(date)}</time>
+        </div>
+      </header>
+      <div className="match-progress">
+        {match ? <>
+          <strong>第 {match.round} 回合</strong>
+          {finished && <span className="match-result">{match.outcome === "won" ? "胜利" : "战败"}</span>}
+          <span>{match.cities} 座城市</span>
+          <span>{match.score} 分</span>
+        </> : <strong>仅种子</strong>}
+      </div>
+      <p className="match-history-settings">
+        <span>{options.scenario === "story" ? "西陆" : mapLabels[options.mapType]} {options.size} × {options.size}</span>
+        <span>{options.aiCount} 个 AI · {difficultyOptions[options.difficulty].name}</span>
+        <span>{mode}{options.quickMode !== false && " · 快速"}</span>
+      </p>
+      {match?.unsaved && <p className="match-save-warning">进度未写入本机，请在关闭页面前导出存档。</p>}
+      {match && !confirming && (
+        <button type="button" className="secondary match-continue" disabled={disabled}
+          onClick={() => run("正在恢复对局…", () => useGameStore.getState().restoreMatch(match))}>
+          <Play size={15} fill="currentColor" aria-hidden="true" />{finished ? "查看终局" : "继续游戏"}
+        </button>
+      )}
+      <div className="match-history-tools">
+        <button className="match-history-seed" type="button" aria-label={`复制种子 ${options.seed}`}
+          title="复制种子" onClick={async () => setCopied(await copySeed(options.seed))}>
+          <span>种子</span>
+          <code>{options.seed}</code>
+          {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          <span aria-live="polite">{copied === undefined ? "" : copied ? "已复制" : "复制失败"}</span>
+        </button>
+        {!confirming && <>
+          {match && <button type="button" disabled={disabled} onClick={() => download(match)}>
+            <Download size={16} aria-hidden="true" />导出存档
+          </button>}
+          <button type="button" disabled={disabled} className="match-remove" onClick={() => confirm(true)}>
+            <Trash2 size={15} aria-hidden="true" />删除
+          </button>
+        </>}
+      </div>
+      {confirming && (
+        <div className="match-confirm">
+          <span role="alert">{match ? "删除这局的进度和种子？" : "删除这条种子记录？"}此操作无法撤销。</span>
+          <button autoFocus className="secondary" disabled={disabled} onClick={() => confirm(false)}>取消</button>
+          <button className="secondary" data-danger="" disabled={disabled} onClick={() =>
+            run("正在删除…", () => useGameStore.getState().deleteMatch(entry), "已删除。")}>确认删除</button>
+        </div>
+      )}
+      {options.scenario === "free" && <FreeSettings options={options} />}
+    </li>
+  );
+}
+
 export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) {
   const history = useGameStore(state => state.matchHistory);
+  const matches = useGameStore(state => state.savedMatches);
   const hasGame = useGameStore(state => !!state.game);
   const busy = useGameStore(state => state.busy || !!state.playbackStep);
-  const [reading, setReading] = useState(false);
-  const [saveStatus, setSaveStatus] = useState("");
-  const [copied, setCopied] = useState<{ index: number; ok: boolean }>();
+  const [working, setWorking] = useState(false);
+  const [status, setStatus] = useState("");
+  const [confirmId, setConfirmId] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
-  const request = useRef(0);
-  const unavailable = busy || reading;
-  const hasSave = hasGame || hasSavedGame();
+  const unavailable = busy || working;
+  const entries: Entry[] = [...matches, ...history.filter(h => !h.matchId)];
 
-  function close() {
-    request.current++;
-    onClose();
-  }
-
-  function takeNotice(fallback: string) {
-    const { notice, setNotice } = useGameStore.getState();
-    setSaveStatus(notice || fallback);
-    if (notice) setNotice("");
-  }
-
-  function saveGame() {
-    const saved = useGameStore.getState().save();
-    takeNotice(saved ? "对局已保存。" : "保存失败。");
-  }
-
-  function exportFile() {
-    const { exportSave, game } = useGameStore.getState();
-    const raw = exportSave();
-    if (!raw) {
-      setSaveStatus("请先保存对局。");
-      return;
-    }
-    const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    const seed = game?.options.seed.replace(/[\\/:*?"<>|]/g, "-");
-    link.download = game ? `game-${seed}-turn${game.round}.json` : "game-save.json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setSaveStatus("正在导出存档…");
-  }
-
-  async function importFile(selected: File) {
-    if (selected.size > 8_000_000) {
-      setSaveStatus("存档上限 8 MB。");
-      return;
-    }
-    const id = ++request.current;
-    setReading(true);
-    setSaveStatus("");
+  async function run(message: string, task: () => Promise<boolean>, success = "") {
+    if (unavailable) return;
+    const { setNotice } = useGameStore.getState();
+    setNotice("");
+    setWorking(true);
+    setStatus(message);
     try {
-      const raw = await selected.text();
-      if (id !== request.current) return;
-      if (useGameStore.getState().importSave(raw)) close();
-      else takeNotice("存档读取失败。");
+      const ok = await task();
+      if (ok && useGameStore.getState().screen === "game") {
+        onClose();
+        return;
+      }
+      setStatus(ok ? success : useGameStore.getState().notice || "操作失败，请重试。");
+      setNotice("");
+      if (ok) setConfirmId(undefined);
     } catch {
-      if (id === request.current) setSaveStatus("存档读取失败。");
+      setStatus("无法读写存档，请检查浏览器存储空间。");
     } finally {
-      if (id === request.current) setReading(false);
+      setWorking(false);
     }
   }
 
   return (
-    <Modal title="对局历史" onClose={close} menuSurface>
+    <Modal title="对局历史" onClose={() => { if (!working) onClose(); }} menuSurface>
       <section className="match-history-save" aria-label="存档">
-        <div className="match-history-actions">
-          <button className="secondary" type="button" disabled={unavailable || !hasSave} onClick={saveGame}>
-            <Save size={16} aria-hidden="true" />保存
-          </button>
-          <button className="secondary" type="button" disabled={unavailable || !hasSave} onClick={exportFile}>
-            <Download size={16} aria-hidden="true" />导出存档
-          </button>
+        <header className="match-history-actions">
+          <strong>本机存档 <span>{matches.filter(m => !m.unsaved).length}</span></strong>
+          {hasGame && (
+            <button className="secondary" type="button" disabled={unavailable}
+              onClick={() => run("正在保存…", useGameStore.getState().saveAndFlush, "当前对局已保存。")}>
+              <Save size={16} aria-hidden="true" />保存
+            </button>
+          )}
           <button className="secondary" type="button" disabled={unavailable} onClick={() => file.current?.click()}>
             <Upload size={16} aria-hidden="true" />导入存档
           </button>
-        </div>
+        </header>
         <input type="file" accept=".json,application/json" ref={file} hidden
           onChange={event => {
             const selected = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            if (selected && !unavailable) void importFile(selected);
+            if (!selected || unavailable) return;
+            if (selected.size > MAX_SAVE_BYTES) return setStatus("存档上限 8 MB。");
+            void run("正在导入存档…", async () => useGameStore.getState().importSave(await selected.text()));
           }} />
-        <p className="match-history-status" role="status">
-          {reading ? "正在导入存档…" : saveStatus || (hasSave ? "导入将替换当前存档，可先导出备份。" : "")}
-        </p>
+        <p className="match-history-status" role="status">{status || "各局自动保存，导入存档会另建一局。"}</p>
       </section>
-      {history.length ? (
+      {entries.length ? (
         <ol className="match-history-list" aria-label="最近对局">
-          {history.map(({ startedAt, options }, index) => {
-            const nation = getNation(options.civilization)?.name;
-            const faction = nation ?? options.factionNames[0] ?? "";
-            const copy = copied?.index === index ? copied : undefined;
-            return (
-              <li className="match-history-entry" key={`${startedAt}-${index}`}>
-                <header>
-                  <h3>{scenarioLabels[options.scenario]}<span>{faction || "随机阵营"}</span></h3>
-                  <time dateTime={new Date(startedAt).toISOString()}>{timestamp.format(startedAt)}</time>
-                </header>
-                <p className="match-history-settings">
-                  <span>{mapLabels[options.mapType]} {options.size} × {options.size}</span>
-                  <span>{options.aiCount} 个 AI · {difficultyOptions[options.difficulty].name}</span>
-                  <span>{options.mode === "score" ? `完美 · ${options.maxRounds} 回合` : "统治"}</span>
-                  <span>快速模式 {options.quickMode === false ? "关" : "开"}</span>
-                </p>
-                <div className="match-history-seed">
-                  <span>种子</span>
-                  <code>{options.seed}</code>
-                  <button className="secondary" type="button" aria-label={`复制种子 ${options.seed}`}
-                    onClick={async () => setCopied({ index, ok: await copySeed(options.seed) })}>
-                    {copy?.ok ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                    <span aria-live="polite">{copy ? (copy.ok ? "已复制" : "复制失败") : "复制"}</span>
-                  </button>
-                </div>
-                {options.scenario === "free" && <FreeSettings options={options} />}
-              </li>
-            );
+          {entries.map((entry, index) => {
+            const key = "id" in entry ? entry.id : `seed-${entry.startedAt}-${index}`;
+            return <MatchRow entry={entry} key={key} latest={index === 0 && "id" in entry}
+              disabled={unavailable} run={run} confirming={confirmId === key}
+              confirm={value => setConfirmId(value ? key : undefined)} />;
           })}
         </ol>
       ) : <p className="match-history-empty">暂无对局记录。</p>}

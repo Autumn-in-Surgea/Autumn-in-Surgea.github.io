@@ -7,6 +7,8 @@ const historyLimit = 10;
 export interface MatchHistoryEntry {
   startedAt: number;
   options: GameOptions;
+  /** Earlier releases kept only the opening settings. */
+  matchId?: string;
 }
 
 export function readMatchHistory(): MatchHistoryEntry[] | undefined {
@@ -16,12 +18,12 @@ export function readMatchHistory(): MatchHistoryEntry[] | undefined {
     const history: MatchHistoryEntry[] = [];
     for (const entry of records) {
       if (!entry || typeof entry !== "object") continue;
-      const { startedAt, options } = entry as Record<string, unknown>;
+      const { startedAt, options, matchId } = entry as Record<string, unknown>;
       if (typeof startedAt !== "number" || !Number.isSafeInteger(startedAt) ||
         startedAt < 0 || startedAt > 8_640_000_000_000_000) continue;
       try {
         validateGameOptions(options);
-        history.push({ startedAt, options });
+        history.push({ startedAt, options, ...(typeof matchId === "string" && matchId && { matchId }) });
       } catch {
         continue;
       }
@@ -33,8 +35,8 @@ export function readMatchHistory(): MatchHistoryEntry[] | undefined {
   }
 }
 
-export function addMatchHistory(options: GameOptions, history: readonly MatchHistoryEntry[]) {
-  return [{ startedAt: Date.now(), options: structuredClone(options) }, ...history].slice(0, historyLimit);
+export function addMatchHistory(options: GameOptions, history: readonly MatchHistoryEntry[], matchId?: string) {
+  return [{ startedAt: Date.now(), options: structuredClone(options), ...(matchId && { matchId }) }, ...history].slice(0, historyLimit);
 }
 
 export function persistMatchHistory(history: readonly MatchHistoryEntry[]): boolean {

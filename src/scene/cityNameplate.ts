@@ -1,5 +1,17 @@
 import { cityMeter, cityMeterColors } from "../ui/cityMeter";
-import type { getCityStats } from "../game";
+import type { getCityStats, Tile } from "../game";
+
+const street = { x: .5, y: 1 };
+const raised = { x: .5, y: -.2 };
+const besideGarrison = { x: .84, y: -.88 };
+
+/** The camera looks along the board diagonal. With a pawn immediately in
+ * front of the town, keep the meter above its face. A garrison stands on
+ * the right, so tuck the plate beside it, above the neighbouring figures. */
+export function cityNameplateAnchor(tile: Pick<Tile, "id" | "x" | "y">, size: number, occupied: ReadonlySet<number>) {
+  if (tile.x === 0 || tile.y === size - 1 || !occupied.has(tile.id + size - 1)) return street;
+  return occupied.has(tile.id) ? besideGarrison : raised;
+}
 
 export interface CityNameplateDetails {
   development: number;
@@ -44,9 +56,11 @@ export function measureCityDetails(ctx: CanvasRenderingContext2D, details: CityN
 function populationIcon(ctx: CanvasRenderingContext2D) {
   ctx.beginPath();
   ctx.arc(12, -7, 6.6, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fill();
   ctx.beginPath();
   ctx.roundRect(0, 2, 24, 11, [9, 9, 2, 2]);
+  ctx.stroke();
   ctx.fill();
 }
 
@@ -58,6 +72,7 @@ function incomeIcon(ctx: CanvasRenderingContext2D) {
     ctx.lineTo(13 + radius * Math.sin(angle), -radius * Math.cos(angle));
   }
   ctx.closePath();
+  ctx.stroke();
   ctx.fill();
 }
 
@@ -73,6 +88,9 @@ export function drawCityDetails(
   const incomeBounce = previous?.income !== target?.income ? pulse : 0;
   ctx.save();
   ctx.font = row.detailFont;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#102331e6";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.translate((width - row.statsWidth) / 2, titleHeight + 40);
@@ -80,11 +98,13 @@ export function drawCityDetails(
   ctx.translate(0, -populationBounce * 3);
   ctx.fillStyle = row.overLimit ? cityMeterColors.deficit : cityMeterColors.population;
   populationIcon(ctx);
+  ctx.strokeText(row.populationText, iconSpace, 1);
   ctx.fillText(row.populationText, iconSpace, 1);
   ctx.restore();
   ctx.translate(row.incomeX, -incomeBounce * 3);
   ctx.fillStyle = "#ffdc89";
   incomeIcon(ctx);
+  ctx.strokeText(row.incomeText, iconSpace, 1);
   ctx.fillText(row.incomeText, iconSpace, 1);
   ctx.restore();
 

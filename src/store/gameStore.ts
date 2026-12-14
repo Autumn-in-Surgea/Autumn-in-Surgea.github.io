@@ -11,10 +11,11 @@ import { affectsHomeFront, observedActionTile, type PlaybackStep } from "./actio
 import { planStructurePlayback } from "./structurePlayback";
 import { recordPopulationFlights } from "./populationPlayback";
 import { addMatchHistory, persistMatchHistory, readMatchHistory, type MatchHistoryEntry } from "./matchHistory";
+import { createArchive, latestSave, newMatch, type MatchId, type SavedMatch } from "./matchArchive";
 export { deserializeGame, serializeGame } from "./save";
 export type { MatchHistoryEntry } from "./matchHistory";
 
-const SAVE_KEY = "four-shades-of-autumn.save.v2";
+const saveError = "存档失败，请导出存档。";
 
 /** Read the actual end-of-round situation, even if the player resumed an
  * AI turn from a checkpoint after an offer had already been delivered. */
@@ -73,22 +74,6 @@ function readSettings(): Settings {
     return defaultSettings;
   }
 }
-function getSavedGame(): string | null {
-  try {
-    return localStorage.getItem(SAVE_KEY);
-  } catch {
-    return null;
-  }
-}
-export const hasSavedGame = () => !!getSavedGame();
-function persist(game: GameState, notices: readonly EventNotice[]) {
-  try {
-    localStorage.setItem(SAVE_KEY, serializeGame(game, notices));
-    return true;
-  } catch {
-    return false;
-  }
-}
 let generation = 0;
 
 function savedNotices(raw: string): EventNotice[] {
@@ -121,6 +106,13 @@ interface Store {
   sessionId: number;
   settings: Settings;
   matchHistory: readonly MatchHistoryEntry[];
+  savedMatches: readonly SavedMatch[];
+  activeMatchId: string | null;
+  refreshMatches: () => Promise<void>;
+  restoreMatch: (match: SavedMatch) => Promise<boolean>;
+  deleteMatch: (match: SavedMatch | MatchHistoryEntry) => Promise<boolean>;
+  exportMatch: (match: SavedMatch) => Promise<string | null>;
+  saveAndFlush: () => Promise<boolean>;
   start: (options: GameOptions) => void;
   select: (tileId: number | null, unitId?: string | null) => void;
   command: (action: Action) => boolean;
@@ -142,6 +134,48 @@ export const useGameStore = create<Store>((set, get) => {
   let eventWaiter: (() => void) | null = null;
   let notices: EventNotice[] = [];
   let historyPersisted = true;
+  const openings = readMatchHistory() ?? [];
+  const archive = createArchive(openings);
+  if (archive.linked && !archive.linked.matchId) {
+    archive.linked.matchId = "legacy";
+    historyPersisted = persistMatchHistory(openings);
+  }
+  let slot: MatchId | null = null;
+  let refreshId = 0;
+
+  function persist(game: GameState, queue: readonly EventNotice[]) {
+    if (!slot) return false;
+    ++refreshId;
+    const { summary, saved } = archive.checkpoint(game, queue, slot);
+    const older = get().savedMatches.filter(m => m.id !== summary.id);
+    set({ activeMatchId: summary.id, savedMatches: [summary, ...older] });
+    void archive.flush().then(ok => {
+      if (!ok && slot?.id === summary.id && archive.unsaved(summary.id)) set({ notice: saveError });
+    });
+    return saved;
+  }
+
+  function openSaved(raw: string, identity: MatchId) {
+    try {
+      const game = deserializeGame(raw);
+      const restoredNotices = savedNotices(raw);
+      cancel();
+      slot = identity;
+      notices = restoredNotices;
+      const saved = persist(game, notices);
+      set({
+        game, screen: "game", busy: false, playbackStep: null,
+        eventNotice: notices[0] ?? null, aiError: "", selectedTile: null, selectedUnit: null,
+        notice: saved ? "已恢复对局。" : saveError,
+        resetKey: get().resetKey + 1, sessionId: get().sessionId + 1,
+      });
+      continueIfReady();
+      return true;
+    } catch (error) {
+      set({ notice: error instanceof Error ? error.message : "存档读取失败。" });
+      return false;
+    }
+  }
 
   function cancel(preserveNotices = false) {
     generation++;
@@ -151,6 +185,13 @@ export const useGameStore = create<Store>((set, get) => {
     eventWaiter?.();
     eventWaiter = null;
     if (!preserveNotices) notices = [];
+  }
+
+  function clearActiveMatch() {
+    cancel();
+    slot = null;
+    set({ activeMatchId: null, game: null, eventNotice: null, selectedTile: null,
+      selectedUnit: null, busy: false, playbackStep: null, aiError: "" });
   }
 
   function collectNotices(game: GameState, afterId: number) {
@@ -183,7 +224,7 @@ export const useGameStore = create<Store>((set, get) => {
     }
     // Unrelated orders still run individually. Only publish the resulting
     // board on a checkpoint, before showing notices or changing players.
-    if (!follow && notices.length === count && before.currentPlayer === next.currentPlayer) return;
+    if (!follow && notices.length === count && before.currentPlayer === next.currentPlayer && next.status === "playing") return;
     const structurePlan = playbackClients && follow ? planStructurePlayback(before, next) : null;
     const focusTile = !follow ? null : observedActionTile(before, next, action, combat, moves) ??
       flights[0]?.source.tileId ??
@@ -256,12 +297,77 @@ export const useGameStore = create<Store>((set, get) => {
     resetKey: 0,
     sessionId: 0,
     settings: readSettings(),
-    matchHistory: readMatchHistory() ?? [],
+    matchHistory: openings,
+    savedMatches: [],
+    activeMatchId: null,
+    refreshMatches: async () => {
+      const request = ++refreshId, session = generation;
+      try {
+        const savedMatches = await archive.list();
+        if (session !== generation || request !== refreshId) return;
+        // Returning to this tab after a deletion or a move in another window
+        // must not revive the old board via Resume, Save or an app update.
+        if (slot && get().screen === "menu") {
+          const active = get().savedMatches.find(m => m.id === slot?.id);
+          const stored = savedMatches.find(m => m.id === slot?.id);
+          if (!stored || stored.updatedAt !== active?.updatedAt) clearActiveMatch();
+        }
+        const matchHistory = historyPersisted ? readMatchHistory() : undefined;
+        set({ savedMatches, ...(matchHistory && { matchHistory }) });
+      } catch {
+        set({ notice: "对局列表读取失败，请稍后重试。" });
+      }
+    },
+    restoreMatch: async (match) => {
+      if (get().screen !== "menu") return false;
+      const session = generation;
+      try {
+        const raw = await archive.read(match.id);
+        if (session !== generation || get().screen !== "menu") return false;
+        if (raw) return openSaved(raw, match);
+      } catch {
+        // Keep the active board intact if a stored record is unavailable.
+      }
+      set({ notice: "找不到这局存档，请刷新列表或导入备份。" });
+      return false;
+    },
+    deleteMatch: async (entry) => {
+      if (get().screen !== "menu") return false;
+      const id = "id" in entry ? entry.id : undefined;
+      const previous = (historyPersisted ? readMatchHistory() : undefined) ?? get().matchHistory;
+      const index = id ? -1 : previous.findIndex(h => !h.matchId && h.startedAt === entry.startedAt &&
+        JSON.stringify(h.options) === JSON.stringify(entry.options));
+      const matchHistory = previous.filter((h, i) => id ? h.matchId !== id : i !== index);
+      try {
+        ++refreshId;
+        if (id) await archive.remove(id);
+        if (matchHistory.length !== previous.length) {
+          historyPersisted = persistMatchHistory(matchHistory);
+          if (!historyPersisted && !id) throw new Error();
+        }
+        if (id && slot?.id === id) clearActiveMatch();
+        set({ matchHistory, savedMatches: get().savedMatches.filter(m => m.id !== id), notice: "" });
+        return true;
+      } catch {
+        set({ notice: "删除失败，请稍后重试。" });
+        return false;
+      }
+    },
+    exportMatch: async (match) => {
+      if (get().game && slot?.id === match.id) return get().exportSave();
+      const raw = await archive.read(match.id);
+      if (!raw) return null;
+      // Local record identifiers never travel with a backup.
+      const data = JSON.parse(raw);
+      delete data.slot;
+      return JSON.stringify(data);
+    },
     start: (options) => {
       const game = createGame(options);
       // Pick up starts in other tabs unless a storage failure left this tab with unsaved entries.
       const previousHistory = (historyPersisted ? readMatchHistory() : undefined) ?? get().matchHistory;
-      const matchHistory = addMatchHistory(game.options, previousHistory);
+      slot = newMatch();
+      const matchHistory = addMatchHistory(game.options, previousHistory, slot.id);
       historyPersisted = persistMatchHistory(matchHistory);
       cancel();
       const nation = getNation(game.players[0].civilization);
@@ -376,59 +482,30 @@ export const useGameStore = create<Store>((set, get) => {
     save: () => {
       const game = get().game;
       if (!game) {
-        if (hasSavedGame()) set({ notice: "对局已保存到此浏览器。" });
+        if (latestSave() || get().savedMatches.length) set({ notice: "对局已保存到此浏览器。" });
         return true;
       }
       const saved = persist(game, notices);
       set({ notice: saved ? "对局已保存到此浏览器。" : "本地保存失败，请导出存档。" });
       return saved;
     },
+    saveAndFlush: async () => {
+      if (!get().save()) return false;
+      const saved = await archive.flush();
+      if (!saved) set({ notice: saveError });
+      return saved;
+    },
     exportSave: () => {
       const { game } = get();
-      return game ? serializeGame(game, notices) : getSavedGame();
+      return game ? serializeGame(game, notices) : latestSave();
     },
     load: () => {
-      try {
-        const raw = localStorage.getItem(SAVE_KEY);
-        if (!raw) {
-          set({ notice: "请先开始对局。" });
-          return;
-        }
-        get().importSave(raw);
-      } catch {
-        set({ notice: "存档读取失败，请导入备份。" });
-      }
+      const raw = latestSave();
+      if (raw) openSaved(raw, archive.latest ?? newMatch());
+      else if (get().savedMatches.length) void get().restoreMatch(get().savedMatches[0]);
+      else set({ notice: "请先开始对局。" });
     },
-    importSave: (raw) => {
-      try {
-        const game = deserializeGame(raw);
-        const restoredNotices = savedNotices(raw);
-        cancel();
-        notices = restoredNotices;
-        persist(game, notices);
-        set({
-          game,
-          screen: "game",
-          busy: false,
-          playbackStep: null,
-          eventNotice: notices[0] ?? null,
-          aiError: "",
-          selectedTile: null,
-          selectedUnit: null,
-          notice: "已恢复对局。",
-          resetKey: get().resetKey + 1,
-          sessionId: get().sessionId + 1,
-        });
-        if (game.currentPlayer !== 0 && game.status === "playing")
-          get().advanceAI();
-        return true;
-      } catch (error) {
-        set({
-          notice: error instanceof Error ? error.message : "存档读取失败。",
-        });
-        return false;
-      }
-    },
+    importSave: (raw) => openSaved(raw, newMatch()),
     menu: () => {
       cancel(true);
       const game = get().game;

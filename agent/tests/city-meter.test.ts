@@ -1,12 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, getCityStats } from "../../src/game";
 import { cityMeter } from "../../src/ui/cityMeter";
-import { cityNameplateDetails, measureCityDetails } from "../../src/scene/cityNameplate";
+import { cityNameplateAnchor, cityNameplateDetails, measureCityDetails } from "../../src/scene/cityNameplate";
 import { labelBounce, sampleCityNameplate } from "../../src/scene/labelMotion";
 import { addUnit, battlefield } from "./helpers";
 
 const ctx = { measureText: (text: string) => ({ width: text.length * 18 }) } as CanvasRenderingContext2D;
 const before = { development: 1, needed: 3, units: 2, capacity: 2, income: 3 };
+
+describe("city nameplate placement", () => {
+  const city = { id: 65, x: 5, y: 5 };
+  it("clears a pawn on the near diagonal while keeping a garrison's HP visible", () => {
+    const street = cityNameplateAnchor(city, 12, new Set());
+    expect(cityNameplateAnchor(city, 12, new Set([65, 64, 77, 54]))).toEqual(street);
+    const raised = cityNameplateAnchor(city, 12, new Set([76]));
+    expect(raised.y).toBeLessThanOrEqual(0);
+    expect(raised.x).toBe(street.x);
+    const staffed = cityNameplateAnchor(city, 12, new Set([65, 76]));
+    expect(staffed.y).toBeLessThan(raised.y);
+    expect(staffed.x).toBeGreaterThan(raised.x);
+  });
+
+  it("does not take a pawn at the far end of the row for a neighbour", () => {
+    const edge = { id: 60, x: 0, y: 5 };
+    expect(cityNameplateAnchor(edge, 12, new Set([71]))).toEqual({ x: .5, y: 1 });
+  });
+});
 
 describe("city development and population", () => {
   it("keeps army occupancy out of the development bar, even in an over-capacity save", () => {

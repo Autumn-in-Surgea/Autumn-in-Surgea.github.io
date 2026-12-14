@@ -1,9 +1,9 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, Compass, History, Info, MapPinned, Network, Play, Settings2, Wrench, X,
 } from "lucide-react";
 import { GAME_EDITION, GAME_ICON_192, GAME_NAME_EN, GAME_NAME_ZH } from "../branding";
-import { hasSavedGame, useGameStore } from "../store/gameStore";
+import { useGameStore } from "../store/gameStore";
 import { AutumnMark } from "./AutumnMark";
 import { Modal } from "./Common";
 import { PwaControls } from "../pwa/PwaControls";
@@ -13,7 +13,14 @@ export type MenuPage = "setup" | "techEditor" | "mapEditor" | "history" | "setti
 
 export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => void; onCancel: () => void }) {
   const tools = useRef<HTMLDialogElement>(null);
-  const { game, load, resume, busy, save } = useGameStore();
+  const { game, activeMatchId, savedMatches, refreshMatches, restoreMatch, resume, busy, saveAndFlush } = useGameStore();
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const refresh = () => { void refreshMatches(); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refreshMatches]);
   return (
     <>
       <main className="menu-shell">
@@ -34,11 +41,18 @@ export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => voi
             </button>
             <button
               className="menu-resume"
-              disabled={!game && !hasSavedGame()}
-              onClick={() => {
+              disabled={loading || !savedMatches.length}
+              aria-busy={loading}
+              onClick={async () => {
+                if (savedMatches.length > 1) return onOpen("history");
                 onCancel();
-                if (game) resume();
-                else load();
+                if (game && savedMatches[0].id === activeMatchId && game.status === "playing") return resume();
+                setLoading(true);
+                try {
+                  await restoreMatch(savedMatches[0]);
+                } finally {
+                  setLoading(false);
+                }
               }}
             >
               <Play aria-hidden="true" size={21} />
@@ -63,7 +77,7 @@ export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => voi
           </nav>
         </section>
         <footer className="menu-footer">
-          <PwaControls canUpdate={!busy} beforeUpdate={save} />
+          <PwaControls canUpdate={!busy} beforeUpdate={saveAndFlush} />
           <span className="edition">{GAME_EDITION}</span>
         </footer>
       </main>

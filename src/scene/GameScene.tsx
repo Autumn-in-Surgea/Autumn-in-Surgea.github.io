@@ -56,7 +56,7 @@ import { SelectionHalo, SquareOutline } from "./boardHighlights";
 import { ForeignTerritory, foreignTerritoryBrightness, isForeignTerritory } from "./territoryMaterials";
 import type { PlaybackStep } from "../store/actionPlayback";
 import {
-  boardNumberFontSize, cityDetailHeight, cityNameplateDetails, drawCityDetails, measureCityDetails,
+  boardNumberFontSize, cityDetailHeight, cityNameplateAnchor, cityNameplateDetails, drawCityDetails, measureCityDetails,
   type CityNameplateDetails, type CityNameplateMotion,
 } from "./cityNameplate";
 import { cityMeterMotionMs, labelBounce, labelBounceMs, sampleCityNameplate } from "./labelMotion";
@@ -466,7 +466,7 @@ function paintLabel(
   foreground: string,
   kind: LabelKind,
   style: typeof defaultLabelStyle,
-  { cityDetails, cityBackgroundOpacity = 0.28, cityMark, heroName }: LabelDetails,
+  { cityDetails, cityBackgroundOpacity = .56, cityMark, heroName }: LabelDetails,
   cityMotion?: CityNameplateMotion,
 ) {
   const canvas = texture.image as HTMLCanvasElement;
@@ -542,6 +542,7 @@ function Label({
   materialRef,
   cityDetails,
   cityBackgroundOpacity,
+  cityAnchor,
   heroName,
   cityMark,
   reducedMotion = false,
@@ -549,6 +550,7 @@ function Label({
   preserveLabelSize = false,
   hideUntilZoom,
 }: LabelDetails & {
+  cityAnchor?: THREE.Vector2Like;
   text: string;
   color: string;
   kind: LabelKind;
@@ -570,6 +572,7 @@ function Label({
   });
   useEffect(() => () => texture.dispose(), [texture]);
   const sprite = useRef<THREE.Sprite>(null);
+  const initialAnchor = useRef<THREE.Vector2Tuple>(cityAnchor ? [cityAnchor.x, cityAnchor.y] : [.5, .5]);
   const clock = usePlaybackClock();
   const previous = useRef({ text, details: cityDetails });
   const painted = useRef(cityDetails);
@@ -609,7 +612,9 @@ function Label({
     }
   }, [texture, style, text, color, kind, showDetails, development, needed, units, capacity, income, reducedMotion, clock, originY, opacity,
     cityBackgroundOpacity, heroName, cityMark]);
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size }, delta) => {
+    if (cityAnchor && sprite.current)
+      sprite.current.center.lerp(cityAnchor, reducedMotion ? 1 : 1 - Math.exp(-22 * delta));
     if (minimumTextPixels && sprite.current && camera instanceof THREE.OrthographicCamera && size.height > 0 && camera.zoom > 0) {
       // On small editor overviews only the capitals and current selection fit.
       sprite.current.visible = !hideUntilZoom || camera.zoom >= hideUntilZoom;
@@ -645,7 +650,7 @@ function Label({
       ref={sprite}
       name={`board-label-${kind}`}
       position={position}
-      center={kind === "city" ? [0.5, 1] : [0.5, 0.5]}
+      center={initialAnchor.current}
       renderOrder={labelOrder[kind]}
       raycast={ignoreLabelRaycast}
     >
@@ -810,6 +815,7 @@ const TileView = memo(function TileView({
   reducedMotion,
   showCityNames,
   showCityDetails,
+  cityAnchor,
   editor,
   checkResourceAvailability,
   showResourceHints,
@@ -835,6 +841,7 @@ const TileView = memo(function TileView({
   reducedMotion: boolean;
   showCityNames: boolean;
   showCityDetails: boolean;
+  cityAnchor?: THREE.Vector2Like;
   editor: boolean;
   checkResourceAvailability: boolean;
   showResourceHints: boolean;
@@ -905,7 +912,8 @@ const TileView = memo(function TileView({
               kind="city"
               text={editor && selected && !simple ? `${city.name} · ${city.level} 级` : city.name}
               color={editor && selected ? "#ffdb85" : "#fff9e6"}
-              cityBackgroundOpacity={.86}
+              cityBackgroundOpacity={editor ? .86 : undefined}
+              cityAnchor={cityAnchor}
               cityDetails={cityLabel?.details}
               cityMark={cityLabel?.mark}
               reducedMotion={reducedMotion}
@@ -1606,6 +1614,9 @@ function World({
   });
   const pair = visibleUnits.find(record => record.unit.companionId === "oriha" &&
     !record.cue.dying && !record.cue.journey?.at(-1)?.exited)?.unit;
+  // Use only the pieces presented to this player, including a brief death pose.
+  const occupied = useMemo(() => new Set(preview ? [] :
+    presented.map(({ unit }) => unit.y * game.options.size + unit.x)), [presented, preview, game.options.size]);
   return (
     <PlaybackContext.Provider value={playback}>
       <SceneQuality />
@@ -1668,6 +1679,7 @@ function World({
             reducedMotion={reducedMotion}
             showCityNames={!preview || !!editor}
             showCityDetails={showCityDetails}
+            cityAnchor={tile.cityId ? cityNameplateAnchor(tile, game.options.size, occupied) : undefined}
             editor={!!editor}
             checkResourceAvailability={!preview && game.status === "playing" && game.currentPlayer === 0}
             showResourceHints={showResourceHints}

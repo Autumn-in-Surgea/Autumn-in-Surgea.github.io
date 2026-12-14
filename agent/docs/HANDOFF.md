@@ -57,7 +57,11 @@
 
 ## 离线与发布状态
 
-开发与 Pages 共用同一套游戏代码。开发模式使用热更新。安装版从 Pages 下载静态构建，首次缓存完成后可离线运行。当前存档通过 `localStorage` 保存，键为 `four-shades-of-autumn.save.v2`。最近十次成功开局的设置和种子另存于 `four-shades-of-autumn.match-history.v1`。两者均按协议、主机和端口隔离。不同设备、浏览器资料及不同地址之间通过已导出的 JSON 搬运对局。
+开发与 Pages 共用同一套游戏代码。开发模式使用热更新。安装版从 Pages 下载静态构建，首次缓存完成后可离线运行。存档按协议、主机和端口隔离。不同设备、浏览器资料及不同地址之间通过已导出的 JSON 搬运对局。
+
+`src/store/matchArchive.ts` 在 IndexedDB 的 `four-shades-of-autumn.matches` 中按对局 ID 同时写入 `summaries` 和 `saves`，列表只读摘要。开局和导入都分配新 ID。玩家命令、可见行动、回合交接、事件确认、终局和退回菜单都会自动保存。PWA 更新会等待写入完成。
+
+`localStorage` 的 `four-shades-of-autumn.save.v2` 保留最近一次同步备份，刷新时核对时间并校验进度后补写。旧版最后一局按开局设置匹配一条历史记录，未匹配到的旧记录保留「仅种子」。`four-shades-of-autumn.match-history.v1` 的十条上限只适用于开局设置记录，完整存档独立保留。IndexedDB 无法打开时尝试分局写入本地存储，保存失败时应在关闭窗口前导出。
 
 推送到 `main` 会触发 `.github/workflows/deploy-pages.yml`，先安装依赖、跑测试、构建和校验缓存，再发布 `dist/`。目标站点为组织的根地址 `https://autumn-in-surgea.github.io/`。仓库 Pages 的发布源使用 GitHub Actions，保留手动发布入口。明细见 [部署指南](DEPLOYMENT.md) 与 [PWA 运维](PWA.md)。
 

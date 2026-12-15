@@ -92,8 +92,8 @@ describe("unit upkeep", () => {
       expect(getPendingUpkeep(planned, 0)).toBe(2 - count);
       expect(getActiveUpkeep(planned, 0)).toBe(count);
     }
-    expect(planned.players[0].resources).toBe(balance + 9 - 1);
-    expect(apply(planned, END).players[0].resources).toBe(balance + 9 - 3);
+    expect(planned.players[0].resources).toBe(balance + 3 * 4 - 1);
+    expect(apply(planned, END).players[0].resources).toBe(balance + 3 * 4 - 3);
   });
 
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {

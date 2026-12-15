@@ -5,6 +5,7 @@ import {
   getAvailableActions,
   getCityCapacity,
   getCityIncome,
+  getCityUnitCount,
   getIncome,
   getScore,
   getTechCost,
@@ -18,22 +19,23 @@ import { addUnit, battlefield, newGame } from "./helpers";
 
 // Independent reference values: https://wiki.polytopia.com/wiki/technology, /population, /market.
 describe("standard economy and city reward levels", () => {
-  it("starts with five stars, capital income two, and pays subsequent turn income once", () => {
+  it("starts with five stars, capital income three, and pays subsequent turn income once", () => {
     const game = newGame({ quickMode: true });
     expect(game.players[0].resources).toBe(5);
-    expect(getIncome(game, 0)).toBe(2);
+    expect(getIncome(game, 0)).toBe(3);
     const opponent = applyAction(game, { type: "END_TURN" }).state;
     const next = applyAction(opponent, { type: "END_TURN" }).state;
-    expect(next.players[0].resources).toBe(7);
+    expect(next.players[0].resources).toBe(8);
   });
-  it("needs level plus one development and supports one unit per level", () => {
+  it("supports one unit per development slot regardless of progress", () => {
     const game = battlefield(),
       city = game.cities[0];
     expect(populationNeeded(city)).toBe(2);
-    expect(getCityCapacity(city)).toBe(1);
+    expect(getCityCapacity(city)).toBe(2);
     city.level = 4;
+    city.population = 3;
     expect(populationNeeded(city)).toBe(5);
-    expect(getCityCapacity(city)).toBe(4);
+    expect(getCityCapacity(city)).toBe(5);
   });
   it("rejects unaffordable investments and over-capacity training", () => {
     const game = battlefield();
@@ -52,6 +54,7 @@ describe("standard economy and city reward levels", () => {
     game.players[0].resources = 100;
     addUnit(game, 0, "warrior", 3, 3);
     addUnit(game, 0, "warrior", 4, 4);
+    addUnit(game, 0, "warrior", 5, 5);
     expect(
       applyAction(game, {
         type: "TRAIN",
@@ -200,7 +203,7 @@ describe("standard economy and city reward levels", () => {
       reward: "income",
     });
     expect(reward.ok).toBe(true);
-    expect(getCityIncome(reward.state, city.id)).toBe(4);
+    expect(getCityIncome(reward.state, city.id)).toBe(5);
   });
   it.each([
     [3, "resources"],
@@ -225,7 +228,7 @@ describe("standard economy and city reward levels", () => {
       expect(result.state.cities[0].population).toBe(3);
     if (reward === "park") expect(getScore(result.state, 0) - before).toBe(250);
   });
-  it("grants a level-five giant without charging stars or occupying a normal capacity slot", () => {
+  it("grants a level-five giant for free and counts it against its home city's capacity", () => {
     const game = battlefield(),
       city = game.cities[0];
     city.level = 5;
@@ -243,6 +246,7 @@ describe("standard economy and city reward levels", () => {
       ),
     ).toBe(true);
     expect(result.state.players[0].resources).toBe(100);
+    expect(getCityUnitCount(result.state, result.state.cities[0])).toBe(1);
   });
   it("keeps level-based tax after development is lost", () => {
     const game = battlefield(),
@@ -255,7 +259,7 @@ describe("standard economy and city reward levels", () => {
     const result = applyAction(game, { type: "DESTROY", tileId: tile.id });
     expect(result.ok).toBe(true);
     expect(result.state.cities[0].population).toBe(-2);
-    expect(getCityIncome(result.state, city.id)).toBe(2);
+    expect(getCityIncome(result.state, city.id)).toBe(3);
   });
 });
 

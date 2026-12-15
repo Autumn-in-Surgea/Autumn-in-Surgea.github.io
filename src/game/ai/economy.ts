@@ -111,9 +111,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   // freed slot before spending the treasury on a second research branch.
   const scouting = expanding(s, k) && (access === "land" || naval.length > 0) && (!island || ports.length > 0) &&
     armySize < Math.min(armyTarget, 5, cities.length + 1);
-  // Spending every last recurring star on the second warrior leaves a
-  // starting capital permanently unable to buy its two harvests. A modest
-  // margin also funds the next technology as the empire grows.
+  // Keep some recurring income for harvests and research as the army grows.
   const reserve = s.options.quickMode !== false || !armySize || remaining <= 3 ? 0 :
     scouting ? 1 : !competitive ? 0 :
     Math.max(1, Math.min(5, Math.ceil(cities.length / 2)));

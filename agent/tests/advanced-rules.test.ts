@@ -159,7 +159,7 @@ describe("real development, transport and support actions", () => {
       game.tiles[at(x, y)].building = "farm";
     game = act(game, { type: "BUILD", tileId: at(4, 4), building: "market" });
     expect(getBuildingLevel(game, game.tiles[at(4, 4)])).toBe(8);
-    expect(getCityIncome(game, game.cities[0].id)).toBe(19);
+    expect(getCityIncome(game, game.cities[0].id)).toBe(20);
     expect(
       applyAction(game, { type: "BUILD", tileId: at(2, 1), building: "market" })
         .ok,

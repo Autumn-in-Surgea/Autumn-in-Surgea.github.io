@@ -4,7 +4,7 @@ import { hashSeed } from "../map/random";
 import { applyAction, getAttackTargets, getReachableTiles, getUnitVision, movementCost, previewCombat } from "../rules/engine";
 import type { Action, City, GameState, Unit } from "../types";
 import { expanding, incomingDamage, nearPartner, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
-import { captureIncome, reserveForDelivery } from "./navigation";
+import { extraCaptureIncome, reserveForDelivery } from "./navigation";
 import type { AiProfile } from "./profiles";
 
 export interface SimulationBudget { used: number; limit: number }
@@ -140,7 +140,7 @@ export function chooseMove(
     if (city && city.owner !== k.player && (city.owner === null || !s.players[k.player].peaceWith.includes(city.owner))) {
       score += city.owner === null ? 36 : 28;
       if (scouting && city.owner === null && risk < u.hp) score += 10;
-      if (profile.coordinated) score += Math.min(16, (captureIncome(s, k, city) - 1) * 4);
+      if (profile.coordinated) score += Math.min(16, extraCaptureIncome(s, k, city) * 4);
     }
     if (scouting && !claiming && !risk && !t.cityId && !t.ruin && discoveries > 0) {
       // Spread along different edges of explored terrain instead of filing

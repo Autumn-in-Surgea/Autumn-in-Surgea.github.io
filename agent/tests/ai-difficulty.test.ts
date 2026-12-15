@@ -45,11 +45,11 @@ describe("the only difficulty subsidy is hard capital income", () => {
     const game = battlefield(), [human, capital] = game.cities;
     const town = addCity(game,6,6,1);
     game.options.difficulty = "hard";
-    expect(getCityIncome(game,human.id)).toBe(2);
-    expect(getCityIncome(game,capital.id)).toBe(3);
-    expect(getCityIncome(game,town.id)).toBe(1);
+    expect(getCityIncome(game,human.id)).toBe(3);
+    expect(getCityIncome(game,capital.id)).toBe(4);
+    expect(getCityIncome(game,town.id)).toBe(2);
     human.owner = 1;
-    expect(getCityIncome(game,human.id)).toBe(1);
+    expect(getCityIncome(game,human.id)).toBe(2);
     human.owner = 0;
     capital.infiltratedRound = 1;
     expect(getCityIncome(game,capital.id)).toBe(0);

@@ -3,7 +3,9 @@ import type { City, GameState, Tile, Unit } from "../types";
 import { UNITS } from "../data/config";
 
 export const populationNeeded = (city: City) => city.level + 1;
-export const getCityCapacity = (city: City) => city.level;
+// Each development slot supports one home unit, filled or empty.
+export const getCityCapacity = populationNeeded;
+export const cityBaseTax = (level: number) => level + 1;
 export const getCityUnitCount = (s: GameState, city: City) =>
   s.units.filter(u => u.owner === city.owner && u.homeCityId === city.id &&
     !u.independent && !UNITS[u.type].skills.includes("independent")).length;
@@ -48,7 +50,7 @@ export function getCityIncome(s: GameState, cityId: string): number {
 export function cityTax(s: GameState, c: City, besieged = isCityUnderSiege(s, c)) {
   if (c.owner === null || besieged) return 0;
   let base = c.infiltratedRound !== null
-    ? 0 : Math.max(0, c.level + Number(c.capitalOf === c.owner) + c.incomeBonus);
+    ? 0 : Math.max(0, cityBaseTax(c.level) + Number(c.capitalOf === c.owner) + c.incomeBonus);
   // Hard adds one star to a productive original capital. Keeping this in
   // the income calculation also covers forecasts, replay and worker turns.
   if (base > 0 && s.options.difficulty === "hard" && c.capitalOf === c.owner && s.players[c.owner].isAI)

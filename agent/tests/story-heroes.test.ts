@@ -38,19 +38,19 @@ describe("故事人物与边疆", () => {
     expect(newGame().units.some(u => u.heroId)).toBe(false);
   });
 
-  it("边城按城级纳税和征兵，计入全国研究费用", () => {
+  it("边城按发展度槽数纳税和征兵，计入全国研究费用", () => {
     const s = start();
     const town = s.cities.find(c => c.name === "孤泉")!;
     expect(town.connected).toBe(false);
-    expect(getCityIncome(s, town.id)).toBe(town.level);
-    expect(getCityCapacity(town)).toBe(town.level);
+    expect(getCityIncome(s, town.id)).toBe(town.level + 1);
+    expect(getCityCapacity(town)).toBe(town.level + 1);
     expect(populationNeeded(town)).toBe(town.level + 1);
     const train = { type: "TRAIN" as const, cityId: town.id, unitType: "defender" as const };
     expect(canApplyAction(s, train)).toBe(true);
     expect(canApplyAction(s, { ...train, unitType: "warrior" })).toBe(true);
     const cost = getTechCost(s, 0, "hunting");
     town.incomeBonus = 8;
-    expect(getCityIncome(s, town.id)).toBe(town.level + 8);
+    expect(getCityIncome(s, town.id)).toBe(town.level + 1 + 8);
     town.owner = 1;
     expect(getTechCost(s, 0, "hunting")).toBe(cost - 1);
   });

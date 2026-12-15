@@ -187,12 +187,12 @@ describe('economic foresight', () => {
     producer.building = 'forge';
     state.players[0].visible = [];
     state.players[0].explored = state.players[0].explored.filter((id) => id !== source.id);
-    expect(captureIncome(state, observe(state), rival)).toBe(1);
+    expect(captureIncome(state, observe(state), rival)).toBe(2);
     source.terrain = 'mountain';
     source.building = 'mine';
-    expect(captureIncome(state, observe(state), rival)).toBe(1);
-    state.players[0].explored.push(source.id);
     expect(captureIncome(state, observe(state), rival)).toBe(2);
+    state.players[0].explored.push(source.id);
+    expect(captureIncome(state, observe(state), rival)).toBe(3);
   });
 
   it('researches a viable farming project and realizes its forecast recurring income', () => {
@@ -290,6 +290,7 @@ describe('naval logistics and economic prerequisites', () => {
     state.options.quickMode = false;
     state.players[0].resources = 10;
     state.players[0].technologies = ['fishing', 'sailing'];
+    state.cities[0].capitalOf = null; // Two stars per turn leave room for one refit and the reserve.
     for (const [x, y] of [[2,1], [2,2]]) {
       const tile = state.tiles[y * 12 + x];
       tile.terrain = 'shallow'; tile.building = 'port';
@@ -412,10 +413,10 @@ describe('slow-mode maintenance decisions', () => {
     state.options.quickMode = false;
     state.players[0].resources = 10;
     state.players[0].technologies = ['climbing', 'archery'];
-    // The independent archer costs the only star earned by this town.
-    addUnit(state, 0, "archer", 4, 4).independent = true;
+    // These two archers consume the town's full income without taking up slots.
+    for (const x of [4, 5]) addUnit(state, 0, "archer", x, 4).independent = true;
     state.cities[0].capitalOf = null;
-    expect(getIncome(state, 0)).toBe(1);
+    expect(getIncome(state, 0)).toBe(2);
     const committed = runAiTurnDetailed(state);
     expect(committed.actions.some(action => action.type === 'TRAIN')).toBe(false);
     replay(state, committed);

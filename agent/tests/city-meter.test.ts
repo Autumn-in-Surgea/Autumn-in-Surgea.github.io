@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, getCityStats } from "../../src/game";
-import { cityMeter } from "../../src/ui/cityMeter";
+import { cityMeter, cityMeterColors } from "../../src/ui/cityMeter";
 import { cityNameplateAnchor, cityNameplateDetails, measureCityDetails } from "../../src/scene/cityNameplate";
 import { labelBounce, sampleCityNameplate } from "../../src/scene/labelMotion";
 import { addUnit, battlefield } from "./helpers";
 
 const ctx = { measureText: (text: string) => ({ width: text.length * 18 }) } as CanvasRenderingContext2D;
-const before = { development: 1, needed: 3, units: 2, capacity: 2, income: 3 };
+const before = { development: 1, needed: 3, units: 2, income: 3 };
 
 describe("city nameplate placement", () => {
   const city = { id: 65, x: 5, y: 5 };
@@ -28,28 +28,41 @@ describe("city nameplate placement", () => {
 });
 
 describe("city development and population", () => {
-  it("keeps army occupancy out of the development bar, even in an over-capacity save", () => {
-    const measured = measureCityDetails(ctx, before, "sans-serif");
-    expect(measured.meter.cells).toEqual([1, 0, 0]);
-    expect(measured.populationText).toBe("2/2");
-    expect(measured.incomeText).toBe("3");
-    expect(measured.overLimit).toBe(false);
-    for (const units of [0, 1, 3]) {
-      const changed = measureCityDetails(ctx, { ...before, units }, "sans-serif");
-      expect(changed.meter).toEqual(measured.meter);
-      expect(changed.populationText).toBe(`${units}/2`);
-      expect(changed.overLimit).toBe(units > 2);
+  it("places one dot per unit inside the slots independently of their fill", () => {
+    for (const units of [0, 1, 2, 3, 4]) {
+      const row = measureCityDetails(ctx, { ...before, units }, "sans-serif");
+      expect(row.meter.cells.map(cell => cell.fill)).toEqual([1, 0, 0]);
+      expect(row.meter.cells.map(cell => cell.occupied)).toEqual([units >= 1, units >= 2, units >= 3]);
+      expect(row.incomeText).toBe("3");
+      expect(row.meter.overLimit).toBe(units > 3);
+      expect(row.populationText).toBe(units > 3 ? "4/3" : "");
     }
   });
 
-  it("fits growth, deficits and imported high levels on one short track", () => {
-    expect(cityMeter(1.25, 3).cells).toEqual([1, 0.25, 0]);
-    expect(cityMeter(-1, 4)).toEqual({ deficit: true, cells: [1, 0, 0, 0] });
-    const high = cityMeter(500, 1000);
-    expect(high.cells).toHaveLength(12);
-    expect(high.cells.reduce((sum, fill) => sum + fill, 0)).toBe(6);
-    const long = measureCityDetails(ctx, { ...before, units: 99, capacity: 99, income: 108 }, "sans-serif");
-    expect(long.width).toBeGreaterThan(long.incomeX + ctx.measureText("108").width);
+  it("keeps the dot in a depleted or partially filled cell", () => {
+    const growing = cityMeter(1.25, 3, 2);
+    expect(growing.cells.map(cell => cell.fill)).toEqual([1, .25, 0]);
+    expect(growing.cells[1].occupied).toBe(true);
+    const loss = cityMeter(-1, 4, 2);
+    expect(loss.color).toBe(cityMeterColors.deficit);
+    expect(loss.cells.map(cell => cell.fill)).toEqual([1, 0, 0, 0]);
+    expect(loss.cells.filter(cell => cell.occupied)).toHaveLength(2);
+  });
+
+  it("keeps dots inside distinct cells and bounds work for extreme imported levels", () => {
+    for (let needed = 2; needed <= 24; needed++) {
+      const { cells, width, height, radius } = cityMeter(0, needed, needed);
+      expect(cells).toHaveLength(needed);
+      expect(new Set(cells.map(cell => [cell.x, cell.y].join(","))).size).toBe(needed);
+      expect(cells.every(cell => cell.occupied && cell.x + cell.width <= width &&
+        cell.y + cell.height <= height && (radius * 1.2 + 1.25) * 2 <= Math.min(cell.width, cell.height))).toBe(true);
+    }
+    const high = measureCityDetails(ctx, { development: 500, units: 99, needed: 1000, income: 108 }, "sans-serif");
+    expect(high.meter.cells).toHaveLength(12);
+    expect(high.meter.cells.reduce((sum, cell) => sum + cell.fill, 0)).toBe(6);
+    expect(high.meter.cells.some(cell => cell.occupied)).toBe(false);
+    expect(high.populationText).toBe("99/1000");
+    expect(high.titleInset).toBeGreaterThan(high.incomeX + ctx.measureText("108").width);
   });
 
   it("harvest upgrades the city, resets development and increases population capacity by one", () => {
@@ -60,37 +73,39 @@ describe("city development and population", () => {
     const fruit = game.tiles[city.territory.find(id => !game.tiles[id].cityId)!];
     fruit.resource = "fruit";
     const current = cityNameplateDetails(getCityStats(game, city));
-    expect(current).toMatchObject({ development: 1, needed: 2, units: 1, capacity: 1 });
+    expect(current).toMatchObject({ development: 1, needed: 2, units: 1, income: 3 });
     const result = applyAction(game, { type: "HARVEST", tileId: fruit.id });
     expect(result.ok, result.error).toBe(true);
     const upgraded = result.state.cities.find(c => c.id === city.id)!;
     expect(upgraded.level).toBe(2);
     const next = cityNameplateDetails(getCityStats(result.state, upgraded));
-    expect(next).toMatchObject({ development: 0, needed: 3, units: 1, capacity: 2 });
+    expect(next).toMatchObject({ development: 0, needed: 3, units: 1, income: 4 });
     const row = measureCityDetails(ctx, next, "sans-serif");
-    expect(row.meter.cells).toEqual([0, 0, 0]);
-    expect(row.populationText).toBe("1/2");
+    expect(row.meter.cells.map(cell => cell.fill)).toEqual([0, 0, 0]);
+    expect(row.meter.cells.map(cell => cell.occupied)).toEqual([true, false, false]);
   });
 });
 
 describe("city nameplate motion", () => {
-  it("animates development continuously while keeping population and income integral", () => {
+  it("moves a transferred unit’s dot immediately while animating development and income", () => {
     const after = { ...before, development: -1, units: 1, income: 1 };
     const intermediate = sampleCityNameplate(before, after, 0.4);
     expect(intermediate.development).toBeLessThan(before.development);
     expect(intermediate.development).toBeGreaterThan(after.development);
-    expect(Number.isInteger(intermediate.units)).toBe(true);
+    expect(sampleCityNameplate(before, after, 0).units).toBe(1);
+    expect(intermediate.units).toBe(1);
+    expect(sampleCityNameplate(after, before, 0).units).toBe(2);
     expect(Number.isInteger(intermediate.income)).toBe(true);
     expect(sampleCityNameplate(before, after, 1)).toBe(after);
   });
 
-  it("fills to level + 1 before rolling over and changes both thresholds together", () => {
-    const after = { ...before, development: 1, needed: 4, capacity: 3, income: 4 };
+  it("fills the old meter before adding a slot and keeps existing dots", () => {
+    const after = { ...before, development: 1, needed: 4, income: 4 };
     const full = sampleCityNameplate(before, after, 0.35);
-    expect(full).toMatchObject({ needed: 3, capacity: 2 });
+    expect(full).toMatchObject({ needed: 3, units: 2 });
     expect(full.development).toBeGreaterThan(2.9);
     const rolled = sampleCityNameplate(before, after, 0.4);
-    expect(rolled).toMatchObject({ needed: 4, capacity: 3 });
+    expect(rolled).toMatchObject({ needed: 4, units: 2 });
     expect(rolled.development).toBeLessThan(0.2);
     expect(labelBounce(0.2)).toBeGreaterThan(0.8);
     expect(labelBounce(1)).toBeCloseTo(0);

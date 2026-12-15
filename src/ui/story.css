@@ -325,6 +325,8 @@
 .district-row > button:first-child:hover { background: var(--menu-hover); }
 .district-row button span:last-child { display: inline-flex; gap: 2px; align-items: center; justify-content: center; }
 .district-row span svg { color: var(--menu-brass); }
+.district-population { display: grid; justify-items: center; gap: 1px; }
+.district-population .city-slots { width: min(100%, 60px); height: 13px; }
 .city-road-locator {
   display: grid;
   place-items: center;

@@ -103,7 +103,7 @@ describe("training speed rules", () => {
     expect(applyAction(firstOwnTurn, { type: "TRAIN", cityId: city.id, unitType: "rider" }).ok).toBe(false);
     const ownTurn = apply(apply(firstOwnTurn, END), END);
     expect(ownTurn.cities[0].training).toBeUndefined();
-    expect(ownTurn.players[0].resources).toBe(100 - UNITS.archer.cost + 2 * 2);
+    expect(ownTurn.players[0].resources).toBe(100 - UNITS.archer.cost + 2 * 3);
     const recruit = ownTurn.units.find((unit) => unit.type === "archer")!;
     expect(recruit).toMatchObject({
       owner: 0, homeCityId: city.id, x: city.x, y: city.y, moved: false, attacked: false,

@@ -1406,6 +1406,15 @@ function checkVictory(s: GameState): void {
     s.winner = alive.sort((a, b) => b.score - a.score)[0]?.id ?? null;
   }
 }
+function deliverReadyTraining(s: GameState, city: City): void {
+  const order = city.training;
+  if (
+    !order || city.owner !== s.currentPlayer || order.readyRound > s.round || unitAt(s, city) ||
+    getCityUnitCount(s, city) >= getCityCapacity(city)
+  ) return;
+  s.units.push(freshUnit(s, city.owner, order.unitType, city, city.id, true));
+  delete city.training;
+}
 function nextTurn(s: GameState): void {
   checkVictory(s);
   if (s.status === "finished") return;
@@ -1454,13 +1463,7 @@ function nextTurn(s: GameState): void {
   for (const c of s.cities) {
     if (c.owner !== next) continue;
     c.infiltratedRound = null;
-    const order = c.training;
-    if (
-      !order || order.readyRound > s.round || unitAt(s, c) ||
-      getCityUnitCount(s, c) >= getCityCapacity(c)
-    ) continue;
-    s.units.push(freshUnit(s, next, order.unitType, c, c.id, true));
-    delete c.training;
+    deliverReadyTraining(s, c);
   }
 }
 function exhaust(u: Unit): void {
@@ -1928,7 +1931,11 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       exhaust(u!);
       u!.hidden = false;
       u!.capturedTurn = null;
+      // A completed order may have been waiting on the captor's slot since turn start.
+      const home = s.cities.find(city => city.id === u!.homeCityId && city.owner === p.id);
+      const wasFull = home?.training && getCityUnitCount(s, home) === getCityCapacity(home);
       u!.homeCityId = c.id;
+      if (wasFull) deliverReadyTraining(s, home);
       p.stats.citiesCaptured++;
       event(s, {
         type: "capture",

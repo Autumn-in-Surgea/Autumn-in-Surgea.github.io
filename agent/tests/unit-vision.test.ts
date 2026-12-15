@@ -190,7 +190,7 @@ describe("永久地图与实时视野", () => {
       const connected = state === linked || state === open;
       const city = state.cities.find(c => c.id === town.id)!;
       expect(getCityStats(state, city)).toMatchObject({
-        connected, blockaded: !connected, roadId: undefined, population: Number(connected), retained: 1, capacity: 1,
+        connected, blockaded: !connected, roadId: undefined, population: Number(connected), retained: 2, capacity: 2,
       });
       expect(state.cities[0].population).toBe(Number(connected));
     }

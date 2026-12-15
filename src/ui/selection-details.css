@@ -180,6 +180,12 @@
 .city-stat-grid > div:nth-child(2) svg { color: light-dark(#297468, #89d5bf); }
 .city-stat-grid > div:nth-child(3) svg { color: var(--hud-icon); }
 .city-stat-grid dd { margin: 0; font-size: 19px; font-weight: 700; }
+.city-stat-grid .city-slots {
+  width: min(47%, 76px);
+  height: 20px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
 .city-stat-grid dd > span:last-child:not(:only-child) { color: var(--hud-muted); font-size: 15px; font-weight: 550; }
 .hud-drawer-stack:has(.hud-selection-details[data-city]):not(:has(.hud-selection-actions)) {
   --action-row-size: 0px;
@@ -229,11 +235,12 @@
   .city-stat-grid { display: flex; justify-content: space-evenly; }
   .city-stat-grid > div { display: flex; align-items: center; gap: 4px; border: 0; }
   .city-stat-grid dd { font-size: 16px; }
+  .city-stat-grid .city-slots { width: clamp(36px, 7vw, 64px); }
   .city-stat-grid dd > span:last-child:not(:only-child) { font-size: 13px; }
   .city-training { max-width: 85px; font-size: 12px; line-height: 1.25; }
 }
 @media (max-height: 480px) and (max-width: 675px) {
-  .city-stat-grid svg { display: none; }
+  .city-stat-grid dt svg { display: none; }
   .city-stat-grid dt { font-size: 12px; }
 }
 .hud-selection-description { flex: none; font-size: 12px; color: light-dark(#576375, #c5cdd6); white-space: nowrap; }

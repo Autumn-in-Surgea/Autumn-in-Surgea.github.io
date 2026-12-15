@@ -2,6 +2,7 @@ import { ChevronRight, Unlink } from "lucide-react";
 import { getCityStats, isUnitVisible, unitAt, type City, type GameState } from "../game";
 import type { RoadCuts } from "../game/story/roadCuts";
 import { ResourceIcon } from "./Common";
+import { cityMeter, cityMeterColors } from "./cityMeter";
 import type { Locate } from "./StoryHeroes";
 
 // Only our own towns report army usage and cuts behind the fog.
@@ -12,6 +13,29 @@ export function getCityDisplay(game: GameState, city: City, cuts?: RoadCuts) {
     units: city.owner === 0 ? stats.units : undefined,
     blockaded: city.owner === 0 ? stats.blockaded : stats.roadId !== undefined,
   };
+}
+
+export function CitySlots({ population, needed, units }: {
+  population: number;
+  needed: number;
+  units?: number;
+}) {
+  if (units === undefined) return null;
+  const meter = cityMeter(population, needed, units);
+  if (meter.compressed) return null;
+  return (
+    <svg className="city-slots" aria-hidden="true" viewBox={`0 0 ${meter.width} ${meter.height}`}>
+      <title>底色表示发展度，每个圆点表示一支驻属部队</title>
+      <rect width={meter.width} height={meter.height} rx={5} fill={cityMeterColors.track} />
+      {meter.cells.map(({ x, y, width, height, fill, occupied }, index) => (
+        <g key={index}>
+          <rect x={x} y={y} width={width} height={height} fill={fill ? meter.color : cityMeterColors.empty} />
+          {occupied && <circle cx={x + width / 2} cy={y + height / 2} r={meter.radius}
+            fill={cityMeterColors.dot} stroke={cityMeterColors.rim} strokeWidth={2.5} />}
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 export function RoadLocator({ game, blockaded, roadId, onLocate }: {
@@ -68,7 +92,7 @@ export function Districts({ game, owner, busy, onLocate, cuts }: {
             onClick={() => onLocate(city.y * game.options.size + city.x)}>
             <strong>{city.name}</strong>
             <span>{stats.population}/{stats.needed}</span>
-            <span>{capacity}</span>
+            <span className="district-population">{capacity}<CitySlots {...stats} /></span>
             <span>{stats.retained}<ResourceIcon size={12} /></span>
           </button>
           <RoadLocator game={game} blockaded={stats.blockaded} roadId={stats.roadId} onLocate={busy ? undefined : onLocate} />

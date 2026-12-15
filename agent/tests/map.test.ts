@@ -357,7 +357,7 @@ describe("three distinct world modes", () => {
         const city = game.cities.find(
           (candidate) => candidate.owner === player.id,
         )!;
-        expect(getCityIncome(game, city.id)).toBe(2);
+        expect(getCityIncome(game, city.id)).toBe(3);
         expect(
           game.units.filter((unit) => unit.owner === player.id),
         ).toHaveLength(1);

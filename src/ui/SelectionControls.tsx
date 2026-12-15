@@ -23,7 +23,7 @@ import { Cost, ResourceIcon } from "./Common";
 import { NationEmblem } from "./NationEmblem";
 import { UnitTraits } from "./UnitTraits";
 import { HeroFace, type Locate } from "./StoryHeroes";
-import { getCityDisplay, RoadLocator } from "./StoryCities";
+import { CitySlots, getCityDisplay, RoadLocator } from "./StoryCities";
 import "./selection-details.css";
 
 export function HudAction({
@@ -325,9 +325,12 @@ function CityReadout({ game, city, crest, onLocate }: {
         </div>
         <div>
           <dt><UsersRound size={15} aria-hidden="true" />人口上限</dt>
-          <dd>{units !== undefined
-            ? <><AnimatedNumber value={units} /><span>/<AnimatedNumber value={capacity} /></span></>
-            : <AnimatedNumber value={capacity} />}</dd>
+          <dd>
+            <CitySlots population={population} needed={needed} units={units} />
+            {units !== undefined
+              ? <><AnimatedNumber value={units} /><span>/<AnimatedNumber value={capacity} /></span></>
+              : <AnimatedNumber value={capacity} />}
+          </dd>
         </div>
         <div>
           <dt><ResourceIcon size={16} />税收</dt>

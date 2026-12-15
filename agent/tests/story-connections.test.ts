@@ -31,15 +31,15 @@ function deployOffRoad(s: GameState, name: string, player: number) {
 // 中京—扬浦—柳梁。扬浦以南 (19,28) 是通往柳梁的必经点，东侧可绕行。
 const tile = (s: GameState, x: number, y: number) => s.tiles[y * s.options.size + x];
 const cut = (s: GameState) => addUnit(s, 1, "warrior", 19, 28);
-const opening = { population: 1, connected: true, blockaded: false, capacity: 2, retained: 2 };
-const blocked = { population: 0, connected: false, blockaded: true, capacity: 2, retained: 2 };
+const opening = { population: 1, connected: true, blockaded: false, capacity: 3, retained: 3 };
+const blocked = { population: 0, connected: false, blockaded: true, capacity: 3, retained: 3 };
 
 describe("通路与城市发展度", () => {
   it("普通道路接通时，两端各加 1 发展度，税收与科研费用维持原值", () => {
     let s = start();
     const before = getIncome(s, 0), cost = getTechCost(s, 0, "hunting");
     for (const [x, y] of [[16, 23], [16, 22]]) {
-      expect(view(s, "漠海")).toMatchObject({ connected: false, population: 0, retained: 2 });
+      expect(view(s, "漠海")).toMatchObject({ connected: false, population: 0, retained: 3 });
       expect(town(s, "中京").population).toBe(2);
       const road = applyAction(s, { type: "ROAD", tileId: tile(s, x, y).id });
       expect(road.ok, road.error).toBe(true);
@@ -67,7 +67,7 @@ describe("通路与城市发展度", () => {
       expect(town(next, "柳梁").connected).toBe(false);
       expect(view(next, "扬浦")).toMatchObject(opening);
       expect(town(next, "中京").population).toBe(1);
-      expect(getCityIncome(next, town(next, "柳梁").id)).toBe(2);
+      expect(getCityIncome(next, town(next, "柳梁").id)).toBe(3);
       expect(getTechCost(next, 0, "hunting")).toBe(cost);
       expect([getIncome(next, 0), getIncome(next, 1)]).toEqual(incomes);
       const prev = next;
@@ -139,7 +139,7 @@ describe("通路与城市发展度", () => {
     const port = town(s, "丰化").territory.map(i => s.tiles[i]).find(t => t.building === "port")!;
     addUnit(s, 0, "scout", port.x, port.y);
     const next = nextRound(s);
-    expect(view(next, "石渠")).toMatchObject({ blockaded: true, population: 0, retained: 3 });
+    expect(view(next, "石渠")).toMatchObject({ blockaded: true, population: 0, retained: 4 });
     expect(view(next, "海陵")).toMatchObject({ blockaded: false, connected: true, population: 1 });
   });
 
@@ -181,7 +181,7 @@ describe("通路与城市发展度", () => {
     const c = town(s, "丹阳");
     const road = c.territory.map(i => s.tiles[i]).find(t => t.road && !unitAt(s, t))!;
     addUnit(s, 1, "warrior", road.x, road.y);
-    expect(view(nextRound(s), c.name)).toMatchObject({ blockaded: false, connected: false, population: 0, retained: 2 });
+    expect(view(nextRound(s), c.name)).toMatchObject({ blockaded: false, connected: false, population: 0, retained: 3 });
   });
 
   it("升级后反复断开、恢复不重复获得发展度和升级奖励", () => {
@@ -198,7 +198,7 @@ describe("通路与城市发展度", () => {
     for (let n = 0; n < 2; n++) {
       const unit = cut(s);
       s = nextRound(s);
-      expect(view(s, c.name)).toMatchObject({ level: 3, population: -1, capacity: 3, retained: 3 });
+      expect(view(s, c.name)).toMatchObject({ level: 3, population: -1, capacity: 4, retained: 4 });
       s.units = s.units.filter(u => u.id !== unit.id);
       s = nextRound(s);
       expect(town(s, c.name)).toMatchObject({ level: 3, population: 0, pendingRewardLevels: [] });
@@ -276,6 +276,7 @@ describe("通路与城市发展度", () => {
     expect(town(result.state, "中京").population).toBe(2);
     for (const name of ["定衡", "石渠", "关朔"]) {
       expect(town(result.state, name)).toMatchObject({ connected: false, population: 0, owner: null });
+      expect(view(result.state, name).retained).toBe(0);
     }
   });
 
@@ -290,14 +291,14 @@ describe("通路与城市发展度", () => {
     expect(result.ok, result.error).toBe(true);
     expect(town(result.state, "中京").population).toBe(1);
     expect(town(result.state, "柳梁")).toMatchObject({ owner: 1, population: 0, connected: false });
-    expect(view(result.state, "柳梁").retained).toBe(2);
+    expect(view(result.state, "柳梁").retained).toBe(3);
   });
 
   it("自由和公平模式保留基础交通", () => {
     for (const scenario of ["free","fair"] as const) {
       const s = newGame({ scenario });
       expect(roadCuts(s).size).toBe(0);
-      expect(getCityIncome(s, s.cities[0].id)).toBe(s.cities[0].level + 1);
+      expect(getCityIncome(s, s.cities[0].id)).toBe(s.cities[0].level + 2);
     }
   });
 

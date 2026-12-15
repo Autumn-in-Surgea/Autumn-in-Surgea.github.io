@@ -1,6 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
+import { cityBaseTax } from "../rules/cityEconomy";
 import type { City, GameState, Tile, Unit } from "../types";
 import { expanding, frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
@@ -88,18 +89,25 @@ function routeCost(s: GameState, k: Knowledge, u: Unit, from: Tile, to: Tile): n
   return movementCost(k.view, ground, from, to, k.occupants) / UNITS[ground.type].movement;
 }
 
+const villageIncome = cityBaseTax(1);
+
 /** Surveyed city levels and buildings stay on the map after the army leaves. */
 export function captureIncome(s: GameState, k: Knowledge, city: City): number {
   const id = city.y * s.options.size + city.x;
-  if (city.owner === null || !k.known.has(id)) return 1;
-  let income = city.level + city.incomeBonus;
+  if (!k.known.has(id)) return villageIncome;
+  let income = cityBaseTax(city.level) + city.incomeBonus;
   for (const id of city.territory) {
     if (!k.known.has(id)) continue;
     const tile = s.tiles[id];
     if (tile.building !== "market" || tile.owner !== city.owner) continue;
     income += observableMarketIncome(s, k, tile);
   }
-  return Math.max(1, income);
+  return Math.max(villageIncome, income);
+}
+
+/** Compare targets against the income from claiming an ordinary village. */
+export function extraCaptureIncome(s: GameState, k: Knowledge, city: City) {
+  return captureIncome(s, k, city) - villageIncome;
 }
 
 export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: City, withdrawFrom?: number): Map<number, number> {
@@ -139,7 +147,7 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
         if (s.options.difficulty !== "easy") {
           const planningTurns = AI_PROFILES[s.options.difficulty].economicHorizon;
           const horizon = s.options.mode === "score" ? Math.min(planningTurns, Math.max(1, s.options.maxRounds - s.round)) : planningTurns;
-          const incomeValue = Math.min(5, captureIncome(s, k, c) - 1) * horizon / planningTurns;
+          const incomeValue = Math.min(5, extraCaptureIncome(s, k, c)) * horizon / planningTurns;
           const occupant = k.occupants.get(id);
           // Estimate the resistance from the current garrison, and avoid
           // directing a whole army to the town a friendly unit is securing.

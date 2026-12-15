@@ -60,7 +60,7 @@ import { SelectionHalo, SquareOutline } from "./boardHighlights";
 import { ForeignTerritory, foreignTerritoryBrightness, isForeignTerritory } from "./territoryMaterials";
 import type { PlaybackStep } from "../store/actionPlayback";
 import {
-  boardNumberFontSize, cityDetailHeight, cityNameplateAnchor, cityNameplateDetails, drawCityDetails, measureCityDetails,
+  boardNumberFontSize, cityNameplateAnchor, cityNameplateDetails, drawCityDetails, measureCityDetails,
   type CityNameplateDetails, type CityNameplateMotion,
 } from "./cityNameplate";
 import { cityMeterMotionMs, labelBounce, labelBounceMs, sampleCityNameplate } from "./labelMotion";
@@ -484,8 +484,9 @@ function paintLabel(
   const titleWidth = Math.ceil(metrics.width) + padding + nameWidth + markWidth;
   const titleHeight = size + (kind === "city" ? 8 : 16);
   const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font);
-  const width = Math.max(titleWidth, Math.ceil(detailRow?.width ?? 0));
-  const height = titleHeight + (detailRow ? cityDetailHeight : 0);
+  const titleInset = detailRow?.titleInset ?? 0;
+  const width = Math.ceil(Math.max(titleWidth + titleInset, detailRow?.width ?? 0));
+  const height = titleHeight + (detailRow?.height ?? 0);
   if (width !== canvas.width || height !== canvas.height) {
     // WebGL storage is fixed-size. Only resize for a different label width or row count.
     texture.dispose();
@@ -519,7 +520,7 @@ function paintLabel(
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  const x = (canvas.width + nameWidth - markWidth) / 2;
+  const x = (canvas.width + nameWidth - markWidth - titleInset) / 2;
   const y = (titleHeight + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
   if (kind === "health" || kind === "city") {
     ctx.lineJoin = "round";
@@ -565,7 +566,7 @@ function Label({
 }) {
   const style = useContext(MapLabelStyle);
   const showDetails = !!cityDetails;
-  const { development = 0, needed = 0, units = 0, capacity = 0, income = 0 } = cityDetails ?? {};
+  const { development = 0, needed = 0, units = 0, income = 0 } = cityDetails ?? {};
   const [texture] = useState(() => {
     const canvasTexture = new THREE.CanvasTexture(document.createElement("canvas"));
     canvasTexture.colorSpace = THREE.SRGBColorSpace;
@@ -592,13 +593,13 @@ function Label({
     sprite.current.scale.set(texture.image.width * labelScale.current, texture.image.height * labelScale.current, 1);
   }
   useLayoutEffect(() => {
-    const next = showDetails ? { development, needed, units, capacity, income } : undefined;
+    const next = showDetails ? { development, needed, units, income } : undefined;
     const last = previous.current;
     previous.current = { text, details: next };
     const from = painted.current;
     const change = next && last.details &&
       (development !== last.details.development || needed !== last.details.needed || units !== last.details.units ||
-        capacity !== last.details.capacity || income !== last.details.income);
+        income !== last.details.income);
     if (!reducedMotion && from && next && change) {
       motion.current = { since: clock.time, nextPaint: clock.time, city: { from, to: next } };
       return;
@@ -611,7 +612,7 @@ function Label({
       sprite.current.position.y = originY;
       sprite.current.material.opacity = opacity;
     }
-  }, [texture, style, text, color, kind, showDetails, development, needed, units, capacity, income, reducedMotion, clock, originY, opacity,
+  }, [texture, style, text, color, kind, showDetails, development, needed, units, income, reducedMotion, clock, originY, opacity,
     cityBackgroundOpacity, heroName, cityMark]);
   useFrame(({ camera, size }, delta) => {
     if (cityAnchor && sprite.current)

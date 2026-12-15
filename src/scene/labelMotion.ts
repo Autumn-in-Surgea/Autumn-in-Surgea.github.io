@@ -19,7 +19,7 @@ export function sampleCityNameplate(from: CityNameplateDetails, to: CityNameplat
   const levelUp = to.needed > from.needed;
   const fillingOldMeter = levelUp && t < 0.38;
   const level = fillingOldMeter || (to.needed < from.needed && t < 0.5) ? from : to;
-  // Fill the old development threshold before changing both level-dependent values.
+  // Fill the old track before adding the new slot. A roster change is immediate.
   const development = fillingOldMeter
     ? from.development + (from.needed - from.development) * easeOut(t / 0.38)
     : levelUp
@@ -28,8 +28,7 @@ export function sampleCityNameplate(from: CityNameplateDetails, to: CityNameplat
   return {
     development,
     needed: level.needed,
-    units: Math.round(from.units + (to.units - from.units) * easing),
-    capacity: level.capacity,
+    units: to.units,
     income: Math.round(from.income + (to.income - from.income) * easeOut(t)),
   };
 }

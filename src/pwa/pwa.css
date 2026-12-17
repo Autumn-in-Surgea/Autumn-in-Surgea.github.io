@@ -35,7 +35,7 @@
   border-radius: 7px;
   padding: 8px 12px;
   min-height: 38px;
-  background: var(--paper);
+  background: var(--menu-field);
 }
 .pwa-button:not(:disabled):hover {
   background: var(--menu-hover);

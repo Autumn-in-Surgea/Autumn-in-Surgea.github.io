@@ -258,7 +258,7 @@ describe("real development, transport and support actions", () => {
     game = act(game, {
       type: "UPGRADE_NAVAL",
       unitId: unit.id,
-      unitType: "scout",
+      unitType: "rammer",
     });
     expect(game.players[0].resources).toBe(88);
     game = cycle(game);

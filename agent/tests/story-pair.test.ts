@@ -55,7 +55,7 @@ describe("华明瑾与折葉同队", () => {
   });
 
   it("帝国 AI 只有一支双人队，玩家视野外的人物卡不泄露存亡", () => {
-    const s = newGame({ scenario: "story", civilization: "rina", quickMode: false });
+    const s = newGame({ scenario: "story", civilization: "nosta", quickMode: false });
     s.currentPlayer = seat(s).id;
     const { state, actions } = runAiTurnDetailed(s, 4);
     expect(actions.at(-1)?.type).toBe("END_TURN");
@@ -127,7 +127,7 @@ describe("旧档人物迁移", () => {
     expect(reload(merged)).toEqual(merged);
   });
 
-  it("收回旧折葉的视野和路障，同时按听潮扩展明瑾的视野，恢复两端发展度", () => {
+  it("收回旧折葉的视野和路障，听潮只扩展探索半径，恢复两端发展度", () => {
     const s = start(), u = primary(s), oriha = separate(s);
     Object.assign(oriha, { x: 11, y: 12, moved: true });
     Object.assign(u, { x: 6, y: 6, hp: 2 });
@@ -143,7 +143,9 @@ describe("旧档人物迁移", () => {
     expect(primary(merged)).toMatchObject({ hp: 2, moved: true, x: 6, y: 6 });
     expect(merged.players[0].visible).not.toContain(road);
     expect(merged.players[0].explored).toContain(road);
-    expect(merged.players[0].visible).toContain(outer);
+    expect(getUnitVision(merged, primary(merged))).toBe(2);
+    expect(merged.players[0].visible).not.toContain(outer);
+    expect(merged.players[0].explored).toContain(outer);
     expect(roadCuts(merged).has(city(merged, "石渠").id)).toBe(false);
     expect(city(merged, "石渠").connected).toBe(true);
     for (const name of ["石渠", "定衡"])

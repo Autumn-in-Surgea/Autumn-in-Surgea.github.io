@@ -63,8 +63,9 @@ describe("standard economy and city reward levels", () => {
       }).ok,
     ).toBe(false);
   });
-  it("trains exhausted warriors for two stars and enforces unlocks", () => {
+  it.each([false, true])("charges two stars for basic infantry and enforces unlocks, quick=%s", quickMode => {
     const game = battlefield();
+    game.options.quickMode = quickMode;
     game.players[0].technologies = [];
     expect(
       applyAction(game, {
@@ -80,11 +81,13 @@ describe("standard economy and city reward levels", () => {
     });
     expect(result.ok).toBe(true);
     expect(result.state.players[0].resources).toBe(98);
-    expect(result.state.units[0]).toMatchObject({
-      hp: 10,
-      moved: true,
-      attacked: true,
-    });
+    if (!quickMode) {
+      expect(result.state.units).toHaveLength(0);
+      expect(result.state.cities[0].training).toMatchObject({ unitType: "warrior", readyRound: game.round + 1 });
+    }
+    const ready = quickMode ? result.state :
+      applyAction(applyAction(result.state, { type: "END_TURN" }).state, { type: "END_TURN" }).state;
+    expect(ready.units[0]).toMatchObject({ type: "warrior", hp: 10, moved: quickMode, attacked: quickMode });
     expect(
       applyAction(result.state, {
         type: "TRAIN",

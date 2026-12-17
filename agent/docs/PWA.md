@@ -24,18 +24,23 @@ npm run verify:pwa
 
 预缓存包含 HTML、JS、CSS、图标、manifest，11 张透明单人立绘及配套头像，以及单独输出的 AI Worker。`verify:pwa` 检查构建文件是否全部进入预缓存、缓存键是否冲突、Worker 是否包含、立绘比例和透明通道、图标尺寸以及子目录所需的相对路径。
 
-主菜单只预载港城 WebP、入口代码和基础样式。对局、编辑器和设置在打开时载入，Service Worker 仍在后台缓存所有分包。测量首页时分别记录页面直接请求和离线安装的流量。
-
-菜单字体 `harbour-menu.woff2` 取自随游戏发布的 Resource Han Rounded，完整字体供对局和其他页面使用。修改标题与安装文案后，可在安装了 `fonttools[woff]` 的开发环境中从项目根目录重新提取。常规构建直接使用仓库内的字体文件。
-
-```sh
-cat src/ui/Menu.tsx src/pwa/PwaControls.tsx src/pwa/register.ts src/branding.ts |
-  pyftsubset src/assets/fonts/resource-han-rounded-40.woff2 --flavor=woff2 \
-  --text-file=/dev/stdin --unicodes=U+0020-007E --name-IDs='*' --name-languages='*' \
-  --output-file=src/assets/fonts/harbour-menu.woff2
-```
+主菜单预载港城 WebP 和思源宋体，加载入口代码和基础样式。对局、编辑器和设置在打开时载入，Service Worker 仍在后台缓存所有分包。测量首页时分别记录页面直接请求和离线安装的流量。
 
 安装入口会申请浏览器持久存储，获准与否由浏览器决定。存档与程序缓存分开保存。浏览器或用户清理站点数据仍可能移除离线文件和存档，重要对局可在主菜单的「对局历史」通过「导出存档」备份。
+
+## 离线字体
+
+主菜单、对局、地图标签与编辑器共用 `src/assets/fonts/source-han-serif-sc.woff2`。字体来自 [Adobe 思源宋体 2.003](https://github.com/adobe-fonts/source-han-serif/releases/tag/2.003R) 的简中可变字体 [SourceHanSerifCN-VF.ttf](https://github.com/adobe-fonts/source-han-serif/blob/release/Variable/TTF/Subset/SourceHanSerifCN-VF.ttf)。子集内部名称为 `Surgea Serif SC`，网页以 `Source Han Serif SC` 引用。Workbox 预缓存字体和 [SIL OFL 1.1 许可证](../../public/licenses/source-han-serif-OFL.txt)，`verify:pwa` 同时检查首页的字体预加载链接。
+
+常规构建直接使用仓库内的 WOFF2。[提取脚本](../scripts/subset-serif.py)保留 400–700 字重、GB 2312、拉丁字母、常用标点和源文件中的游戏用字。新增生僻字时，将上述版本的 TTF 放入 `artifacts/serif/`，核对脚本开头的 SHA-256 后，从仓库根目录运行以下命令。
+
+```sh
+python3 -m venv artifacts/serif/venv
+artifacts/serif/venv/bin/python -m pip install "fonttools[woff]"
+artifacts/serif/venv/bin/python agent/scripts/subset-serif.py artifacts/serif/SourceHanSerifCN-VF.ttf
+npm run build
+npm run verify:pwa
+```
 
 ## 更新行为
 
@@ -43,7 +48,7 @@ cat src/ui/Menu.tsx src/pwa/PwaControls.tsx src/pwa/register.ts src/branding.ts 
 
 新版本下载完成后显示「更新并重启」，不会自动重载正在进行的对局。重启前先调用存档回调，存档失败或 AI 尚在处理时不允许更新。用户确认后激活等待中的 Service Worker，再重新载入页面。
 
-浏览器页签、iOS 主屏幕、PWA 通用图标、标题页和「关于」沿用 `设定/logo-transparent.png` 的透明四角，共用 [insignia.mjs](../scripts/insignia.mjs) 生成的图标。Android 的可裁切版在深色底上保留安全边距。图案更新时用新版文件名，避免旧图标缓存。已安装的 Chrome 应用会通过应用更新流程确认新图标。[Chrome 应用更新说明](https://developer.chrome.com/blog/improvements-to-web-app-updates)
+浏览器页签、iOS 主屏幕、PWA 通用图标和「关于」沿用 `设定/logo-transparent.png` 的透明四角，共用 [insignia.mjs](../scripts/insignia.mjs) 生成的图标。主菜单题字旁沿用同一图标。Android 的可裁切版在深色底上保留安全边距。图案更新时用新版文件名，避免旧图标缓存。已安装的 Chrome 应用会通过应用更新流程确认新图标。[Chrome 应用更新说明](https://developer.chrome.com/blog/improvements-to-web-app-updates)
 
 iOS 主屏幕安装版使用不透明状态栏和深色启动底色。iPhone 和 iPad 的浏览器与安装版均把整个上下操作栏放在系统安全区以内，并在安全区边缘与栏之间额外留出 12–16 CSS 像素。布局识别 iPhone、iPad 和使用桌面 UA 的触控 iPad，安装模式通过 `navigator.standalone` 或独立显示模式识别。[Apple 状态栏配置](https://developer.apple.com/library/archive/documentation/AppleApplications/Reference/SafariHTMLRef/Articles/MetaTags.html) · [WebKit 安全区说明](https://webkit.org/blog/7929/designing-websites-for-iphone-x/)
 

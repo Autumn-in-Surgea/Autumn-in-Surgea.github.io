@@ -1,0 +1,12 @@
+@font-face {
+  font-family: "Source Han Serif SC";
+  src: url("../assets/fonts/source-han-serif-sc.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --font-body: "Source Han Serif SC", "思源宋体", "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  --font-display: var(--font-body);
+}

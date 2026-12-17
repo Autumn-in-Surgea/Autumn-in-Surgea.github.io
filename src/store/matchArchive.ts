@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { EventNotice, GameOptions, GameState } from "../game/types";
-import { deserializeGame, serializeGame, validateGameOptions } from "./save";
+import { deserializeGame, serializeGame, validateGameOptions, type TurnUndo } from "./save";
 import type { MatchHistoryEntry } from "./matchHistory";
 
 // The existing single save is also a synchronous checkpoint for a reload
@@ -182,10 +182,10 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
     }
   }
 
-  function checkpoint(game: GameState, notices: readonly EventNotice[], slot: MatchId) {
+  function checkpoint(game: GameState, notices: readonly EventNotice[], slot: MatchId, undo: TurnUndo = null) {
     const updatedAt = Math.max(Date.now(), lastTime + 1);
     const summary = describe(game, slot, updatedAt);
-    const raw = serializeGame(game, notices, { id: slot.id, startedAt: slot.startedAt, updatedAt });
+    const raw = serializeGame(game, notices, { id: slot.id, startedAt: slot.startedAt, updatedAt }, undo);
     lastTime = updatedAt;
     latest = summary;
     let cached = false;

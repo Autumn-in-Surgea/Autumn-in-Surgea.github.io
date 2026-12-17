@@ -18,15 +18,15 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
     for (const y of [.029, .061]) m.box(cedar, -.45, y, -.027, .017, .013, .321);
     // Threshing baskets and a turned-over lid beside the door.
     for (const x of [-.368, -.283]) {
-      m.part("octagon", trim, x, .036, .149, .077, .072, .075);
-      m.part("octagon", dark, x, .053, .149, .082, .013, .081);
-      m.part("gem", stone, x, .075, .149, .077, .048, .074);
+      m.part("octagon", trim, x, .036, .175, .066, .072, .05);
+      m.part("octagon", dark, x, .053, .175, .071, .013, .054);
+      m.part("gem", stone, x, .075, .175, .066, .048, .05);
     }
     return;
   }
-  const x = -.441, z = .138;
+  const x = -.46, z = .145;
   const h = .117 + stage * .012;
-  m.box(stone, x, .019, z, .078, .038, .078);
+  m.box(stone, x, .019, z, .066, .038, .066);
   m.box(dark, x, h * .427, z, .018, .782 * h, .018);
   if (country === "determia") {
     m.box("#ffd481", x, h * .933, z, .043, h * .27, .043);
@@ -36,7 +36,7 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
     m.part("hip", roof, x, h * 1.085, z, .069, .031, .069);
     m.part("gem", gilt, x, h * 1.199, z, .021, .032, .021);
   }
-  const tx = -.456, tz = -.249;
+  const tx = -.467, tz = -.282;
   if (country === "determia") {
     // A clipped linden in a square planter and a timber bench.
     m.box(trim, tx, .026, tz, .082, .052, .082);
@@ -50,10 +50,10 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
   m.part("octagon", country === "ida" ? brick : stone, tx, .022, tz, .083, .044, .083);
   m.box(cedar, tx, .076, tz, .026, .103, .022);
   if (country === "ida") {
-    m.part("crown", "#328777", tx, h * .943, tz, .125, .102, .104);
+    m.part("crown", "#328777", tx, h * .943, tz, .102, .102, .104);
     for (const u of [-.029, .027]) m.part("gem", gilt, tx - .047, h * .916, tz + u, .028, .031, .031);
   } else {
-    m.part("spire", "#146469", tx, h * .893, tz, .114, .168, .118);
+    m.part("spire", "#146469", tx, h * .893, tz, .096, .168, .118);
     m.part("spire", country === "nosta" ? porcelain : "#328979", tx, h * 1.275, tz, .096, .119, .102);
   }
 }
@@ -61,9 +61,10 @@ export function courtFurniture(m: Miniature, p: Glazes, stage: number) {
 // A glazed corner follows one arc through all floors. Outer spandrels
 // overlap the uprights but never cover the recessed continuous windows.
 export function bowFront(lot: Lot, bottom: number, top: number, floors: number, color: string) {
+  const corner = .026;
   const at = (i: number, y: number, r: number): Point => {
     const t = Math.PI * i / 12;
-    return [-.026 - r * Math.cos(t), y, .026 + r * Math.sin(t)];
+    return [-corner - r * Math.cos(t), y, corner + r * Math.sin(t)];
   };
   const strip = (paint: string, low: number, high: number, r: number) => {
     const cap: Point[] = [];
@@ -82,8 +83,10 @@ export function bowFront(lot: Lot, bottom: number, top: number, floors: number, 
     if (!lot.simple) for (let j = 1; j <= 5; j++)
       lot.line(color, at(j, y + .27 * h, .414), at(j, y + .936 * h, .414), .045);
   }
-  lot.course(color, bottom, top, .55, .983, .22, 0);
-  lot.course(color, bottom, top, .982, .55, 0, -.22);
+  // The two wings meet the straight edges of the quarter-circle cap.
+  const half = .492, wide = half + corner, narrow = half - corner;
+  lot.course(color, bottom, top, wide, 2 * half, narrow / 2, 0);
+  lot.course(color, bottom, top, narrow, wide, -wide / 2, -narrow / 2);
   for (const side of [false, true]) {
     for (let i = 0; i < floors; i++) {
       const y = bottom + h * i;
@@ -104,7 +107,7 @@ export function balcony(lot: Lot, side: boolean, wall: number, u: number,
 
 function awning(lot: Lot, side: boolean, offset: number, width: number, y: number, color: string) {
   const inner = (u: number) => lot.wall(side, u, y, offset);
-  const outer = (u: number, dy = 0) => lot.wall(side, u, y - .052 + dy, offset + .095);
+  const outer = (u: number, dy = 0) => lot.wall(side, u, y - .052 + dy, offset + .076);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5 - .5) * width, b = a + width / 5;
     const stripe = i % 2 === 0 ? color : porcelain;
@@ -235,7 +238,7 @@ export function streetDetails(lot: Lot, stage: number, index: number, glaze: str
       const bulb = stage >= 4 && index % 4 === 2 && index % 3 !== 1;
       for (const s of [-1, 1]) {
         if (!bulb && index % 3 !== 1)
-          lot.line(wall, [s * .483, .539, .486], [0, .955, .486], .036);
+          lot.line(wall, [s * .483, .539, .5], [0, .955, .5], .036);
         lot.relief(cedar, false, .456, s * .376, .057, 0, .555, .023);
         lot.relief(cedar, true, .426, s * .398, .051, 0, .544, .028);
       }
@@ -249,8 +252,9 @@ export function streetDetails(lot: Lot, stage: number, index: number, glaze: str
         if (index % 3 === 1) lot.window(dark, false, .5, 0, .141, .576, .77, true);
       }
       if (!tall) {
+        // Set the brace depth from the facade, independent of the lot's aspect ratio.
         for (const s of [-1, 1])
-          lot.line(cedar, [0, .279, .48], [s * .361, .445, .48], .038);
+          lot.m.beam(cedar, lot.at(0, .279, .48), lot.at(s * .361, .445, .48), .038 * lot.width, .024 * lot.depth);
         balcony(lot, true, .425, 0, .785, .187, .149, .102);
       }
       break;

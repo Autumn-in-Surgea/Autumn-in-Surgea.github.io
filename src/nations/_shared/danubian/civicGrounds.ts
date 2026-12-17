@@ -1,5 +1,5 @@
 import type { MonumentId } from "../../../game/types";
-import { bark, crate, gilt, glass, hall, pale, plank, roof, stone, type Site } from "./ruralKit";
+import { bark, gilt, glass, hall, pale, plank, roof, stone, type Site } from "./ruralKit";
 import { cascade, ceremonialGate, foldedWings, gallery, orrery, tombWalk, tradeCourt, vendor } from "./civicCraft";
 import { bellCourt, cliffTablet, pearlBasin, templeApproach } from "./templeCourts";
 import { libraryFloor } from "./determiaWorks";
@@ -29,7 +29,7 @@ function canopy(site: Site, x: number, y: number, z: number, w: number, d: numbe
 }
 
 function market(site: Site, grand: boolean) {
-  const { m, tier, coat, wall, ridge } = site;
+  const { m, tier, coat, wall } = site;
   const h = (grand ? .362 : .25)+tier*.088;
   if (!site.simple) tradeCourt(site,grand,h);
   if (grand) {
@@ -44,7 +44,6 @@ function market(site: Site, grand: boolean) {
   } else {
     hall(site,.025,0,-.091,.45,h,.31);
     canopy(site,.013,.176,.132,.45,.225);
-    crate(m,-.318,0,.034,.126);
     m.part("octagon",gilt,.026,h*.517,.081,.127,.038,.127,Math.PI/2);
   }
   if (tier > 1) {
@@ -52,12 +51,8 @@ function market(site: Site, grand: boolean) {
     const wing = { ...site, coat: "#7390a1" };
     const x = grand ? -.306 : .32;
     hall(wing,x,0,-.113,.188,h*.69,.326);
-    crate(m,x,0,.095,.103);
     if (tier === 3) {
       hall(wing,-x,0,-.202,.177,h*.58,.283);
-      m.box(ridge,.191,.025,.315,.289,.05,.118);
-      for (const dx of [.126,.252]) crate(m,dx,.05,.311,.119);
-      crate(m,-.229,0,.307,.123);
     }
   }
 }

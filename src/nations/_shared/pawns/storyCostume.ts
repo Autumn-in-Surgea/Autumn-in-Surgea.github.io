@@ -26,6 +26,13 @@ function cape(f: Figure) {
   }
 }
 
+// Turn the wrist slightly toward the camera without swapping hands. The
+// paired figures already stand nearly face-on under their shared transform.
+function wristTurn(f: Figure) {
+  if (f.paired || f.facing === "front") return 0;
+  return f.facing === "left" ? .36 : -.36;
+}
+
 function notebook(f: Figure, cover: string, plum = false) {
   f.at([.07,.282,-.183],() => {
     f.block(pearl,0,0,0,.128,.161,.043);
@@ -36,7 +43,7 @@ function notebook(f: Figure, cover: string, plum = false) {
     }
     if (plum) flower(f,0,.038,-.032,.016);
     else f.block(pearl,0,.037,-.03,.071,.026,.004);
-  },[.11,-.1,-.26]);
+  },[.23,wristTurn(f),-.26]);
 }
 
 function foldedLinen(f: Figure) {
@@ -65,11 +72,13 @@ function lapels(f: Figure) {
   }
 }
 
-function pocketWatch(f: Figure, caseColor = gilt, x = .195) {
-  const chain: Point[] = [[.049,.342,-.149],[.06,.239,-.176],[.117,.218,-.191],
-    [x,.241,-.191],[x,.315,-.19]];
+function pocketWatch(f: Figure, worn = false) {
+  const caseColor = worn ? "#d2a65f" : gilt;
+  const chain: Point[] = worn
+    ? [[.099,.36,-.119],[.087,.298,-.142],[.051,.284,-.156],[.021,.307,-.145]]
+    : [[.049,.342,-.149],[.06,.239,-.176],[.117,.218,-.191],[.195,.241,-.191],[.195,.315,-.19]];
   for (let i=1;i<chain.length;i++) f.rod(caseColor,chain[i-1],chain[i],.012,6);
-  f.at([x,.32,-.224],() => {
+  f.at(worn ? [.026,.265,-.163] : [.195,.32,-.224],() => {
     f.bead(caseColor,0,.074,0,.039);
     f.rod(caseColor,[0,0,0],[0,0,-.033],.138,20);
     f.rod(pearl,[0,0,-.031],[0,0,-.037],.112,20);
@@ -79,11 +88,13 @@ function pocketWatch(f: Figure, caseColor = gilt, x = .195) {
     }
     f.rod(ink,[0,0,-.04],[.025,.022,-.04],.008,4);
     f.rod(ink,[0,0,-.04],[-.03,.013,-.04],.008,4);
-  },[.42,-.21,.11]);
+  },[.42,wristTurn(f),.11],worn ? .63 : 1);
 }
 
-function foldingCamera(f: Figure) {
-  f.at([.031,.296,-.209],() => {
+function foldingCamera(f: Figure): Hands {
+  const yaw = wristTurn(f);
+  const grip = (s: number): Point => [.023+s*.125,.291,-.206-s*.122*Math.sin(yaw)];
+  f.at([.023,.296,-.218],() => {
     f.block("#88442b",0,0,0,.217,.153,.067);
     for (const s of sides) {
       f.block(gilt,s*.093,0,-.03,.016,.148,.013);
@@ -95,23 +106,41 @@ function foldingCamera(f: Figure) {
     f.rod(ink,[0,0,-.126],[0,0,-.14],.075,16);
     f.bead("#1d6779",0,0,-.14,.056,.056,.014);
     f.bead(pearl,.011,.012,-.149,.014);
-  },[.39,-.19,0]);
+  },[.39,yaw,0]);
+  return [grip(-1),grip(1)];
 }
 
-function clockworkBird(f: Figure) {
-  f.at([.232,.404,-.142],() => {
+function clockworkBird(f: Figure): Point {
+  // Reach past the mane on the far side. On the near side, carry the
+  // little bird out from the shoulder, clear of Tang Xu's cheek.
+  const far = f.facing === "left";
+  const hand: Point = far ? [.268,.266,-.297] : [.307,.326,-.074];
+  f.at([hand[0],hand[1]+.088,hand[2]],() => {
     f.bead("#bd622b",0,0,0,.132,.091,.092);
     f.bead(gilt,-.049,.047,0,.078,.077,.069);
     f.bead(ink,-.058,.056,-.032,.019);
     f.rod(glint,[-.075,.042,0],[-.111,.044,0],.023,5);
     f.rod(gilt,[.026,0,0],[.099,.042,.003],.034,5);
-    f.bead(gilt,.015,.002,-.041,.072,.053,.018);
+    f.bead(gilt,.015,.002,-.041,.076,.058,.018);
+    f.bead("#186572",.017,.002,-.049,.052,.035,.013);
     f.rod(gilt,[.022,.01,0],[.022,.079,0],.013);
     for (const s of sides) {
       f.bead(gilt,.022+s*.019,.083,0,.042,.041,.015);
       f.bead("#824521",.022+s*.019,.083,-.008,.019,.018,.004);
     }
-  },[.32,-.24,0]);
+  },[.45,far ? .52 : -.52,0],1.19);
+  return hand;
+}
+
+function fountainPen(f: Figure): Point {
+  const far = f.facing === "left";
+  const hand: Point = far ? [.197,.261,-.221] : [.216,.285,-.171];
+  f.at(hand,() => {
+    f.drum("#263853",0,.022,0,.032,.204);
+    f.drum(gilt,0,.113,0,.037,.018);
+    f.loft(silver,[[.122,.013,.011],[.139,.018,.012],[.169,.003,.003]],6);
+  },[far ? -.38 : .37,0,far ? -.46 : -.52]);
+  return hand;
 }
 
 function musicBox(f: Figure) {
@@ -211,12 +240,11 @@ export function storyCostume(f: Figure, id: HeroId): Hands {
         f.block("#c2a17c",0,0,0,.128,.162,.026);
         f.block("#e2c298",0,.057,-.019,.129,.048,.009);
         f.bead(gilt,0,.029,-.024,.025,.025,.016);
-      },[.2,-.21,.12]);
+      },[.23,wristTurn(f),.12]);
       return [[-.209,.254,-.104],[.181,.232,-.168]];
     case "linling":
       lapels(f);
-      foldingCamera(f);
-      return [[-.109,.288,-.173],[.151,.294,-.173]];
+      return foldingCamera(f);
     case "eugene":
       cape(f);
       lapels(f);
@@ -249,8 +277,7 @@ export function storyCostume(f: Figure, id: HeroId): Hands {
           f.bead(glint,s*.084,y+.013,-.109,.023);
         }
       }
-      clockworkBird(f);
-      return [[-.12,.29,-.174],[.23,.322,-.142]];
+      return [[-.12,.29,-.174],clockworkBird(f)];
     case "eirin":
       skirt(f,"#363244","#69596b");
       f.loft(scarf,[[.33,.163,.131],[.356,.177,.156],[.389,.169,.148],[.409,.137,.12]],18);
@@ -270,11 +297,14 @@ export function storyCostume(f: Figure, id: HeroId): Hands {
       lapels(f);
       f.bead(gilt,-.116,.354,-.091,.048,.048,.023);
       f.bead(scarf,-.116,.354,-.103,.033,.031,.012);
-      f.block(pearl,-.125,.26,-.184,.105,.137,.026);
-      f.rod("#263853",[-.164,.231,-.183],[-.212,.373,-.208],.014,6);
-      f.rod(silver,[-.207,.359,-.206],[-.217,.389,-.211],.01,6);
-      pocketWatch(f,"#d2a65f",.119);
-      return [[-.152,.233,-.174],[.128,.297,-.184]];
+      f.at([-.115,.27,-.184],() => {
+        f.block(shade,0,0,0,.14,.167,.035);
+        f.block(pearl,0,0,-.021,.123,.151,.012);
+        f.block(scarf,0,.045,-.028,.086,.014,.005);
+        for (const y of [.017,-.004]) f.block(trim,0,y,-.028,.086,.008,.005);
+      },[.27,wristTurn(f),.17]);
+      pocketWatch(f,true);
+      return [[-.156,.232,-.184],fountainPen(f)];
     case "mira":
       skirt(f,shade,trim);
       f.block(pearl,0,.308,-.126,.085,.116,.019);

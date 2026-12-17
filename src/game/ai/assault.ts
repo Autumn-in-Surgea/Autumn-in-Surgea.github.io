@@ -1,8 +1,9 @@
 import { UNITS } from "../data/config";
 import { distance, isWater } from "../map/generate";
-import { getReachableTiles, getUnitVision, movementCost, previewCombat } from "../rules/engine";
+import { getMovement, getReachableTiles, getUnitSightTiles, movementCost, previewCombat } from "../rules/engine";
+import { sharesVisionWith } from "../rules/relations";
 import type { City, GameState, Unit } from "../types";
-import { incomingDamage, nearPartner, type Knowledge, type ThreatMap } from "./knowledge";
+import { incomingDamage, nearPartner, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
 
 interface Shot {
   attacker: Unit;
@@ -53,12 +54,21 @@ export function bestAssault(
     return [{ target, adjacent, value, city }];
   }).sort((a,b) => b.value - a.value);
 
+  if (!targets.length) return;
+  const projected = k.known.size === s.tiles.length ? s : simulationState(s, k);
+  const observers = s.units.filter(u => u.owner === k.player || sharesVisionWith(s, u.owner, k.player));
+  const coverage = new Map<Unit, number[]>();
+  const spots = (observer: Unit, target: Unit) => {
+    if (distance(observer, target) > getMovement(s, observer) * 2) return false;
+    if (!coverage.has(observer)) coverage.set(observer, getUnitSightTiles(projected, observer));
+    return coverage.get(observer)!.includes(index(target));
+  };
   let best: Assault | undefined;
   const moves = new Map<string, number[]>();
   for (const { target, adjacent, value, city } of targets.slice(0, 6)) {
     // A temporary sighting can be lost when the first order refreshes sight.
     // Prefer a first shooter who can also spot for the rest of the volley.
-    const spotted = k.own.some(u => distance(u, target) <= getUnitVision(s, u)) ||
+    const spotted = observers.some(u => spots(u, target)) ||
       k.cities.some(c => distance(c, target) <= 1 && (c.owner === k.player ||
         (c.owner !== null && c.capitalOf === c.owner && s.players[k.player].embassies.includes(c.owner))));
     const options: Shot[] = [];
@@ -104,7 +114,7 @@ export function bestAssault(
         const { damage, retaliation } = previewCombat(preview, a.id, victim.id);
         if (!damage) continue;
         const kill = damage >= victim.hp;
-        if (!kill && !order.length && !spotted && distance(a, victim) > getUnitVision(s, a)) continue;
+        if (!kill && !order.length && !spotted && !spots(a, victim)) continue;
         const advances = kill && def.range === 1 &&
           Number.isFinite(movementCost(s,a,s.tiles[shot.from],s.tiles[index(target)]));
         // Every accepted sequence finishes the target. Check the survivors

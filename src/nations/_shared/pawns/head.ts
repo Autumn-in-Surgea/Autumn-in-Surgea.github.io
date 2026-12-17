@@ -4,6 +4,7 @@ import { determia } from "../../determia/headwear";
 import { nosta } from "../../nosta/headwear";
 import { ida } from "../../ida/headwear";
 import { rina } from "../../rina/headwear";
+import { serviceHats } from "./serviceHats";
 import { hair } from "./hair";
 import { storyHead } from "./storyHead";
 import { enamel, gilt, sides, type Figure, type Point } from "./sculpt";
@@ -68,7 +69,8 @@ export function head(f: Figure, type: UnitType) {
     if (f.heroId) return storyHead(f, f.heroId, type === "raft" || type === "dinghy");
     hair(f);
     accessories(f,type);
-    f.at([0,.141,.008],() => milliners[f.nation](f,type),[0,0,0],1.145);
+    const hat = serviceHats[type] ?? milliners[f.nation];
+    f.at([0,.141,.008],() => hat(f,type),[0,0,0],1.145);
   }, [.406,0,f.paired ? (f.heroId === "oriha" ? -.073 : -.129*turn) : -.149*turn]),
   [0,f.paired ? 0 : .392*turn,0]));
 }

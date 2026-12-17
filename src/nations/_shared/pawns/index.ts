@@ -1,7 +1,8 @@
 import type { HeroId, UnitType } from "../../../game/types";
 import type { NationId } from "../../types";
 import { fleetUnit, hasCrew, isVessel } from "./fleet";
-import { groundUnit, landMuzzles } from "./land";
+import { groundUnit } from "./land";
+import { landMuzzles } from "./equipment";
 import { Figure } from "./sculpt";
 
 type BoardUnitGeometry = ReturnType<Figure["finish"]>;

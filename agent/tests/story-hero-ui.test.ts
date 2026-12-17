@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { GameState, HeroId, Unit } from "../../src/game";
+import { getUnitSightTiles } from "../../src/game";
 import { findHeroUnit, HERO_IDS, HEROES } from "../../src/game/story/heroes";
 import { SelectionControls } from "../../src/ui/SelectionControls";
 import { StoryHeroes } from "../../src/ui/StoryHeroes";
@@ -53,7 +54,7 @@ describe("story hero album", () => {
       expect(page).toContain("定位兵人");
       expect(page).toContain("已移动");
       expect(page).toContain("<dd>7<small>");
-      expect(page).toContain("<dd>2<small> 格");
+      expect(page).toContain(`<dd>${getUnitSightTiles(game, pair).length}<small> 格`);
     }
     expect(a).toContain("听潮");
     expect(b).toContain("自身生命 +5");

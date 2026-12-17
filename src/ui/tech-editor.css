@@ -8,7 +8,7 @@
 .draft-tools select, .draft-tools button, .draft-bar button, .tech-name-editor button {
   min-height: 38px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -27,7 +27,7 @@
   margin-top: 5px;
   padding: 6px 9px;
   border: 1px solid var(--menu-edge);
-  border-radius: 10px;
+  border-radius: 3px;
   background: var(--menu-panel);
   min-height: 66px;
   display: grid;
@@ -88,7 +88,7 @@
   border: 1px solid var(--menu-edge);
   background: var(--menu-panel);
   color: var(--menu-ink);
-  border-radius: 10px;
+  border-radius: 3px;
 }
 .tech-name-editor::backdrop { background: #08162775; }
 .tech-name-editor form, .tech-name-editor label { display: grid; gap: 15px; }
@@ -104,4 +104,4 @@
   color: var(--menu-ink);
 }
 .tech-name-editor form > div { justify-content: flex-end; }
-.tech-name-editor .draft-remove { margin-right: auto; color: light-dark(#953e33, #ffb7a5); }
+.tech-name-editor .draft-remove { margin-right: auto; color: #ffb7a5; }

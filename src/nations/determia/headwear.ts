@@ -36,44 +36,13 @@ function serviceCap(f: Figure, riding: boolean) {
   cockade(f,.083,-.221);
 }
 
-function workCap(f: Figure, driver: boolean) {
-  const leather = driver ? "#58322c" : hide;
-  // Padded winter driving cap. The brass-rimmed goggles rest on the
-  // forehead so both painted eyes remain legible when seen from above.
-  f.loft(driver ? leather : enamel,[[0,.218,.194],[.068,.218,.191],[.117,.192,.172],
-    [.15,.143,.131],[.17,.067,.06]],24);
-  f.loft(leather,[[.009,.221,.198],[.056,.222,.196]],24);
-  f.drum(driver ? enamel : brass,0,.063,0,.441,.016,.391,24);
-  for (const s of sides) {
-    f.loft(leather,[[-.068,.016,.032,s*.215,.008],[-.05,.027,.064,s*.21,.009],
-      [.008,.033,.076,s*.204,.009],[.054,.021,.073,s*.195,.008]],12);
-    f.bead(brass,s*.236,-.019,.005,.023,.04,.04);
-    const welt = driver ? hide : f.colors.shade;
-    f.rod(welt,[s*.216,.071,0],[s*.193,.118,0],.014,6);
-    f.rod(welt,[s*.193,.118,0],[s*.144,.151,0],.014,6);
-    f.rod(welt,[s*.144,.151,0],[s*.067,.17,0],.014,6);
-    f.rod(welt,[s*.067,.17,0],[0,.17,0],.014,6);
-    f.at([s*.079,.063,-.188],() => {
-      f.drum(leather,0,0,0,.153,.053,.139,16);
-      f.drum(brass,0,.028,0,.136,.018,.128,16);
-      f.drum(gilt,0,.038,0,.124,.009,.115,16);
-      f.drum("#392b37",0,.044,0,.107,.009,.098,16);
-      f.drum("#744630",0,.049,.006,.095,.005,.078,16);
-      f.drum("#bc7444",0,.052,.023,.076,.004,.038,12);
-      f.bead(pearl,.018,.055,-.019,.03,.007,.016);
-    },[-1.25,-s*.31,0]);
-  }
-  f.block(brass,0,.071,-.223,.055,.021,.025);
-  f.drum(brass,0,.173,0,.048,.012);
-}
-
 // Rounded pressed-steel crown with a rolled skirt and a low centre rib.
-function serviceHelmet(f: Figure, mounted: boolean) {
+function serviceHelmet(f: Figure) {
   f.loft(slate,[[-.013,.247,.22],[.009,.239,.214],[.029,.211,.193],
     [.085,.205,.181],[.139,.156,.143],[.164,.092,.092],[.173,.036,.047]],24);
-  f.drum(mounted ? brass : f.colors.trim,0,-.009,0,.498,.011,.445,24);
+  f.drum(brass,0,-.009,0,.498,.011,.445,24);
   f.loft(enamel,[[.023,.223,.203],[.063,.213,.191]],24);
-  f.loft(mounted ? brass : f.colors.shade,[[.101,.031,.181],[.156,.027,.15],[.183,.024,.093],[.187,.022,.045]],12);
+  f.loft(brass,[[.101,.031,.181],[.156,.027,.15],[.183,.024,.093],[.187,.022,.045]],12);
   for (const s of sides) f.bead(gilt,s*.214,.044,-.027,.024,.034,.034);
   cockade(f,.078,-.185);
 }
@@ -112,10 +81,7 @@ function whiteCap(f: Figure, sailor: boolean) {
 
 export function determia(f: Figure, type: UnitType) {
   switch (type) {
-    case "defender":
-    case "giant": return workCap(f,type === "giant");
-    case "swordsman":
-    case "knight": return serviceHelmet(f,type === "knight");
+    case "knight": return serviceHelmet(f);
     case "archer":
     case "cloak": return feltHat(f,type === "archer");
     case "mindBender":

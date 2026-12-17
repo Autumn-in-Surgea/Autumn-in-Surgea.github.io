@@ -58,7 +58,8 @@ export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap):
 export function reserveForDelivery(s: GameState, k: Knowledge, city: City): boolean {
   if (!city.training || city.training.readyRound > s.round + 1) return false;
   return !k.enemies.some(e => {
-    if (e.upkeep === "suspended" || UNITS[e.type].skills.includes("infiltrate")) return false;
+    if (e.upkeep === "suspended" || UNITS[e.type].skills.includes("infiltrate") ||
+        UNITS[e.type].skills.includes("navalOnly")) return false;
     const from = s.tiles[e.y * s.options.size + e.x];
     const speed = UNITS[e.type].movement;
     return distance(e, city) <= (from.road || from.cityId || from.building === "bridge" ? speed * 2 : speed);
@@ -68,6 +69,8 @@ export function reserveForDelivery(s: GameState, k: Knowledge, city: City): bool
 /** Navigation includes a future embark/disembark leg. Ground soldiers can
  * therefore deliberately reach a port when their objective is overseas. */
 function routeCost(s: GameState, k: Knowledge, u: Unit, from: Tile, to: Tile): number {
+  if (UNITS[u.type].skills.includes("navalOnly"))
+    return isWater(from) ? movementCost(k.view, u, from, to, k.occupants) / UNITS[u.type].movement : Infinity;
   const tech = s.players[k.player].technologies;
   const naval = UNITS[u.type].skills.includes("water");
   const afloatFrom = isWater(from) && from.building !== "bridge";
@@ -112,7 +115,9 @@ export function extraCaptureIncome(s: GameState, k: Knowledge, city: City) {
 
 export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: City, withdrawFrom?: number): Map<number, number> {
   const values = new Map<number, number>(), heap = new MinHeap();
+  const navalOnly = UNITS[u.type].skills.includes("navalOnly");
   const goal = (id: number, cost: number) => {
+    if (navalOnly && !isWater(s.tiles[id])) return;
     if (cost >= (values.get(id) ?? Infinity)) return;
     values.set(id, cost); heap.push(id, cost);
   };
@@ -125,7 +130,19 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
   } else if (guard) goal(guard.y * s.options.size + guard.x, 0);
   else {
     const scouting = expanding(s, k);
-    for (const c of k.cities) {
+    // Dedicated warships can support a landing from offshore, but never
+    // capture a town. Only aim at known waters in range of observed targets.
+    if (navalOnly) {
+      const range = UNITS[u.type].range, n = s.options.size;
+      for (const enemy of k.enemies) {
+        if (k.restrained.has(enemy.owner)) continue;
+        for (let y = Math.max(0, enemy.y - range); y <= Math.min(n - 1, enemy.y + range); y++)
+          for (let x = Math.max(0, enemy.x - range); x <= Math.min(n - 1, enemy.x + range); x++) {
+            const id = y * n + x;
+            if (k.known.has(id) && (!k.occupants.has(id) || k.occupants.get(id)?.id === u.id)) goal(id, 0);
+          }
+      }
+    } else for (const c of k.cities) {
       if (c.owner === k.player || (c.owner !== null &&
         (s.players[k.player].peaceWith.includes(c.owner) || k.restrained.has(c.owner)))) continue;
       if (UNITS[u.type].skills.includes("infiltrate") && c.owner !== null) {

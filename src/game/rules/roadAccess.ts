@@ -1,4 +1,4 @@
-import { isUnitVisible } from "./sight";
+import { isUnitVisible } from "./unitVisibility";
 import type { GameState, Tile, Unit } from "../types";
 
 /** Only an active force on a road or bridge can block traffic. A neutral

@@ -39,17 +39,24 @@ function train(game: GameState, unitType: UnitType = "archer"): Action {
 }
 
 describe("training speed rules", () => {
-  it("defaults to tiered training in every scenario and honors explicit quick mode", () => {
+  it("defaults to one turn in every scenario and honors explicit quick mode", () => {
     expect(DEFAULT_OPTIONS.quickMode).toBe(false);
     for (const scenario of ["fair", "story", "free"] as const) {
-      expect(newGame({ scenario }).options.quickMode).toBe(false);
-      expect(newGame({ scenario, quickMode: true }).options.quickMode).toBe(true);
+      const standard = newGame({ scenario });
+      const quick = newGame({ scenario, quickMode: true });
+      expect(standard.options.quickMode).toBe(false);
+      expect(quick.options.quickMode).toBe(true);
+      for (const def of Object.values(UNITS)) {
+        const recruitable = def.trainable || ["scout", "rammer", "bomber"].includes(def.id);
+        expect(getUnitTrainingRounds(standard, def.id), def.id).toBe(recruitable ? 1 : 0);
+        expect(getUnitTrainingRounds(quick, def.id), def.id).toBe(0);
+      }
     }
   });
 
-  it("still trains immediately in saves created before the quick mode setting", () => {
+  it.each([true, undefined])("trains immediately in quick and legacy saves, quick=%s", quickMode => {
     const game = battlefield();
-    delete game.options.quickMode;
+    game.options.quickMode = quickMode;
     const loaded = deserializeGame(serializeGame(game));
     expect(getTrainingRounds(loaded, loaded.cities[0], "rider")).toBe(0);
     const after = apply(loaded, train(loaded, "rider"));
@@ -58,33 +65,31 @@ describe("training speed rules", () => {
     expect(getReachableTiles(after, after.units[0].id)).toEqual([]);
   });
 
-  it("uses tech tiers for standard recruits and refits, and creates a slow-mode warrior immediately", () => {
+  it("delivers even basic infantry on the next owning turn", () => {
     const game = battlefield();
     game.options.quickMode = false;
-    expect(["warrior", "rider", "archer", "swordsman", "scout", "rammer", "bomber", "giant", "raft"]
-      .map(unitType => getUnitTrainingRounds(game, unitType as UnitType)))
-      .toEqual([0, 1, 2, 3, 2, 2, 3, 0, 0]);
     const enemy = addUnit(game, 1, "warrior", 1, 2);
     const after = apply(game, train(game, "warrior"));
-    expect(after.cities[0].training).toBeUndefined();
-    const recruit = after.units.find((unit) => unit.owner === 0)!;
-    expect(recruit).toMatchObject({ type: "warrior", x: 1, y: 1, moved: true, attacked: true });
-    expect(getReachableTiles(after, recruit.id)).toEqual([]);
+    expect(after.cities[0].training).toMatchObject({ unitType: "warrior", readyRound: 2 });
     const enemyTurn = apply(after, END);
-    expect(previewCombat(enemyTurn, enemy.id, recruit.id).canAttack).toBe(true);
+    expect(enemyTurn.units).toHaveLength(1);
+    const delivered = apply(enemyTurn, END);
+    const recruit = delivered.units.find((unit) => unit.owner === 0)!;
+    expect(recruit).toMatchObject({ type: "warrior", x: 1, y: 1, moved: false, attacked: false });
+    expect(previewCombat(delivered, recruit.id, enemy.id).canAttack).toBe(true);
   });
 
-  it("charges once, locks the order at end of turn, and delivers after two owning turns", () => {
+  it("charges once, locks the order at end of turn, and delivers on the next owning turn", () => {
     const game = battlefield();
     game.options.quickMode = false;
     const city = game.cities[0];
     addUnit(game, 0, "giant", 3, 3).independent = true;
     expect(getCityUnitCount(game, city)).toBe(0);
-    expect(getTrainingRounds(game, city, "archer")).toBe(2);
+    expect(getTrainingRounds(game, city, "archer")).toBe(1);
     const ordered = apply(game, train(game));
     expect(ordered.players[0].resources).toBe(100 - UNITS.archer.cost);
     expect(ordered.cities[0].training).toEqual({
-      unitType: "archer", readyRound: 3, orderedRound: 1, paidStars: UNITS.archer.cost,
+      unitType: "archer", readyRound: 2, orderedRound: 1, paidStars: UNITS.archer.cost,
     });
     expect(canEditTraining(ordered, ordered.cities[0])).toBe(true);
     expect(ordered.units.some((u) => u.type === "archer")).toBe(false);
@@ -95,15 +100,10 @@ describe("training speed rules", () => {
     expect(applyAction(opponentTurn, { type: "CANCEL_TRAINING", cityId: city.id }).ok).toBe(false);
     const saved = deserializeGame(serializeGame(opponentTurn));
     expect(saved).toEqual(opponentTurn);
-    const firstOwnTurn = apply(saved, END);
-    expect(firstOwnTurn.round).toBe(2);
-    expect(firstOwnTurn.cities[0].training?.readyRound).toBe(3);
-    expect(firstOwnTurn.units.some((u) => u.type === "archer")).toBe(false);
-    expect(canCancelTraining(firstOwnTurn, firstOwnTurn.cities[0])).toBe(true);
-    expect(applyAction(firstOwnTurn, { type: "TRAIN", cityId: city.id, unitType: "rider" }).ok).toBe(false);
-    const ownTurn = apply(apply(firstOwnTurn, END), END);
+    const ownTurn = apply(saved, END);
+    expect(ownTurn.round).toBe(2);
     expect(ownTurn.cities[0].training).toBeUndefined();
-    expect(ownTurn.players[0].resources).toBe(100 - UNITS.archer.cost + 2 * 3);
+    expect(ownTurn.players[0].resources).toBe(100 - UNITS.archer.cost + 3);
     const recruit = ownTurn.units.find((unit) => unit.type === "archer")!;
     expect(recruit).toMatchObject({
       owner: 0, homeCityId: city.id, x: city.x, y: city.y, moved: false, attacked: false,
@@ -125,12 +125,12 @@ describe("training speed rules", () => {
     expect(applyAction(ordered, { ...switchTo, unitType: "knight" })).toMatchObject({ ok: false, state: ordered });
     const changed = apply(ordered, switchTo);
     expect(changed.players[0].resources).toBe(0);
-    expect(changed.cities[0].training).toMatchObject({ unitType: "swordsman", readyRound: 4 });
+    expect(changed.cities[0].training).toMatchObject({ unitType: "swordsman", readyRound: 2 });
     expect(getTrainingRefund(changed, changed.cities[0])).toBe(UNITS.swordsman.cost);
 
     const lower = apply(changed, train(changed));
     expect(lower.players[0].resources).toBe(2);
-    expect(lower.cities[0].training).toMatchObject({ unitType: "archer", readyRound: 3 });
+    expect(lower.cities[0].training).toMatchObject({ unitType: "archer", readyRound: 2 });
     const cancelled = apply(lower, cancel);
     expect(cancelled.players[0].resources).toBe(UNITS.swordsman.cost);
     expect(cancelled.cities[0].training).toBeUndefined();
@@ -139,15 +139,22 @@ describe("training speed rules", () => {
     expect(Array.from({ length: 4 }).reduce<GameState>(state => apply(state, END), cancelled).units).toHaveLength(0);
   });
 
-  it("rounds remaining training refunds down and releases the city after cancellation", () => {
+  it("honors a legacy three-turn queue and rounds remaining training refunds down", () => {
     const game = battlefield();
     game.options.quickMode = false;
     const cityId = game.cities[0].id;
-    const ordered = apply(game, train(game, "swordsman"));
+    game.cities[0].training = { unitType: "swordsman", orderedRound: 1, readyRound: 4, paidStars: UNITS.swordsman.cost };
+    const ordered = deserializeGame(serializeGame(game));
+    expect(apply(ordered, train(ordered)).cities[0].training?.readyRound).toBe(2);
     const roundTwo = apply(apply(ordered, END), END);
     const roundThree = apply(apply(roundTwo, END), END);
+    expect(apply(apply(roundThree, END), END).units[0]).toMatchObject({ type: "swordsman" });
 
     for (const [state, refund] of [[roundTwo, 3], [roundThree, 1]] as const) {
+      expect(state.units).toHaveLength(0);
+      expect(state.cities[0].training?.readyRound).toBe(4);
+      expect(canCancelTraining(state, state.cities[0])).toBe(true);
+      expect(applyAction(state, train(state, "rider")).ok).toBe(false);
       expect(getTrainingRefund(state, state.cities[0])).toBe(refund);
       const cancelled = apply(state, { type: "CANCEL_TRAINING", cityId });
       expect(cancelled.players[0].resources).toBe(state.players[0].resources + refund);
@@ -157,7 +164,7 @@ describe("training speed rules", () => {
     }
   });
 
-  it("retains an imported one-round order's delivery but applies the new duration if replanned", () => {
+  it("keeps one-round saves without a stored placement round editable", () => {
     const game = battlefield();
     game.options.quickMode = false;
     game.cities[0].training = { unitType: "warrior", readyRound: 2 };
@@ -166,7 +173,7 @@ describe("training speed rules", () => {
     expect(canEditTraining(restored, restored.cities[0])).toBe(true);
     expect(getTrainingRefund(restored, restored.cities[0])).toBe(UNITS.warrior.cost);
     const replanned = apply(restored, train(restored));
-    expect(replanned.cities[0].training?.readyRound).toBe(3);
+    expect(replanned.cities[0].training?.readyRound).toBe(2);
     expect(apply(apply(restored, END), END).units[0]).toMatchObject({ owner: 0, type: "warrior" });
   });
 
@@ -190,7 +197,7 @@ describe("training speed rules", () => {
     const ordered = apply(game, train(game));
     const blocked = Array.from({ length: 4 }).reduce<GameState>(state => apply(state, END), ordered);
     expect(blocked.round).toBe(3);
-    expect(blocked.cities[0].training?.readyRound).toBe(3);
+    expect(blocked.cities[0].training?.readyRound).toBe(2);
     expect(blocked.units).toHaveLength(1);
     const cancelled = apply(blocked, { type: "CANCEL_TRAINING", cityId: city.id });
     expect(cancelled.players[0].resources).toBe(blocked.players[0].resources);
@@ -267,7 +274,7 @@ describe("training speed rules", () => {
     game.players[0].technologies = [];
     const opponentTurn = apply(game, END);
     const ordered = apply(opponentTurn, train(opponentTurn));
-    const before = apply(apply(apply(ordered, END), END), END);
+    const before = apply(ordered, END);
     const after = apply(before, END);
     const center = tileAt(after, after.cities[1]).id;
     expect(after.players[0].visible).not.toContain(center);
@@ -284,20 +291,32 @@ describe("training speed rules", () => {
     const raft = addUnit(game, 0, "raft", 2, 1);
     raft.hp = 7;
     raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
-    const enemy = addUnit(game, 1, "warrior", 3, 1);
+    const enemy = addUnit(game, 1, "scout", 3, 1);
+    enemy.carried = { ...raft.carried };
+    tileAt(game, enemy).terrain = "shallow";
     tileAt(game, raft).terrain = "shallow";
     tileAt(game, { x: 2, y: 0 }).terrain = "shallow";
     const order: Action = { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" };
     const ordered = apply(game, order);
     expect(ordered.players[0].resources).toBe(100 - UNITS.scout.cost);
-    expect(ordered.units[0]).toMatchObject({ type: "raft", navalTraining: { unitType: "scout", readyRound: 3 } });
+    expect(ordered.units[0]).toMatchObject({ type: "raft", navalTraining: { unitType: "scout", readyRound: 2 } });
     expect(canEditNavalUpgrade(ordered, ordered.units[0])).toBe(true);
     expect(getReachableTiles(ordered, raft.id)).toEqual([]);
 
     const opponentTurn = deserializeGame(serializeGame(apply(ordered, END)));
     expect(previewCombat(opponentTurn, enemy.id, raft.id).canAttack).toBe(true);
     expect(applyAction(opponentTurn, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id }).ok).toBe(false);
-    const pending = apply(opponentTurn, END);
+    const finished = apply(opponentTurn, END);
+    expect(finished.round).toBe(2);
+    expect(finished.units[0]).toMatchObject({
+      id: raft.id, type: "scout", x: 2, y: 1, carried: raft.carried, hp: 7, moved: false, attacked: false,
+    });
+    expect(finished.units[0].navalTraining).toBeUndefined();
+    expect(getReachableTiles(finished, raft.id)).toContain(tileAt(game, { x: 2, y: 0 }).id);
+
+    // A saved two-turn refit still uses its original delivery date and refund.
+    opponentTurn.units[0].navalTraining!.readyRound = 3;
+    const pending = apply(deserializeGame(serializeGame(opponentTurn)), END);
     expect(pending.round).toBe(2);
     expect(canEditNavalUpgrade(pending, pending.units[0])).toBe(false);
     expect(canCancelNavalUpgrade(pending, pending.units[0])).toBe(true);
@@ -311,12 +330,7 @@ describe("training speed rules", () => {
     expect(cancelled.units[0].navalTraining).toBeUndefined();
     expect(getReachableTiles(cancelled, raft.id)).toContain(tileAt(game, { x: 2, y: 0 }).id);
 
-    const finished = apply(apply(pending, END), END);
-    expect(finished.units[0]).toMatchObject({
-      id: raft.id, type: "scout", x: 2, y: 1, carried: raft.carried, hp: 7, moved: false, attacked: false,
-    });
-    expect(finished.units[0].navalTraining).toBeUndefined();
-    expect(getReachableTiles(finished, raft.id)).toContain(tileAt(game, { x: 2, y: 0 }).id);
+    expect(apply(apply(pending, END), END).units[0].type).toBe("scout");
   });
 
   it("charges the naval replacement difference and refunds an unstarted refit", () => {
@@ -332,7 +346,7 @@ describe("training speed rules", () => {
     const amended = apply(ordered, { ...order, unitType: "bomber" });
     expect(amended.players[0].resources).toBe(100 - UNITS.bomber.cost);
     expect(amended.units[0].navalTraining).toEqual({
-      unitType: "bomber", readyRound: 4, orderedRound: 1, paidStars: UNITS.bomber.cost,
+      unitType: "bomber", readyRound: 2, orderedRound: 1, paidStars: UNITS.bomber.cost,
     });
     const cancelled = apply(amended, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id });
     expect(cancelled.players[0].resources).toBe(100);

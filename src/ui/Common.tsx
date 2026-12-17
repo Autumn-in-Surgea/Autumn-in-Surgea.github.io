@@ -5,7 +5,6 @@ import { ArrowLeft } from "lucide-react";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { useWindowMotion } from "./interfaceMotion";
 import "./full-screen.css";
-import "./menu-theme.css";
 
 const menuControls = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex='0']";
 

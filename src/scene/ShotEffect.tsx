@@ -1,9 +1,10 @@
+import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState, Position } from "../game/types";
 import { factionForOwner } from "../nations/registry";
-import { Piece, terrainHeight } from "./models";
+import { Piece } from "./models";
 import { MODEL_SETS } from "./factionModels";
 import { clampProgress, easeInOut, easeOut } from "./motion";
 import type { PresentedUnit } from "./motion";
@@ -80,13 +81,9 @@ function Missile({ type }: { type: Projectile }) {
 }
 
 function tilePoint(game: GameState, at: Position, offset: number) {
-  const tile = game.tiles[at.y * game.options.size + at.x];
-  const side = tile.cityId ? 0.24 : 0;
-  return new THREE.Vector3(
-    at.x - offset + side,
-    terrainHeight(tile) + 0.48,
-    at.y - offset + side,
-  );
+  const p = new THREE.Vector3(...unitBoardPosition(game, at, offset));
+  p.y += .40 * BOARD_UNIT_SCALE;
+  return p;
 }
 
 /** Draws only the approved leg of a shot; aim the mesh along the tangent of its arc. */
@@ -111,29 +108,29 @@ export function ShotEffect({
   const muzzle = useRef<THREE.Group>(null);
   const rifle = strike.projectile === "arrow";
   const fieldGun = strike.projectile === "stone";
-  const localMuzzle = shooter && (rifle || fieldGun)
-    ? MODEL_SETS[factionForOwner(game.players, shooter.unit.owner).modelSet].weaponMuzzles?.[shooter.unit.type]
-    : undefined;
   const launchFacing = shooter && unitFacingAt(
     shooter.turns,
     (issuedAt - shooter.cue.issuedAt) / 1000 + strike.launch,
     shooter.initialFacing,
   );
+  const localMuzzle = shooter && launchFacing && (rifle || fieldGun)
+    ? MODEL_SETS[factionForOwner(game.players, shooter.unit.owner).modelSet].weaponMuzzles?.[shooter.unit.type]?.[launchFacing]
+    : undefined;
   const end = useMemo(() => {
     const point = tilePoint(game, strike.at, offset);
     if (strike.contact) {
       point.x -= strike.contact.x * strike.contact.targetReach;
       point.z -= strike.contact.z * strike.contact.targetReach;
-      point.y -= 0.20;
+      point.y -= 0.20 * BOARD_UNIT_SCALE;
     }
     return point;
-  }, [game.tiles, strike, offset]);
+  }, [game, strike, offset]);
   const start = useMemo(() => {
     if (strike.from) {
       const pose = strikeTransform(game, strike, strike.launch);
       if (localMuzzle && launchFacing) {
         const origin = new THREE.Vector3(...unitBoardPosition(game, strike.from, offset));
-        const barrelTip = new THREE.Vector3(...localMuzzle)
+        const barrelTip = new THREE.Vector3(...localMuzzle).multiplyScalar(BOARD_UNIT_SCALE)
           .applyEuler(new THREE.Euler(pose.pitch, unitFacingYaw[launchFacing], 0, "YXZ"));
         return origin.add(barrelTip).add(new THREE.Vector3(pose.x, pose.y, pose.z));
       }

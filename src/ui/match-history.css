@@ -36,7 +36,7 @@
   list-style: none;
 }
 .match-history-entry {
-  --match-danger: light-dark(#953f35, #ffb7a0);
+  --match-danger: #ffb7a0;
   --match-rule: 1px solid color-mix(in srgb, var(--menu-edge) 60%, transparent);
   position: relative;
   display: grid;
@@ -106,7 +106,7 @@
 .match-confirm { flex-wrap: wrap; padding: 0 0 9px; justify-content: end; }
 .match-confirm > span { margin-right: auto; font-size: var(--font-size-small); }
 .menu-page[data-menu-surface] .match-confirm .secondary[data-danger] {
-  background: light-dark(#933e33, #853e36);
+  background: #853e36;
   border-color: var(--match-danger);
   color: white;
 }

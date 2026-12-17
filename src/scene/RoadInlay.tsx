@@ -6,7 +6,7 @@ import { hasRoadModel } from "../store/structurePlayback";
 import { roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
 import { Miniature } from "./miniature";
 import { terrainHeight } from "./terrainElevation";
-import { useTerritoryMaterial } from "./territoryMaterials";
+import { roadOrder, roadOverlay, useTerritoryMaterial } from "./territoryMaterials";
 
 const directions = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 const flatRoads = new Map<number, BufferGeometry>();
@@ -155,5 +155,6 @@ export function RoadInlay({ tile, tiles, size, explored, tier, simple = false }:
     return cached;
   }, [mask, tile.road, tier, slopeKey, sloped, simple]);
   useEffect(() => () => { if (sloped) geometry?.dispose(); }, [geometry, sloped]);
-  return geometry && <mesh name="road-inlay" geometry={geometry} material={material} receiveShadow dispose={null} />;
+  return geometry && <mesh name="road-inlay" geometry={geometry} renderOrder={roadOrder}
+    material={roadOverlay(material)} receiveShadow dispose={null} />;
 }

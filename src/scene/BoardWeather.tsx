@@ -1,11 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState } from "../game/types";
 import { getVisibleResource } from "../game/rules/engine";
-import { miniatureMaterial } from "./miniature";
-import { ShoreBuilder, type ShoreBatch } from "./shoreBatch";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
+import { hasFieldSurface } from "./boardStyle";
 
 const noPick = () => {};
 // The folds follow world coordinates across instance boundaries. Fog has a
@@ -61,30 +59,30 @@ function band(data: Marks, x: number, h: number, z: number, dx: number, dz: numb
   data.index.push(i,i+1,i+2,i,i+2,i+3);
 }
 const directions = [[0,1],[0,-1],[1,0],[-1,0]];
-interface GroundMarks extends ShoreBatch {
+interface GroundMarks {
   surf: THREE.BufferGeometry;
   shadows: THREE.BufferGeometry;
 }
 export function groundMarks(game: GameState, tileIds: readonly number[], visible: ReadonlySet<number>,
   previous?: GroundMarks): GroundMarks {
   const size = game.options.size, origin = (size-1)/2;
-  const surf = patch(), shadows = patch(), shore = new ShoreBuilder(size,previous);
+  const surf = patch(), shadows = patch();
   for (const id of tileIds) {
     if (!visible.has(id)) continue;
     const t = game.tiles[id];
     const x = t.x-origin, z = t.y-origin, h = terrainHeight(t)+terrainCapOffset+.0035;
     if (t.terrain === "shallow" || t.terrain === "deep") {
-      for (const [direction,[dx,dz]] of directions.entries()) {
+      for (const [dx,dz] of directions) {
         const tx = t.x+dx, tz = t.y+dz, next = tz*size+tx;
         if (tx<0 || tx>=size || tz<0 || tz>=size || !visible.has(next)) continue;
         const terrain = game.tiles[next].terrain;
         if (terrain === "shallow" || terrain === "deep") continue;
-        if (!t.building && !t.lighthouse) {
-          shore.add(t,game.tiles[next],direction,h);
-        }
-        band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.144);
+        band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.085);
       }
     }
+    // The distributed stalks and field-edge buildings leave the middle open.
+    // A central contact shadow is only appropriate for a single compact model.
+    if (hasFieldSurface(game, t)) continue;
     const sizeOfShadow = t.cityId || t.building ? .453 :
       t.terrain === "forest" || t.terrain === "mountain" ? .426 :
         t.lighthouse || t.ruin || getVisibleResource(game,t,0) ? .30 : 0;
@@ -93,7 +91,6 @@ export function groundMarks(game: GameState, tileIds: readonly number[], visible
     }
   }
   return {
-    ...shore.finish(),
     surf: meshData(surf,previous?.surf),
     shadows: meshData(shadows,previous?.shadows),
   };
@@ -120,42 +117,36 @@ const shadow = new THREE.ShaderMaterial({
   `,
 });
 
+const foam = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexShader,
+  fragmentShader: `
+    varying vec2 st;
+    varying vec2 world;
+    void main() {
+      float phase = 5.*(world.x + world.y);
+      float y = st.y - .09*sin(phase) - .05*sin(phase*2.);
+      float wash = 1.-smoothstep(.07,.76,y);
+      float lip = 1.-smoothstep(.02,.125,abs(.54-y));
+      float alpha = (.54*wash + lip*.49) * (1.-smoothstep(.78,1.,abs(st.x)));
+      gl_FragColor = vec4(.75,1.,.98,alpha);
+      #include <colorspace_fragment>
+    }
+  `,
+});
+
 /** Two transparent draws for the current viewport. Keeps objects grounded
  * even on devices where the actual directional shadow map is disabled. */
-export function BoardWeather({ game, tileIds, visible, reducedMotion }: {
-  game: GameState; tileIds: readonly number[]; visible: ReadonlySet<number>; reducedMotion: boolean;
+export function BoardWeather({ game, tileIds, visible }: {
+  game: GameState; tileIds: readonly number[]; visible: ReadonlySet<number>;
 }) {
   const previous = useRef<GroundMarks | undefined>(undefined);
   const marks = useMemo(() => groundMarks(game,tileIds,visible,previous.current),[game,tileIds,visible]);
   useLayoutEffect(() => { previous.current = marks; },[marks]);
-  const { surf, shadows, shore } = marks;
+  const { surf, shadows } = marks;
   useEffect(() => () => surf.dispose(),[surf]);
   useEffect(() => () => shadows.dispose(),[shadows]);
-  useEffect(() => () => shore.dispose(),[shore]);
-  const time = useRef({ t: { value: 0 } });
-  useFrame((_, dt) => {
-    if (!reducedMotion) time.current.t.value += Math.min(dt,.075);
-  });
   return <>
-    {shore.index?.count ? <mesh geometry={shore} material={miniatureMaterial} raycast={noPick} receiveShadow dispose={null} /> : null}
     <mesh geometry={shadows} material={shadow} raycast={noPick} dispose={null} renderOrder={-.2} />
-    <mesh geometry={surf} raycast={noPick} renderOrder={-.1}>
-      <shaderMaterial side={THREE.DoubleSide} forceSinglePass transparent depthWrite={false}
-        uniforms={time.current} vertexShader={vertexShader}
-        fragmentShader={`
-          uniform float t;
-          varying vec2 st;
-          varying vec2 world;
-          void main() {
-            float phase = t*2. + 5.*(world.x + world.y);
-            float y = st.y - .09*sin(phase) - .05*sin(phase*2.+t);
-            float wash = 1.-smoothstep(.07,.76,y);
-            float lip = 1.-smoothstep(.02,.125,abs(.54-y));
-            float alpha = (.54*wash + lip*.49) * (1.-smoothstep(.78,1.,abs(st.x)));
-            gl_FragColor = vec4(.75,1.,.98,alpha);
-            #include <colorspace_fragment>
-          }
-        `} />
-    </mesh>
+    <mesh geometry={surf} material={foam} raycast={noPick} dispose={null} renderOrder={-.1} />
   </>;
 }

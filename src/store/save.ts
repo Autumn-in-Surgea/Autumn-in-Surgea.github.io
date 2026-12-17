@@ -1,5 +1,8 @@
 import { HEROES } from "../game/story/heroes";
 import { isValidCampaign } from "../game/story/campaign";
+import { STORY_OPENINGS } from "../game/story/opening";
+import { openingProfile } from "../game/map/openingNations";
+import { validClaimedRewards } from "../game/rules/cityRewards";
 import { sightByPlayer } from "../game/rules/sight";
 import { holdsRoad } from "../game/rules/roadAccess";
 import { roadCuts } from "../game/story/roadCuts";
@@ -13,7 +16,7 @@ import {
   UNITS,
 } from "../game/data/config";
 import { getScore, getUnitUpkeep, isCityUnderSiege, updateConnections } from "../game/rules/engine";
-import type { EventNotice, GameOptions, GameState, NavalUpgradeType, UnitType } from "../game/types";
+import type { EventNotice, GameOptions, GameState, NavalUpgradeType, Tile, UnitType } from "../game/types";
 import { DEFAULT_TERRAIN_VARIANT, getNation } from "../nations/registry";
 
 export const MAX_SAVE_BYTES = 8_000_000;
@@ -89,12 +92,45 @@ function booleans(value: Record<string, unknown>, keys: string[]): boolean {
   return keys.every((key) => typeof value[key] === "boolean");
 }
 
+export type TurnUndo = GameState | "spent" | null;
+
+// Tiles account for most of a large map. Store only changed cells from the previous move.
+function changedTile(before: Tile, after: Tile) {
+  if (before === after) return false;
+  for (const key in before)
+    if (before[key as keyof Tile] !== after[key as keyof Tile]) return true;
+  for (const key in after) if (!(key in before)) return true;
+  return false;
+}
+
+export function readTurnUndo(game: GameState, undo: unknown): TurnUndo {
+  if (game.currentPlayer !== 0) return null;
+  if (undo === "spent") return undo;
+  if (!isRecord(undo) || !Array.isArray(undo.tiles) || undo.tiles.length > game.tiles.length ||
+    undo.round !== game.round || undo.currentPlayer !== 0 || undo.status !== "playing" ||
+    !isRecord(undo.options) || undo.options.seed !== game.options.seed || undo.options.size !== game.options.size)
+    return null;
+  const tiles = [...game.tiles];
+  for (const tile of undo.tiles) {
+    if (!tile || !Number.isInteger(tile.id) || !tiles[tile.id]) return null;
+    tiles[tile.id] = tile;
+  }
+  try {
+    return deserializeGame(JSON.stringify({ format: "autumn-v2", game: { ...undo, tiles } }));
+  } catch {
+    // A damaged optional checkpoint should not prevent loading the current board.
+    return null;
+  }
+}
+
 export function serializeGame(game: GameState, pendingNotices: readonly EventNotice[] = [],
-  slot?: { id: string; startedAt: number; updatedAt: number }): string {
+  slot?: { id: string; startedAt: number; updatedAt: number }, undo: TurnUndo = null): string {
   return JSON.stringify({
     format: "autumn-v2",
     ...(slot && { slot }),
     game,
+    ...(undo && { undo: undo === "spent" ? undo :
+      { ...undo, tiles: undo.tiles.filter((tile, i) => changedTile(tile, game.tiles[i])) } }),
     ...(pendingNotices.length ? { pendingNotices } : {}),
   });
 }
@@ -287,6 +323,7 @@ export function deserializeGame(raw: string): GameState {
       for (const [key, value] of Object.entries(record(player.relations, "外交记忆"))) {
         const other = Number(key);
         const entry = record(value, "外交记忆");
+        check(entry.sharesVision === undefined || typeof entry.sharesVision === "boolean", "视野共享");
         check(playerIndex(other) && other !== id && key === String(other) &&
           count(entry.value) && entry.value <= 100 && count(entry.metRound, 1) && entry.metRound <= round,
         "外交记忆");
@@ -443,10 +480,14 @@ export function deserializeGame(raw: string): GameState {
       Array.isArray(city.pendingRewardLevels) &&
         city.pendingRewardLevels.length === city.pendingRewards &&
         city.pendingRewardLevels.every(
-          (level) => count(level, 2) && level <= (city.level as number),
+          (level, i, queue) => count(level, 2) && level <= (city.level as number) && (!i || level > queue[i - 1]),
         ),
       "城市奖励",
     );
+    if (city.claimedRewards !== undefined) {
+      const settled = city.pendingRewardLevels.length ? city.pendingRewardLevels[0] - 1 : city.level;
+      check(validClaimedRewards(city.claimedRewards, settled), "城市领奖记录");
+    }
     check(
       city.infiltratedRound === null ||
         (count(city.infiltratedRound) && city.infiltratedRound <= round),
@@ -579,7 +620,7 @@ export function deserializeGame(raw: string): GameState {
         options.quickMode === false && unit.type === "raft" &&
           oneOf(order.unitType, NAVAL_UPGRADES) && count(order.orderedRound, 1) && order.orderedRound <= round &&
           count(order.readyRound, 2) && order.readyRound > order.orderedRound &&
-          order.readyRound <= order.orderedRound + 3 && count(order.paidStars) &&
+          count(order.paidStars) &&
           order.paidStars <= UNITS[order.unitType as NavalUpgradeType].cost,
         "舰船改装",
       );
@@ -633,6 +674,7 @@ export function deserializeGame(raw: string): GameState {
   }
   const state = game as unknown as GameState;
   check(isValidCampaign(state), "故事进度");
+  migrateCityRewards(state);
   // A unilateral contact in an earlier save could deliver an offer without
   // ever making the sender selectable. Restore the channel without a new gift.
   for (const p of state.players) {
@@ -669,6 +711,29 @@ export function deserializeGame(raw: string): GameState {
     player.visible = player.visible.filter(id => known.has(id));
   }
   return state;
+}
+
+// Older saves offered a fixed pair at each level. The permanent choice of
+// each pair left a flag, so its absence identifies the consumable reward.
+// Skip pre-built levels and levels still waiting for the player's choice.
+function migrateCityRewards(state: GameState) {
+  for (const city of state.cities) {
+    if (city.claimedRewards !== undefined) continue;
+    city.claimedRewards = [];
+    const settled = city.pendingRewardLevels.length ? city.pendingRewardLevels[0] - 1 : city.level;
+    if (settled < 2) continue;
+    let start = 1;
+    if (state.options.scenario === "story") {
+      if (!state.story) continue; // Editor drafts have no upgrade history.
+      start = Object.values(STORY_OPENINGS).find(o => Object.hasOwn(o.cities, city.name))?.cities[city.name] ?? 1;
+    } else if (city.capitalOf !== null) {
+      const origin = state.players[city.capitalOf];
+      start = getNation(origin.civilization)?.opening.cityLevel ?? openingProfile(state.options, origin.id).cityLevel;
+    }
+    if (start < 2 && settled >= 2) city.claimedRewards.push(city.incomeBonus ? "income" : "explore");
+    if (start < 3 && settled >= 3) city.claimedRewards.push(city.defenseBonus ? "defense" : "resources");
+    if (start < 4 && settled >= 4) city.claimedRewards.push(city.borderExpanded ? "territory" : "population");
+  }
 }
 
 // The two survivors may have spent different actions or boarded different

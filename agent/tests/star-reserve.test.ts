@@ -4,6 +4,7 @@ import {
   canBuild,
   getActiveUpkeep,
   getAvailableActions,
+  getPendingUpkeep,
   getSpendableStars,
   getTechCost,
   getUnitUpkeep,
@@ -82,14 +83,26 @@ describe("maintenance reserve", () => {
     expect(isTerritoryResourceAvailable(game, game.tiles[14], 0)).toBe(true);
   });
 
-  it("includes the troop that will become billable in an instant recruitment or a reactivation", () => {
+  it("reserves current upkeep while training and adds the new recruit on delivery", () => {
     const game = slowBattlefield(), player = game.players[0];
     const train: Action = { type: "TRAIN", cityId: game.cities[0].id, unitType: "warrior" };
     player.resources = 2;
+    expect(validateAction(game, train)).toBeNull();
+    addUnit(game, 0, "warrior", 3, 3);
     expect(validateAction(game, train)).toContain("预留维护费");
     player.resources = 3;
-    expect(getSpendableStars(apply(game, train), 0)).toBe(0);
+    const ordered = apply(game, train);
+    expect(getSpendableStars(ordered, 0)).toBe(0);
+    expect(getPendingUpkeep(ordered, 0)).toBe(1);
+    expect(getActiveUpkeep(ordered, 0)).toBe(1);
+    const delivered = apply(apply(ordered, { type: "END_TURN" }), { type: "END_TURN" });
+    expect(getPendingUpkeep(delivered, 0)).toBe(0);
+    expect(getActiveUpkeep(delivered, 0)).toBe(2);
+    expect(getSpendableStars(delivered, 0)).toBe(delivered.players[0].resources - 2);
+  });
 
+  it("reserves the upkeep of a reactivated troop immediately", () => {
+    const game = slowBattlefield(), player = game.players[0];
     const returning = addUnit(game, 0, "archer", 3, 3);
     returning.upkeep = "reactivation";
     const fee = getUnitUpkeep(game, returning);

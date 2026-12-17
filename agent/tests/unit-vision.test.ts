@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAction, distance, getAttackTargets, getCityStats, getReachableTiles, getUnitVision,
+  applyAction, distance, getAttackTargets, getCityStats, getReachableTiles, getUnitSightTiles, getUnitVision,
   isTerritoryResourceAvailable, isUnitVisible, previewCombat, tileAt, updateVisibility,
   type Action, type GameState,
 } from "../../src/game";
@@ -26,7 +26,8 @@ describe("永久地图与实时视野", () => {
       const units = s.units.filter(u => u.owner === p.id);
       const cities = s.cities.filter(c => c.owner === p.id ||
         (c.capitalOf !== null && c.owner === c.capitalOf && p.embassies.includes(c.owner)));
-      const expected = p.explored.filter(id => units.some(u => distance(s.tiles[id], u) <= getUnitVision(s, u))
+      const unitSight = new Set(units.flatMap(u => getUnitSightTiles(s, u)));
+      const expected = p.explored.filter(id => unitSight.has(id)
         || cities.some(c => distance(s.tiles[id], c) <= 1));
       expect(p.visible).toEqual(expected);
       expect(p.visible).toEqual(s.players[p.id].visible);
@@ -88,8 +89,9 @@ describe("永久地图与实时视野", () => {
     expect(isUnitVisible(attacked, corner, 0)).toBe(false);
   });
 
-  it("侦察与山地取较大半径，地图边缘的视野不会绕到另一侧", () => {
+  it("山地扩大探索半径，实时视野取决于可达范围，地图边缘不会绕到另一侧", () => {
     const s = battlefield();
+    s.players[0].explored = [];
     const regular = addUnit(s, 0, "warrior", 5, 5);
     const lookout = addUnit(s, 0, "cloak", 11, 0);
     const target = addUnit(s, 1, "archer", 7, 7);
@@ -98,14 +100,16 @@ describe("永久地图与实时视野", () => {
     expect(getUnitVision(s, regular)).toBe(1);
     expect(getUnitVision(s, lookout)).toBe(2);
     expect(isUnitVisible(s, target, 0)).toBe(false);
+    expect(s.players[0].explored).not.toContain(at(7, 7));
     expect(isUnitVisible(s, edge, 0)).toBe(true);
     expect(s.players[0].visible).not.toContain(at(8, 1));
     for (const u of [regular, lookout]) tileAt(s, u).terrain = "mountain";
     updateVisibility(s);
     expect(getUnitVision(s, regular)).toBe(2);
     expect(getUnitVision(s, lookout)).toBe(2);
-    expect(isUnitVisible(s, target, 0)).toBe(true);
-    expect(s.players[0].visible).toHaveLength(9 + 25 + 9);
+    expect(s.players[0].explored).toContain(at(7, 7));
+    expect(isUnitVisible(s, target, 0)).toBe(false);
+    expect(s.players[0].visible).toHaveLength(9 + 9 + 9);
   });
 
   it("侦察重叠时最后一人离开才失去目标，攻击预览、执行和 AI 采用相同判定", () => {
@@ -132,7 +136,7 @@ describe("永久地图与实时视野", () => {
     expect(isUnitVisible(deserializeGame(serializeGame(second)), target, 0)).toBe(false);
   });
 
-  it("隐蔽规则优先，视野外的移动预览与资源提示不暴露占位", () => {
+  it("隐蔽规则优先，视野内的移动预览与资源提示不暴露潜伏单位，接触才现身", () => {
     const s = battlefield();
     const scout = addUnit(s, 0, "rider", 4, 4);
     const tile = s.tiles[at(6, 4)];
@@ -145,7 +149,9 @@ describe("永久地图与实时视野", () => {
     updateVisibility(s);
     expect(getReachableTiles(s, scout.id)).toEqual(preview);
     expect(isTerritoryResourceAvailable(s, tile, 0)).toBe(true);
-    expect(applyAction(s, { type: "MOVE", unitId: scout.id, to: tile.id }).ok).toBe(false);
+    const contact = act(s, { type: "MOVE", unitId: scout.id, to: tile.id });
+    expect(contact.units.find(u => u.id === scout.id)).toMatchObject({ x: 4, y: 4 });
+    expect(contact.units.find(u => u.id === blocker.id)?.hidden).toBe(false);
     const near = act(s, { type: "MOVE", unitId: scout.id, to: at(5, 4) });
     expect(near.players[0].visible).toContain(tile.id);
     expect(isUnitVisible(near, blocker, 0)).toBe(false);

@@ -1,7 +1,10 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { applyAction, getAvailableActions, getPendingUpgradeCity, runAiTurnDetailed } from "../../src/game";
-import type { City } from "../../src/game/types";
+import { applyAction, getAvailableActions, getPendingUpgradeCity, getUpgradeRewards, runAiTurnDetailed } from "../../src/game";
+import type { City, Reward } from "../../src/game/types";
 import { deserializeGame, serializeGame } from "../../src/store/save";
+import { SelectionControls } from "../../src/ui/SelectionControls";
 import { addCity, addUnit, battlefield, newGame } from "./helpers";
 
 function queueLevels(city: City, ...levels: number[]) {
@@ -11,6 +14,111 @@ function queueLevels(city: City, ...levels: number[]) {
 }
 
 describe("mandatory city upgrade choices", () => {
+  it("carries deferred rewards through the level queue and repeats only parks and elite units", () => {
+    let game = battlefield();
+    const cityId = game.cities[0].id;
+    queueLevels(game.cities[0], 2, 3, 4, 5, 6, 7, 8, 9, 10, 11);
+    const options = () => getUpgradeRewards(game.cities[0]);
+    const pick = (reward: Reward) => {
+      const result = applyAction(game, { type: "CITY_REWARD", cityId, reward });
+      expect(result.ok).toBe(true);
+      game = result.state;
+    };
+    expect(options()).toEqual(["income", "explore"]);
+    pick("income");
+    expect(options()).toEqual(["resources", "defense", "explore"]);
+    const spent = { type: "CITY_REWARD", cityId, reward: "income" } as const;
+    expect(applyAction(game, spent).ok).toBe(false);
+    expect(getAvailableActions(game)).not.toContainEqual(spent);
+    pick("explore");
+    expect(options()).toEqual(["population", "territory", "resources", "defense"]);
+    pick("resources");
+    for (const choice of ["park", "park", "defense"] as const) {
+      expect(options()).toEqual(["park", "giant", "population", "territory", "defense"]);
+      pick(choice);
+    }
+    pick("population");
+    pick("territory");
+    expect(options()).toEqual(["park", "giant"]);
+    pick("giant");
+    pick("giant");
+    expect(game.cities[0].parks).toBe(2);
+    expect(game.units.filter(u => u.type === "giant")).toHaveLength(2);
+    expect(options()).toEqual([]);
+  });
+
+  it("shows earlier options alongside new ones in the city action bar", () => {
+    const game = battlefield(), city = game.cities[0];
+    queueLevels(city, 6);
+    city.claimedRewards = ["income", "resources", "population"];
+    const html = renderToStaticMarkup(createElement(SelectionControls, {
+      game, city, tileId: city.y * game.options.size + city.x, hasDestinations: false,
+      onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
+    }));
+    for (const name of ["探索者", "城墙", "边界扩张", "公园", "装甲汽车"])
+      expect(html).toContain(`aria-label="${name}，`);
+    expect(html).not.toContain('aria-label="工坊，');
+    expect(html).not.toContain("可重复");
+  });
+
+  it("keeps one-time choices with the city when it changes hands", () => {
+    const game = battlefield(), town = addCity(game, 5, 5, 1);
+    town.level = 2;
+    town.incomeBonus = 1;
+    town.claimedRewards = ["income"];
+    const unit = addUnit(game, 0, "warrior", town.x, town.y);
+    unit.capturedTurn = 0;
+    const captured = applyAction(game, { type: "CAPTURE", unitId: unit.id }).state;
+    const city = captured.cities.find(c => c.id === town.id)!;
+    expect(city.owner).toBe(0);
+    queueLevels(city, 3);
+    expect(getUpgradeRewards(city)).toEqual(["resources", "defense", "explore"]);
+    queueLevels(captured.cities[0], 2);
+    expect(getUpgradeRewards(captured.cities[0])).toContain("income");
+  });
+
+  it("restores old fixed-pair choices only for upgrades already settled", () => {
+    const game = newGame(), city = game.cities[0];
+    queueLevels(city, 4);
+    city.incomeBonus = 1;
+    const file = JSON.parse(serializeGame(game));
+    const old = file.game.cities[0];
+    delete old.claimedRewards;
+    const restored = deserializeGame(JSON.stringify(file)).cities[0];
+    expect(restored.claimedRewards).toEqual(["income", "resources"]);
+    expect(getUpgradeRewards(restored)).toEqual(["population", "territory", "defense", "explore"]);
+    for (const claimed of [["income", "income"], ["resources", "defense"], ["park"], ["territory"], ["unknown"]]) {
+      old.claimedRewards = claimed;
+      expect(() => deserializeGame(JSON.stringify(file))).toThrow("领奖记录");
+    }
+  });
+
+  it("leaves prebuilt levels unspent when importing old capital and story saves", () => {
+    for (const game of [
+      newGame({ startingProfiles: ["luxury", "organization"] }),
+      newGame({ scenario: "story", civilization: "imperia" }),
+    ]) {
+      const city = game.story ? game.cities.find(c => c.name === "大台")! : game.cities[0];
+      expect(city.level).toBe(game.story ? 4 : 2);
+      queueLevels(city, city.level + 1);
+      const file = JSON.parse(serializeGame(game));
+      const raw = JSON.stringify(file, (key, value) => key === "claimedRewards" ? undefined : value);
+      const restored = deserializeGame(raw).cities.find(c => c.id === city.id)!;
+      expect(restored.claimedRewards).toEqual([]);
+      expect(getUpgradeRewards(restored)).toEqual(expect.arrayContaining(["income", "explore"]));
+    }
+  });
+
+  it("lets AI use a deferred growth reward and then choose a deferred workshop", () => {
+    const game = battlefield(), city = game.cities[1];
+    game.currentPlayer = 1;
+    queueLevels(city, 6);
+    city.population = 4;
+    const run = runAiTurnDetailed(game, 1);
+    expect(run.actions.filter(action => action.type === "CITY_REWARD").map(action => action.reward))
+      .toEqual(["population", "income"]);
+  });
+
   it("requires every level of every owned city and leaves other players' rewards for their turns", () => {
     const game = battlefield();
     const [capital, opponent] = game.cities;
@@ -45,6 +153,8 @@ describe("mandatory city upgrade choices", () => {
     expect(grown.ok).toBe(true);
     const restored = deserializeGame(serializeGame(grown.state));
     expect(getPendingUpgradeCity(restored)?.pendingRewardLevels).toEqual([5]);
+    expect(getUpgradeRewards(restored.cities[0])).toContain("territory");
+    expect(getUpgradeRewards(restored.cities[0])).not.toContain("population");
     expect(applyAction(restored, { type: "END_TURN" }).ok).toBe(false);
     const park = applyAction(restored, { type: "CITY_REWARD", cityId: capital.id, reward: "park" });
     expect(park.ok).toBe(true);
@@ -73,13 +183,16 @@ describe("mandatory city upgrade choices", () => {
     game.options.difficulty = difficulty;
     const player = game.players[1], capital = game.cities[1];
     player.technologies = ["organization"];
-    player.resources = 3; // Covers the harvest and the garrison's maintenance reserve.
+    player.resources = 4; // Covers the harvest and both troops' maintenance reserve.
     player.unlockedMonuments = [];
     capital.population = 1;
     const fruit = game.tiles[capital.territory.find((id) => !game.tiles[id].cityId)!];
     fruit.resource = "fruit";
     const guard = addUnit(game, 1, "warrior", capital.x, capital.y);
     guard.moved = guard.attacked = true;
+    // Fill the remaining slot so the last command targets the upgrade.
+    const patrol = addUnit(game, 1, "warrior", capital.x - 1, capital.y);
+    patrol.moved = patrol.attacked = true;
     const result = runAiTurnDetailed(game, 1);
     expect(result.actions.map((action) => action.type)).toEqual(["HARVEST", "CITY_REWARD", "END_TURN"]);
     expect(result.diagnostics.actionCount).toBe(1);

@@ -246,6 +246,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
           reducedMotion={reducedMotion}
           showCityDetails={settings.cityDetails === "map"}
           showResourceHints={settings.showResources}
+          showBorders={settings.showBorders}
+          showVision={settings.showVision}
           playbackStep={playbackStep}
           onPlaybackDone={completePlayback}
         />

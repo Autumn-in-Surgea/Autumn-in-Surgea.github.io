@@ -24,41 +24,20 @@ export function northLights(site: Site, x: number, y: number, z: number, w: numb
     }
     if (simple) continue;
     m.box(ridge,x,y+h*.708,front,w*.624,h*.046,d*.043);
-    for (const u of [-.29,-.095,.095,.29])
-      m.box(trim,x+w*u,y+h*.829,front+d*.012,w*.018,h*.23,d*.016);
   }
 }
 
 // Thin wall panels sit behind the concrete frame. A loading canopy projects
 // over the doors, leaving the openings clear for carts and machinery.
 export function factoryFront(site: Site, x: number, y: number, z: number, w: number, eave: number, d: number) {
-  const { m, wall, ridge, trim, light, coat, materials, simple } = site;
+  const { m, wall, ridge, light, coat, materials, simple } = site;
   const left = x-w*.427, front = z+d*.436;
   m.box(materials.glass,left,y+eave*.598,z,w*.036,eave*.367,d*.68);
   m.box(wall,left,y+eave*.382,z,w*.091,eave*.073,d*.795);
   m.box(coat,x,y+eave*.788,front,w*.559,eave*.09,d*.204);
-  for (const sign of [-1,1]) {
-    m.box(wall,left,y+eave*.529,z+sign*d*.366,w*.094,eave*.837,d*.079);
-  }
   if (simple) return;
   m.box(ridge,left-w*.021,y+eave*.807,z,w*.04,eave*.061,d*.686);
-  m.box(trim,left-w*.021,y+eave*.633,z,w*.038,eave*.025,d*.686);
-  for (const bay of [-1,0,1])
-    m.box(wall,left-w*.029,y+eave*.591,z+bay*d*.168,w*.046,eave*.373,d*.021);
-  m.box(trim,x,y+eave*.122,front,w*.48,eave*.079,d*.157);
-  m.box(ridge,x,y+eave*.731,front+d*.064,w*.566,eave*.039,d*.066);
   m.box(light,x-w*.118,y+eave*.787,front+d*.105,w*.172,eave*.068,d*.019);
-  for (const sign of [-1,1]) {
-    const dx = x+sign*w*.231;
-    m.box(wall,dx,y+eave*.472,front,w*.074,eave*.729,d*.097);
-    m.box(materials.glass,x+sign*w*.297,y+eave*.586,front-.014*d,w*.063,eave*.368,d*.043);
-    m.box(ridge,x+sign*w*.081,y+eave*.396,front,w*.15,eave*.511,d*.051);
-    m.box(trim,x+sign*w*.081,y+eave*.442,front+d*.029,w*.134,eave*.404,d*.014);
-    if (w > .25) {
-      m.box(light,x+sign*w*.027,y+eave*.349,front+d*.039,w*.018,eave*.124,d*.014);
-      m.beam(ridge,[dx,y+.57*eave,front],[dx,y+.731*eave,front+d*.089],.011);
-    }
-  }
 }
 
 // A stepped lantern over a projecting concrete slab. Repeating this section

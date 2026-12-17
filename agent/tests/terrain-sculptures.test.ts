@@ -1,11 +1,11 @@
-import { MODEL_SETS } from "../../src/nations/models";
 import { describe, expect, it } from "vitest";
 import { battlefield } from "./helpers";
 import { terrainInlay } from "../../src/scene/TerrainInlays";
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import { tileCap, tilePlinth } from "../../src/scene/BoardFrame";
 import { developedLandscape, grove, mineSeams, mountain, resourceModel, siteLandscape } from "../../src/scene/landscape";
-import { getTerrainAssets, representativeTerrain } from "../../src/nations/models";
+import { wildWheat } from "../../src/scene/wildWheat";
+import { getTerrainAssets, MODEL_SETS, representativeTerrain } from "../../src/nations/models";
 import { DEFAULT_TERRAIN_VARIANT, NATIONS } from "../../src/nations/registry";
 
 it("resolves each configured tile variant to a complete terrain asset pack", () => {
@@ -54,17 +54,19 @@ describe("carved terrain tiles", () => {
     mesh.material.dispose();
   });
 
-  it.each([["grove",grove], ["mountain",mountain]] as const)(
-    "keeps the %s silhouette low and within the tile at both levels of detail", (kind, sculpt) => {
+  it.each([["grove", grove, .583, .74], ["mountain", mountain, .52, .82]] as const)(
+    "preserves the %s skyline and footprint at both levels of detail", (_, sculpt, height, width) => {
       const detailed = sculpt(false), distant = sculpt(true);
       for (const model of [detailed, distant]) {
         model.computeBoundingBox();
         const { min, max } = model.boundingBox!;
         expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(0.475);
-        expect(max.y).toBeLessThan(kind === "grove" ? 0.53 : 0.61);
+        expect(max.x - min.x).toBeGreaterThan(width);
+        expect(max.z - min.z).toBeGreaterThan(.65);
+        expect(max.y).toBeCloseTo(height, 3);
       }
       expect(distant.index!.count).toBeLessThan(detailed.index!.count / 2);
-      expect(distant.boundingBox!.max.y).toBeCloseTo(detailed.boundingBox!.max.y, 1);
+      expect(distant.boundingBox!.max.y).toBeCloseTo(detailed.boundingBox!.max.y, 5);
       detailed.dispose();
       distant.dispose();
     },
@@ -90,7 +92,7 @@ describe("carved terrain tiles", () => {
       }
     }
   });
-  it("retains the original painted trees, peaks, ripe wheat and ore in place after development", () => {
+  it("retains the standing trees, peaks, front wheat row and outer seams after development", () => {
     // Matching both position and paint rejects replacement terrain with a vaguely similar outline.
     const painted = (geometry: ReturnType<typeof grove>) => {
       const points = geometry.getAttribute("position"), colors = geometry.getAttribute("color");
@@ -113,48 +115,93 @@ describe("carved terrain tiles", () => {
         expect(retained(native, worked), site).toBeGreaterThan(.54);
         expect(retained(stable, worked), site).toBe(1);
       }
-    }
-    const wheat = painted(resourceModel("crop")), ore = painted(resourceModel("ore"));
-    const seams = painted(mineSeams("remaining")), extracted = painted(mineSeams("extracted"));
-    expect(new Set([...seams, ...extracted])).toEqual(ore);
-    for (const tier of [1, 2, 3] as const) {
-      expect(retained(wheat, painted(MODEL_SETS.imperia.building("farm", "#94735b", tier)))).toBe(1);
-      expect(retained(seams, painted(MODEL_SETS.imperia.building("mine", "#94735b", tier)))).toBe(1);
+      const wheat = painted(resourceModel("crop", simple)), rows = painted(wildWheat(simple, 0, true));
+      const ore = painted(resourceModel("ore", simple));
+      const seams = painted(mineSeams("remaining", simple)), extracted = painted(mineSeams("extracted", simple));
+      expect(new Set([...seams, ...extracted])).toEqual(ore);
+      expect(retained(extracted, seams)).toBe(0);
+      // The front row stays put while three rows move forward for the barn.
+      expect(retained(wheat, rows)).toBe(.25);
+      for (const tier of [1, 2, 3] as const) {
+        const model = (type: "farm" | "mine", stock: boolean) =>
+          painted(MODEL_SETS.imperia.building(type, "#94735b", tier, stock, false, simple));
+        expect(retained(rows, model("farm", true))).toBe(1);
+        const mine = model("mine", true);
+        expect(retained(seams, mine)).toBe(1);
+        expect(retained(extracted, mine)).toBe(0);
+        // During construction the renderer supplies these layers separately.
+        expect(retained(rows, model("farm", false))).toBe(0);
+        expect(retained(seams, model("mine", false))).toBe(0);
+      }
     }
   });
 
-  it("keeps the fruit clusters clear of the tile center and smaller than wheat and starfish", () => {
-    const models = (["fruit","crop","starfish"] as const).map(kind => resourceModel(kind));
-    const widths = models.map(model => {
-      model.computeBoundingBox();
-      return model.boundingBox!.getSize(new Vector3()).x;
-    });
-    expect(widths[0]).toBeLessThan(0.48);
-    expect(widths[1]).toBeGreaterThan(widths[0]);
-    expect(widths[2]).toBeGreaterThan(widths[1]);
+  it.each([false, true])("keeps sixteen ears in four rows and leaves space behind the farm (distant %s)", simple => {
+    const columns = [-.3, -.1, .1, .3];
+    for (const layout of [0, 1, 2, 3]) for (const farm of [false, true]) {
+      const rows = farm ? [-.135, .01, .155, .3] : columns;
+      const mesh = wildWheat(simple, layout, farm);
+      const points = mesh.getAttribute("position");
+      const ears = new Set<number>();
+      // Read the ears themselves, excluding blades and the furrows below them.
+      for (let i = 0; i < points.count; i++) {
+        if (points.getY(i) < .106) continue;
+        const col = columns.findIndex(x => Math.abs(x - points.getX(i)) < .045);
+        const row = rows.findIndex(z => Math.abs(z - points.getZ(i)) < .045);
+        expect(col >= 0 && row >= 0).toBe(true);
+        ears.add(row * 4 + col);
+      }
+      expect(ears.size).toBe(16);
+      mesh.computeBoundingBox();
+      expect(mesh.boundingBox!.min.z).toBeGreaterThan(farm ? -.201 : -.35);
+      expect(mesh.boundingBox!.min.y).toBeGreaterThanOrEqual(-.002);
+      expect(mesh.boundingBox!.min.y).toBeLessThanOrEqual(0);
+      expect(mesh.boundingBox!.max.y).toBeLessThan(.14);
+      mesh.dispose();
+    }
+  });
+
+  it.each([true, false])("keeps two unequal fruit silhouettes together across the tile center (distant %s)", simple => {
     const material = new MeshBasicMaterial();
-    const orchard = new Mesh(models[0], material);
+    const orchard = new Mesh(resourceModel("fruit", simple), material);
     const ray = new Raycaster(), down = new Vector3(0, -1, 0);
-    for (const x of [-0.075, 0, 0.075]) for (const z of [-0.075, 0, 0.075]) {
+    function height(x: number, z = 0) {
       ray.set(new Vector3(x, 1, z), down);
-      expect(ray.intersectObject(orchard)).toHaveLength(0);
+      return ray.intersectObject(orchard)[0]?.point.y ?? 0;
+    }
+    expect(height(-.14)).toBeGreaterThan(height(.16) + .04);
+    expect(height(.16)).toBeGreaterThan(.2);
+    expect(height(0)).toBeGreaterThan(.2);
+    for (const edge of [-.35, .35]) {
+      expect(height(edge)).toBe(0);
+      expect(height(0, edge)).toBe(0);
     }
     material.dispose();
-    models.forEach(model => model.dispose());
+    orchard.geometry.dispose();
   });
 
-  it.each([["fruit", 0.19], ["crop", 0.32], ["ore", 0.18], ["animal", 0.27], ["fish", 0.145], ["starfish", 0.09]] as const)(
-    "keeps the %s cluster low and on its tile through zoom changes", (kind, height) => {
+  it.each([
+    // Width, depth, height in tile units and the distant triangle budget
+    // relative to the detailed mesh. The stag and vein sit in front of terrain.
+    ["fruit", .635, .535, .347, .55], ["crop", .675, .67, .135, .25],
+    ["ore", .615, .293, .335, .55], ["animal", .482, .314, .476, .5],
+    ["fish", .61, .56, .196, .4], ["starfish", .612, .59, .145, .2],
+  ] as const)(
+    "keeps %s prominent and inside its tile at both zoom levels", (kind, width, depth, height, ratio) => {
       const near = resourceModel(kind, false), far = resourceModel(kind, true);
       try {
         for (const geometry of [near, far]) {
           geometry.computeBoundingBox();
           const { min, max } = geometry.boundingBox!;
-          expect(max.y).toBeLessThan(height);
-          expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(0.475);
+          expect(Math.abs(max.x - min.x - width)).toBeLessThan(.015);
+          expect(Math.abs(max.z - min.z - depth)).toBeLessThan(.025);
+          expect(Math.abs(max.y - height)).toBeLessThan(.008);
+          expect(Math.abs(min.y)).toBeLessThan(.014);
+          expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(.42);
+          if (kind === "ore" || kind === "animal") expect(min.z).toBeGreaterThan(.05);
         }
-        expect(far.boundingBox!.max.y).toBeCloseTo(near.boundingBox!.max.y, 1);
-        expect(far.index!.count).toBeLessThan(near.index!.count / 2);
+        expect(Math.abs(far.boundingBox!.max.y - near.boundingBox!.max.y)).toBeLessThan(.008);
+        expect(far.index!.count).toBeLessThan(near.index!.count * ratio);
       } finally {
         near.dispose();
         far.dispose();

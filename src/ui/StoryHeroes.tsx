@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { ChevronRight, Eye, Footprints, Heart, LocateFixed, Sparkles } from "lucide-react";
-import { getUnitVision, isUnitVisible, UNITS } from "../game";
+import { getUnitSightTiles, isUnitVisible, UNITS } from "../game";
 import type { GameState, HeroId } from "../game/types";
 import { findHeroUnit, getHeroSkill, getHeroStatus, HEROES, HERO_IDS } from "../game/story/heroes";
 import { getNation } from "../nations/registry";
@@ -92,7 +92,7 @@ export function StoryHeroes({ game, id, onChange, onLocate, busy }: HeroTabs & {
           {unit ? (
             <dl className="hero-metrics">
               <div><dt><Heart size={15} />生命</dt><dd>{unit.hp}<small> / {unit.maxHp}</small></dd></div>
-              <div><dt><Eye size={16} />视野</dt><dd>{getUnitVision(game, unit)}<small> 格</small></dd></div>
+              <div><dt><Eye size={16} />视野</dt><dd>{getUnitSightTiles(game, unit).length}<small> 格</small></dd></div>
               {own && <div><dt><Footprints size={15} />行动</dt>
                 <dd>{unit.attacked ? "已行动" : unit.moved ? "已移动" : "待命"}</dd></div>}
             </dl>

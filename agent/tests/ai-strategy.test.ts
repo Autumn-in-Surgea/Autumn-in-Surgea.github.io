@@ -285,7 +285,7 @@ describe('naval logistics and economic prerequisites', () => {
     expect(upgrade.actions.some(action => action.type === 'UPGRADE_NAVAL' && action.unitType === 'scout')).toBe(true);
     replay(state, upgrade);
   });
-  it('funds a slow refit and budgets its future upkeep before scheduling a second one', () => {
+  it('funds a one-turn refit and budgets its future upkeep before scheduling a second one', () => {
     const state = tactical();
     state.options.quickMode = false;
     state.players[0].resources = 10;
@@ -301,7 +301,7 @@ describe('naval logistics and economic prerequisites', () => {
     const orders = result.actions.filter(action => action.type === 'UPGRADE_NAVAL');
     expect(orders).toHaveLength(1);
     expect(result.state.units.find(unit => unit.id === orders[0].unitId)).toMatchObject({
-      type: 'raft', navalTraining: { unitType: 'scout', readyRound: 3 },
+      type: 'raft', navalTraining: { unitType: 'scout', readyRound: state.round + 1 },
     });
     replay(state, result);
   });
@@ -408,7 +408,7 @@ describe('slow-mode maintenance decisions', () => {
     replay(state, result);
   });
 
-  it('recruits a warrior immediately only when recurring income has room for its upkeep', () => {
+  it('queues a warrior only when recurring income has room for its upkeep', () => {
     const state = tactical();
     state.options.quickMode = false;
     state.players[0].resources = 10;
@@ -424,7 +424,9 @@ describe('slow-mode maintenance decisions', () => {
     state.cities[0].incomeBonus = 1;
     const result = runAiTurnDetailed(state);
     expect(result.actions).toContainEqual({ type: 'TRAIN', cityId: state.cities[0].id, unitType: 'warrior' });
-    expect(result.state.units).toContainEqual(expect.objectContaining({ owner: 0, type: 'warrior', moved: true, attacked: true }));
+    expect(result.state.cities[0].training).toMatchObject({ unitType: 'warrior', readyRound: state.round + 1 });
+    const delivered = applyAction(result.state, { type: 'END_TURN' }).state;
+    expect(delivered.units).toContainEqual(expect.objectContaining({ owner: 0, type: 'warrior', moved: false, attacked: false }));
     replay(state, result);
   });
 

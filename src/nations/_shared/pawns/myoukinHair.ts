@@ -83,7 +83,7 @@ function waves(f: Figure, s: number, afloat: boolean) {
   // and behind the shoulder on the side next to Oriha.
   const inward = f.paired && s < 0;
   const width = inward ? .79 : 1;
-  const length = afloat ? .67 : 1;
+  const length = afloat ? .67 : .95;
   for (const k of [-1,0,1]) {
     const tail = .383 - k*.045;
     const z = k*.063;

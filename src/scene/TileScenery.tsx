@@ -4,7 +4,7 @@ import { Box3, Group, Vector3 } from "three";
 import type { City, GameState, Tile } from "../game/types";
 import { getVisibleResource, isTerritoryResourceAvailable } from "../game/rules/engine";
 import type { BuildingVisualTier } from "./buildingVisualTier";
-import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
+import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock, WheatPlot } from "./worldModels";
 import { siteLandscape } from "./landscape";
 import { RoadInlay } from "./RoadInlay";
 import { Waterfront } from "./Waterfront";
@@ -16,6 +16,7 @@ import { pickUpPulse } from "./motion";
 import { hasRoadModel, roadPlaybackRate, type ModelExchange, type StructureChange } from "../store/structurePlayback";
 
 interface ModelProps {
+  occupied?: boolean;
   game: GameState;
   tile: Tile;
   city?: City;
@@ -39,33 +40,65 @@ function PressedModel({ at, amount, children }: { at: number; amount: number; ch
   return <group ref={model} name="pressed-model">{children}</group>;
 }
 
+// Shift scenery into the rear half of a busy tile. Leave the road geometry
+// and the unit's logical position fixed, including during a march.
+function MakeRoom({ city, occupied, animate, children }: {
+  city: boolean; occupied: boolean; animate: boolean; children: ReactNode;
+}) {
+  const group = useRef<Group>(null);
+  const amount = useRef(Number(occupied));
+  const last = useRef(-1);
+  useFrame((_, dt) => {
+    if (!group.current) return;
+    const target = Number(occupied);
+    if (last.current === target) return;
+    const d = target - amount.current;
+    const t = amount.current = !animate || Math.abs(d) < .002 ? target : amount.current + d * (1 - Math.exp(-17 * dt));
+    last.current = t;
+    group.current.scale.setScalar(1 - (city ? .23 : .34) * t);
+    group.current.position.set((city ? -.125 : -.172) * t, 0, (city ? -.125 : -.19) * t);
+  });
+  return <group ref={group}>{children}</group>;
+}
+
 function Scenery({
   game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate, pressAt,
-}: ModelProps & { animate: boolean; pressAt?: number; landscape?: ReactNode; standingStock?: "crop" | "ore" }) {
+  occupied = false,
+}: ModelProps & { animate: boolean; pressAt?: number; landscape?: ReactNode; standingStock?: boolean }) {
+  const arrange = (children: ReactNode) =>
+    <MakeRoom occupied={occupied} animate={animate} city={!!city}>{children}</MakeRoom>;
   const pressed = (node: ReactNode, amount: number) => pressAt === undefined || !animate ? node :
     <PressedModel at={pressAt} amount={amount}>{node}</PressedModel>;
-  if (city) return pressed(<CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />,city.level >= 5 ? .068 : .1);
+  if (city) return arrange(pressed(<CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />,city.level >= 5 ? .068 : .1));
   const ground = landscape === undefined ? <TerrainDetails tile={tile} simple={simple} /> : landscape;
   if (tile.building) {
     const stage = tier as BuildingVisualTier;
+    const stock = !standingStock && tile.building === "mine";
     const building = <BuildingModel simple={simple} players={game.players} owner={tile.owner} type={tile.building} tier={stage}
-      includeNativeStock={!standingStock} rotorTile={animate && tile.building === "windmill" ? tile.id : undefined} />;
+      includeNativeStock={false} rotorTile={animate && tile.building === "windmill" ? tile.id : undefined} />;
     if (tile.building === "bridge") return <BridgeSpan tile={tile} tiles={game.tiles}
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
     if (tile.terrain === "shallow" || tile.terrain === "deep")
       return <Waterfront tile={tile} tiles={game.tiles} size={game.options.size} explored={knownTiles} tier={stage}>
         {pressed(building,.075)}
       </Waterfront>;
-    return <>{ground}{pressed(building,.107)}</>;
+    if (tile.building === "farm")
+      return arrange(<><WheatPlot tile={tile} simple={simple} farm />{pressed(building,.107)}</>);
+    return arrange(<>{ground}{stock && <NativeStock tile={tile} section="remaining" simple={simple} />}{pressed(building,.107)}</>);
   }
   const resource = getVisibleResource(game, tile, 0);
   const available = checkResourceAvailability && !!resource && isTerritoryResourceAvailable(game, tile, 0);
-  return <>
+  if (resource === "crop") {
+    return <>{ground}{pressed(<Resources simple={simple} tile={tile}
+      highlight={available && showResourceHints} />,.065)}</>;
+  }
+  const detail = <>
     {resource || tile.ruin ? ground : pressed(ground,.068)}
-    {standingStock ? <NativeStock simple={simple} tile={tile} kind={standingStock} section="extracted" /> :
-      resource && (!simple || available) && pressed(<Resources simple={simple} tile={tile} animate={animate} highlight={available && showResourceHints} />,.16)}
+    {standingStock ? <NativeStock simple={simple} tile={tile} section="extracted" /> :
+      resource && pressed(<Resources simple={simple} tile={tile} highlight={available && showResourceHints && !occupied} />,.16)}
     {tile.ruin && pressed(<RuinModel />,.095)}
   </>;
+  return resource || tile.ruin || tile.terrain === "mountain" || tile.terrain === "forest" ? arrange(detail) : detail;
 }
 
 interface ExchangeProps {
@@ -151,15 +184,14 @@ export function TileScenery(props: ModelProps & {
     if (!conversion) return undefined;
     return <WorksiteTerrain tile={tile} site={conversion} part={developed ? "worked" : "removed"} simple={props.simple} />;
   }
-  const commodity = tile.building === "farm" ? "crop" : tile.building === "mine" ? "ore" : undefined;
-  const continuingStock = sameGround && commodity && (oldTile.building === tile.building ||
-    (!oldTile.building && getVisibleResource(previousGame, oldTile, 0) === commodity)) ? commodity : undefined;
+  const continuingStock = sameGround && tile.building === "mine" &&
+    (oldTile.building === "mine" || (!oldTile.building && getVisibleResource(previousGame, oldTile, 0) === "ore"));
   const oldOwnership = isForeignTerritory(oldTile.owner);
   const start = issuedAt + change.delay * 1000;
   return <>
     {lighthouse}
     {fixedLandscape && <TerrainDetails tile={tile} simple={props.simple} />}
-    {continuingStock && <NativeStock simple={props.simple} tile={tile} kind={continuingStock} section="remaining" />}
+    {continuingStock && <NativeStock simple={props.simple} tile={tile} section="remaining" />}
     {conversion && <WorksiteTerrain tile={tile} site={conversion} part="standing" simple={props.simple} />}
     {change.road ? <Exchange phase={change.road} issuedAt={start} surfaceY={surfaceY} playbackRate={roadPlaybackRate}
       previous={<ForeignTerritory.Provider value={oldOwnership}>

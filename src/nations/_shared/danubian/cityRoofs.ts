@@ -15,7 +15,7 @@ export function mansard(lot: Lot, glaze: string, low: number, high: number, acro
   lot.face(lot.p.stone, ...a);
   lot.face(lot.p.stone, ...b.reverse());
   if (lot.simple) return;
-  lot.course(glaze, high - h * .074, high, across ? 1 : .079, across ? .079 : 1);
+  lot.course(glaze, high - h * .074, high, across ? .99 : .079, across ? .079 : .99);
   const count = (across ? lot.width : lot.depth) > .27 ? 3 : 2;
   for (let i = 0; i < count; i++) {
     const u = (i + .5) / count - .5, w = .466 / count;

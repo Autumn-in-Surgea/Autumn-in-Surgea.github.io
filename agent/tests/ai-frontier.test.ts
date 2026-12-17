@@ -63,6 +63,12 @@ describe.each(["easy", "normal", "hard"] as const)("%s city defence", difficulty
     const exposed = { type: "catapult" as const, owner: 0, hp: 10, maxHp: 10 };
     expect(incomingDamage(s, k, threats, exposed, 13)).toBeGreaterThanOrEqual(10);
     const order = chooseAiAction(s);
+    if (!quickMode) {
+      // A rammer can land in the empty city before any recruit arrives.
+      expect(threats.canOccupy.get(13)).toContain(ship.id);
+      expect(order.type).not.toBe("TRAIN");
+      return;
+    }
     expect(order.type).toBe("TRAIN");
     const after = applyAction(s, order).state;
     const defender = after.units.find(u => u.x === 1 && u.y === 1)!;
@@ -82,9 +88,9 @@ describe("early expansion", () => {
     const rider = addUnit(s,0,"rider",5,5);
     const rival = addUnit(s,1,"warrior",6,5);
     rival.hp = 1;
-    addCity(s,7,5);
+    addCity(s,8,5);
     updateVisibility(s);
-    const village = 5 * s.options.size + 7;
+    const village = 5 * s.options.size + 8;
     expect(s.players[0].explored).not.toContain(village);
     const result = turn(s);
     expect(result.actions.slice(0,2)).toEqual([
@@ -93,7 +99,7 @@ describe("early expansion", () => {
     ]);
   });
 
-  it("diverts a delayed order only when a refund can fund an immediate defence", () => {
+  it("keeps an existing order under siege because a replacement cannot defend immediately", () => {
     const s = battlefield();
     s.options.quickMode = false;
     s.round = 3;
@@ -102,8 +108,8 @@ describe("early expansion", () => {
     addUnit(s, 1, "warrior", 2, 1);
     const before = structuredClone(s);
     const result = turn(s);
-    expect(result.actions.slice(0, 2).map(a => a.type)).toEqual(["CANCEL_TRAINING", "TRAIN"]);
-    expect(result.state.units.find(u => u.owner === 0)).toMatchObject({ type: "warrior", x: 1, y: 1 });
+    expect(result.actions.some(a => a.type === "CANCEL_TRAINING" || a.type === "TRAIN")).toBe(false);
+    expect(result.state.cities[0].training).toEqual(s.cities[0].training);
     expect(s).toEqual(before);
     expect(runAiTurnDetailed(s, 1).actions.some(a => a.type === "CANCEL_TRAINING")).toBe(false);
     s.round = 4;
@@ -122,8 +128,13 @@ describe("early expansion", () => {
     expect(chooseAiAction(s)).toEqual({ type: "TRAIN", cityId: s.cities[0].id, unitType: "warrior" });
     const result = turn(s);
     expect(result.state.units.some(u => u.capturedTurn === 1 && u.x === 4 && u.y === 1)).toBe(true);
-    expect(result.state.units.some(u => u.type === "warrior" && u.x === 1 && u.y === 1)).toBe(true);
-    expect(getIncome(result.state, 0)).toBeGreaterThan(getActiveUpkeep(result.state, 0));
+    if (!quickMode) {
+      expect(result.state.cities[0].training).toMatchObject({ unitType: "warrior", readyRound: 2 });
+      expect(result.state.units.some(u => u.x === 1 && u.y === 1)).toBe(false);
+    }
+    const next = applyAction(result.state, { type: "END_TURN" }).state;
+    expect(next.units.some(u => u.type === "warrior" && u.x === 1 && u.y === 1)).toBe(true);
+    expect(getIncome(next, 0)).toBeGreaterThan(getActiveUpkeep(next, 0));
   });
 
   it("sends the second explorer toward a different village", () => {

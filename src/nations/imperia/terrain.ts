@@ -3,7 +3,7 @@ import { lighthouseModel, ruinModel } from "../../scene/architecture";
 import { tileCap, tilePlinth } from "../../scene/BoardFrame";
 import { developedLandscape, grove, mineSeams, mountain, resourceModel } from "../../scene/landscape";
 import type { TerrainAssets } from "../terrainAssets";
-import { getTerrainColor } from "../terrainColors";
+import { getTerrainColor, terrainSides } from "../terrainColors";
 import type { NationId } from "../types";
 
 // Folded leaves have a sunlit midrib and a darker underside. Use the same
@@ -38,15 +38,15 @@ function makeWaves() {
   return m.finish();
 }
 const waves = makeWaves();
-const shell = { cap: tileCap, plinth: tilePlinth, plinthColor: "#bc9061" };
 function landscape(id: NationId, grassInk: string): TerrainAssets {
+  const shell = (terrain: keyof typeof terrainSides) => ({
+    cap: tileCap, plinth: tilePlinth,
+    color: getTerrainColor(id, terrain), plinthColor: terrainSides[terrain],
+  });
   return {
     shells: {
-      plain: { ...shell, color: getTerrainColor(id,"plain") },
-      forest: { ...shell, color: getTerrainColor(id,"forest") },
-      mountain: { ...shell, color: getTerrainColor(id,"mountain"), plinthColor: "#818299" },
-      shallow: { ...shell, color: getTerrainColor(id,"shallow"), plinthColor: "#207fa0" },
-      deep: { ...shell, color: getTerrainColor(id,"deep"), plinthColor: "#224c86" },
+      plain: shell("plain"), forest: shell("forest"), mountain: shell("mountain"),
+      shallow: shell("shallow"), deep: shell("deep"),
     },
     details: id === "imperia" ? { forest: grove, mountain } : {
       forest: (simple,layout) => grove(simple,layout,id),

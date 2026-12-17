@@ -71,6 +71,7 @@ export function TerrainInlays({ game, tileIds, visible }: {
       if (!visible.has(id)) continue;
       const tile = game.tiles[id], mark = terrainInlay(game, tile);
       if (!mark) continue;
+      if (tile.building || tile.road || ((tile.x * 13 + tile.y * 7 + tile.x * tile.y) % 5 !== 0)) continue;
       const asset = getTerrainAssets(tile.terrainVariant).inlays[mark.terrain];
       if (!asset) continue;
       const placement = { ...mark, tile, color: asset.color };

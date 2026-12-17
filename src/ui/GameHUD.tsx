@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Settings2, Trophy, UsersRound, X } from "lucide-react";
+import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Map, ScanEye, Settings2, Trophy, Undo2, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
 import type { Action, GameState, HeroId, Unit } from "../game/types";
 import { getNation } from "../nations/registry";
@@ -34,7 +34,7 @@ export function GameHUD({
 }: Props) {
   const {
     selectedTile, busy, playbackStep, eventNotice, aiError,
-    advanceAI, select, showHints, updateSettings, notice, setNotice,
+    advanceAI, select, showHints, showBorders, showVision, updateSettings, notice, setNotice, canUndo, undo,
   } = useGameStore(useShallow(state => ({
     selectedTile: state.selectedTile,
     busy: state.busy,
@@ -44,6 +44,10 @@ export function GameHUD({
     advanceAI: state.advanceAI,
     select: state.select,
     showHints: state.settings.showHints,
+    showBorders: state.settings.showBorders,
+    showVision: state.settings.showVision,
+    canUndo: state.canUndo,
+    undo: state.undo,
     updateSettings: state.updateSettings,
     notice: state.notice,
     setNotice: state.setNotice,
@@ -85,17 +89,19 @@ export function GameHUD({
   const starsLabel = `可支配 ${spendable} 星，净收入 ${netLabel}`;
   const stars = <>
     <ResourceIcon size={18} />
+    <span className="hud-stat-label">星星</span>
     <strong data-wide-count={spendable >= 10000}><AnimatedNumber value={spendable} /></strong>
     <span className="hud-yield" data-negative={netIncome < 0}><AnimatedNumber value={netIncome} prefix={netIncome >= 0 ? "+" : undefined} /></span>
   </>;
 
   return (
     <>
-      <header className="hud-statbar" aria-label="对局统计">
+      <header className="hud-statbar" data-story={!!game.story} aria-label="对局统计">
         <div className="hud-statbar-inner">
           <button type="button" className="hud-stat hud-round" onClick={resetCamera} disabled={locked}
             aria-label={`第 ${game.round} 回合，重置视角`} title="重置视角">
             {nation ? <NationEmblem nation={nation} className="hud-crest" /> : <Compass aria-hidden="true" />}
+            <span className="hud-country">{game.players[0].name}</span>
             <span>回合</span>
             <div className="hud-round-value">
               <strong><AnimatedNumber value={game.round} /></strong>
@@ -108,17 +114,23 @@ export function GameHUD({
               onClick={onStars}>{stars}</button>
           ) : <div className="hud-stat hud-stars" aria-label={starsLabel}>{stars}</div>}
           <div className="hud-stat" aria-label={`${cities} 座城市`}>
-            <Building2 size={17} aria-hidden="true" /><strong data-wide-count={cities >= 100}><AnimatedNumber value={cities} /></strong>
+            <Building2 size={17} aria-hidden="true" /><span className="hud-stat-label">城市</span>
+            <strong data-wide-count={cities >= 100}><AnimatedNumber value={cities} /></strong>
           </div>
           <button className="hud-stat hud-units" type="button" aria-label={`${units} 个单位，下一个待行动单位`}
             title="下一个待行动单位 (N)" disabled={locked} onClick={onNextUnit}>
-            <UsersRound size={17} aria-hidden="true" /><strong data-wide-count={units >= 100}><AnimatedNumber value={units} /></strong>
+            <UsersRound size={17} aria-hidden="true" /><span className="hud-stat-label">单位</span>
+            <strong data-wide-count={units >= 100}><AnimatedNumber value={units} /></strong>
           </button>
           <div className="hud-stat" aria-label={`分数 ${score}`}>
-            <Trophy size={17} aria-hidden="true" /><strong data-wide-count={score >= 10000}><AnimatedNumber value={score} /></strong>
+            <Trophy size={17} aria-hidden="true" /><span className="hud-stat-label">分数</span>
+            <strong data-wide-count={score >= 10000}><AnimatedNumber value={score} /></strong>
           </div>
         </div>
         {game.story && <StoryTracker game={game} open={() => onStory()} />}
+        <button type="button" className="hud-settings" onClick={onSettings}>
+          <Settings2 size={20} aria-hidden="true" />设置
+        </button>
       </header>
       <footer className="hud-command-bar" aria-label="对局操作">
         <div className="hud-drawer-stack">
@@ -156,11 +168,16 @@ export function GameHUD({
           </section>
         </div>
         <nav className="hud-command-inner" aria-label="对局菜单">
-          <HudAction icon={Settings2} label="设置" onClick={onSettings} />
+          <HudAction icon={Map} label="国界" ariaLabel="国家边界" title="国家边界"
+            pressed={showBorders} onClick={() => updateSettings({ showBorders: !showBorders })} />
+          <HudAction icon={ScanEye} label="视野" ariaLabel="单位视野" title="压暗视野外的地块"
+            pressed={showVision} onClick={() => updateSettings({ showVision: !showVision })} />
           <HudAction icon={Handshake} label="外交" onClick={onDiplomacy}
             badge={offers || undefined} className={offers ? "hud-mail" : undefined}
             title={offers ? `${offers} 份和平提议待答复` : undefined} />
           <HudAction icon={BookOpen} label="科技" title="科技树 (T)" onClick={onTech} />
+          <HudAction icon={Undo2} label="撤回" title="撤回上一步 · 每回合一次" onClick={undo}
+            disabled={locked || !canUndo || game.currentPlayer !== 0} />
           <button type="button" className="hud-end-turn" data-upgrade={upgradePending}
             title={turnHint} aria-description={turnHint} disabled={!canEndTurn}
             onClick={() => onCommand({ type: "END_TURN" })}

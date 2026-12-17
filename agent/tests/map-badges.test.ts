@@ -1,13 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { Matrix4, OrthographicCamera, Vector3 } from "three";
 import { getMapBadges, projectMapBadge } from "../../src/scene/ActionBadges";
+import { planEncounter } from "../../src/scene/combatMotion";
 import { terrainHeight } from "../../src/scene/terrainElevation";
 import { unitHealthAnchor } from "../../src/scene/unitModels";
+import { unitBoardPosition } from "../../src/scene/unitMotion";
 import { applyAction } from "../../src/game";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { addCity, addUnit, battlefield } from "./helpers";
 
 describe("map action badges", () => {
+  it("anchors promotion and melee contact to the same pawn beside a farm", () => {
+    const game = battlefield(), size = game.options.size, offset = (size - 1) / 2;
+    const attacker = addUnit(game, 0, "warrior", 5, 5);
+    const defender = addUnit(game, 1, "warrior", 6, 5);
+    game.tiles[attacker.y * size + attacker.x].building = "farm";
+    attacker.kills = 3;
+    const [x, , z] = unitBoardPosition(game, attacker, offset);
+    const [tx, , tz] = unitBoardPosition(game, defender, offset);
+    expect(x).toBeGreaterThan(attacker.x - offset);
+    const [badge] = getMapBadges(game);
+    expect(badge.position[0]).toBe(x);
+    expect(badge.position[2]).toBe(z);
+    const after = applyAction(game, { type: "ATTACK", unitId: attacker.id, targetId: defender.id }).state;
+    const { strikes } = planEncounter(game, after);
+    expect(strikes[0].contact?.gap).toBeCloseTo(Math.hypot(tx - x, tz - z));
+  });
+
   it.each([[5, 1.36], [6, 1.69], [8, 1.69]])("keeps level %i flags and awards above the skyline", (level, clearance) => {
     const game = battlefield(), city = game.cities[0];
     city.level = level;

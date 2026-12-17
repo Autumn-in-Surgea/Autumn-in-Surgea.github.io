@@ -56,17 +56,17 @@ export function StoryAtlas({ game }: { game: GameState }) {
       ctx.fillStyle = city.owner === null ? "#fff9e8" : game.players[city.owner].color;
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#19364c";
+      ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#122d26";
       ctx.stroke();
     }
     for (const city of game.cities) {
       if (city.capitalOf === null) continue;
       const x = (city.x + .5) * step, y = (city.y + .5) * step;
       ctx.textAlign = "center";
-      ctx.font = 'bold 28px "Resource Han Rounded", sans-serif';
+      ctx.font = 'bold 28px "Source Han Serif SC", serif';
       ctx.lineWidth = 6;
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "#19364c";
+      ctx.strokeStyle = "#122d26";
       ctx.strokeText(city.name, x, y - 21);
       ctx.fillStyle = city.owner === 0 ? "#ffdf87" : "#fff9e8";
       ctx.fillText(city.name, x, y - 21);

@@ -1,8 +1,12 @@
 import { UNITS } from "../data/config";
 import { isWater } from "../map/generate";
 import type { GameState, Position, Tile, Unit } from "../types";
+import { friendlyRoadClaims, getUnitSightTiles } from "./movement";
+import { sharesVisionWith } from "./relations";
+export { isUnitVisible } from "./unitVisibility";
 
-/** The same square radius uncovers terrain and spots other forces. */
+/** Exploration charts adjacent terrain, including impassable coast and
+ * mountain tiles. Current unit sight is calculated separately below. */
 export function getUnitVision(s: GameState, unit: Unit, destination?: Tile): number {
   const tile = destination ?? s.tiles[unit.y * s.options.size + unit.x];
   if (unit.companionId === "oriha") {
@@ -16,13 +20,22 @@ export function getUnitVision(s: GameState, unit: Unit, destination?: Tile): num
 export function sightByPlayer(s: GameState): number[][] {
   const size = s.options.size;
   const sight = s.players.map(() => new Set<number>());
+  const claims = s.players.map(p => friendlyRoadClaims(s, p.id));
   function add(owner: number, at: Position, radius: number) {
     const cells = sight[owner];
     for (let y = Math.max(0, at.y - radius); y <= Math.min(size - 1, at.y + radius); y++)
       for (let x = Math.max(0, at.x - radius); x <= Math.min(size - 1, at.x + radius); x++)
         cells.add(y * size + x);
   }
-  for (const unit of s.units) add(unit.owner, unit, getUnitVision(s, unit));
+  for (const unit of s.units)
+    for (const id of getUnitSightTiles(s, unit, claims[unit.owner])) sight[unit.owner].add(id);
+  // Snapshot unit coverage before adding other sources. Sharing is strictly
+  // one hop and directional, even when several treaty partners opt in.
+  const unitSight = sight.map(cells => [...cells]);
+  for (const source of s.players)
+    for (const to of source.peaceWith)
+      if (sharesVisionWith(s, source.id, to))
+        for (const id of unitSight[source.id]) sight[to].add(id);
   for (const city of s.cities) {
     if (city.owner === null) continue;
     add(city.owner, city, 1);
@@ -31,12 +44,4 @@ export function sightByPlayer(s: GameState): number[][] {
         if (p.embassies.includes(city.owner)) add(p.id, city, 1);
   }
   return sight.map(cells => [...cells].sort((a, b) => a - b));
-}
-
-export function isUnitVisible(s: GameState, u: Unit, viewer: number, sight?: ReadonlySet<number>): boolean {
-  if (u.owner === viewer) return true;
-  const player = s.players[viewer];
-  if (u.hidden && !player.peaceWith.includes(u.owner)) return false;
-  const id = u.y * s.options.size + u.x;
-  return sight ? sight.has(id) : player.visible.includes(id);
 }

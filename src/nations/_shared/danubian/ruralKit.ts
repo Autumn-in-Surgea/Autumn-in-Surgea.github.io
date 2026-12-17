@@ -41,18 +41,13 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
           m.beam(ridge,at(end*.222,.94,side*.037),turn,line);
           m.beam(ridge,turn,at(end*.493,.332,side*.494),line);
           m.box(trim,...at(end*.34,.048,side*.367),w*.074,h*.156,d*.183);
-          if (full) {
-            m.box(ridge,...at(end*.344,-.033,side*.364),w*.154,h*.107,d*.095);
-            m.part("gem",light,...at(end*.456,.099,side*.46),line*1.9,h*.23,line*1.9);
-          }
         }
       }
       if (full) {
-        for (const side of [-1,1]) for (let i = -2; i <= 2; i++) {
+        for (const side of [-1,1]) for (let i = -2; i <= 2; i += 2) {
           const knee = at(i*.079,.438,side*.274);
           m.beam(ridge,at(i*.055,.947,side*.036),knee,line*.42);
           m.beam(ridge,knee,at(i*.127,.112,side*.496),line*.43);
-          m.box(trim,...at(i*.127,.083,side*.5),line*.82,line*.76,line*.43);
         }
       }
       break;
@@ -61,8 +56,6 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
         m.beam(wall,at(side*.485,.043,.505),at(0,.99,.505),line);
         m.beam(trim,at(side*.359,.04,.508),at(side*.087,.63,.508),line*.88);
         m.box(ridge,...at(side*.495,.068,0),line,h*.044,d*1.021);
-        for (const dz of [-.306,.306])
-          m.beam(trim,at(side*.47,.07,dz),at(side*.041,.932,dz),line*.67);
       }
       m.box(trim,...at(0,.322,.533),line*.52,h*.318,line*.53);
       m.box(trim,...at(0,.322,.533),w*.162,line*.62,line*.53);
@@ -75,8 +68,6 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
           m.beam(wall,at(-.434,.84,.038),at(-.434,.749,.038+sign*.211),line*.879);
           m.beam(ridge,at(sign*.124,.731,.52),at(-sign*.073,1.041,.52),line*.853);
         }
-        m.box(wall,...at(-.417,.508,.038),w*.013,h*.286,d*.018);
-        m.box(wall,...at(-.417,.541,.038),w*.013,h*.043,d*.169);
       }
       break;
     case "ida":
@@ -89,8 +80,6 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
           m.beam(trim,point(.111,.929),point(.319,.774),line*.72);
           m.beam(trim,point(.319,.774),point(.43,.503),line*.72);
           m.beam(trim,point(.43,.503),point(.445,.312),line*.72);
-          m.part("gem",site.materials.accent,...point(.453,.342),line*1.36,h*.211,line*1.36,0,a);
-          m.part("gem",gilt,...point(.431,.543),line,h*.117,line,0,a);
         }
       }
       m.part("octagon",ridge,...at(0,.967,0),w*.165,h*.105,d*.165);
@@ -105,8 +94,6 @@ function roofJoinery(site: Site, x: number, y: number, z: number, w: number, h: 
           if (full) {
             m.box(wall,...at(side*.358,.054,dir*.487),w*.114,h*.075,d*.061);
             m.beam(ridge,at(side*.254,.673,dir*.138),at(0,.87,0),line*.57);
-            m.beam(trim,at(side*.076,.679,dir*.231),at(side*.123,.19,dir*.438),line*.637);
-            m.part("gem",light,...at(side*.472,.236,dir*.484),line*1.414,h*.168,line*1.414);
           }
         }
         m.box(trim,...at(0,.173,side*.405),w*.551,h*.115,d*.05);
@@ -180,6 +167,7 @@ export function roof(site: Site, x: number, y: number, z: number, w: number, h: 
 // Local dimensions include the projecting cornice.
 export function hall(site: Site, x: number, y: number, z: number, w: number, h: number, d: number) {
   const {m, wall, trim, ridge, coat} = site;
+  const concrete = site.nation === "determia";
   const eave = .63 * h;
   m.box(ridge,x,y+.05*h,z,w*.92,h*.10,d*.91);
   m.box(wall,x,y+(eave+.09*h)/2,z,w*.83,eave-.09*h,d*.82);
@@ -190,36 +178,20 @@ export function hall(site: Site, x: number, y: number, z: number, w: number, h: 
   }
   m.box(coat,x,y+eave*.48,z+d*.411,w*.40,eave*.73,.012);
   m.box(ridge,x,y+eave*.43,z+d*.421,w*.22,eave*.56,.013);
-  if (site.nation === "determia") {
-    factoryFront(site,x,y,z,w,eave,d);
-  } else if (!site.simple) {
-    const full = w > .25;
+  if (concrete) factoryFront(site,x,y,z,w,eave,d);
+  if (!site.simple) {
     const glass = site.materials.glass;
     const fx = x-w*.425, fz = z+d*.441;
-    // Bays are recessed between raised piers. Corbels carry the wide roof
-    // overhang, the carriage doors open onto a separate boarding step.
+    // Recessed windows and a boarding step frame the carriage doors.
     m.box(ridge,x,y+eave*.961,z,w*.923,eave*.087,d*.91);
-    m.box(wall,x,y+eave*.902,z,w*.897,eave*.045,d*.89);
     m.box(trim,fx,y+eave*.288,z,w*.055,.018,d*.844);
-    m.box(bark,x,y+.061*h,fz+d*.021,w*.421,.118*h,d*.133);
-    m.box(wall,x,y+.113*h,fz+d*.026,w*.44,h*.034,d*.158);
-    m.box(ridge,x,y+.782*eave,fz,w*.491,eave*.092,d*.109);
+    m.box(concrete ? trim : bark,x,y+.061*h,fz+d*.021,w*.421,.118*h,d*.133);
+    if (!concrete) m.box(ridge,x,y+.782*eave,fz,w*.491,eave*.092,d*.109);
     for (const sign of [-1,1]) {
-      const across = z + sign*d*.178;
-      m.box(glass,fx-.005,y+eave*.591,across,.009,eave*.325,d*.196);
-      m.box(wall,fx-.012,y+eave*.591,across,.009,eave*.38,d*.021);
-      m.box(wall,fx-.012,y+eave*.632,across,.009,eave*.044,d*.209);
-      m.box(trim,fx-.013,y+eave*.383,across,.027,eave*.047,d*.263);
+      if (!concrete) m.box(glass,fx-.005,y+eave*.591,z+sign*d*.178,.009,eave*.325,d*.196);
       m.box(trim,fx,y+.56*eave,z+sign*d*.372,w*.079,eave*.826,d*.055);
       m.box(wall,x+sign*w*.122,y+.472*eave,fz,w*.043,eave*.527,d*.044);
-      if (full) {
-        m.box(glass,x+sign*w*.272,y+eave*.541,z+.413*d,w*.089,eave*.361,.007);
-        m.box(trim,x+sign*w*.274,y+eave*.365,z+.428*d,w*.111,eave*.031,.017);
-        m.box(gilt,x+sign*w*.045,y+eave*.412,fz,.014,.024,.009);
-        m.beam(ridge,[fx,y+eave*.746,across],[x-w*.492,y+eave,across],.013);
-        m.beam(ridge,[x+sign*w*.37,y+eave*.721,fz],[x+sign*w*.37,y+eave,z+.494*d],.013);
-        m.box(bark,x+sign*w*.059,y+eave*.511,fz-.005,w*.093,eave*.42,.01);
-      }
+      if (w > .25) m.box(glass,x+sign*w*.272,y+eave*.541,z+.413*d,w*.089,eave*.361,.007);
     }
   }
   workRoof(site,x,y+eave,z,w,h-eave,d);

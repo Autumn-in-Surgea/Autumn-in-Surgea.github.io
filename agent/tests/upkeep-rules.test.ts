@@ -77,9 +77,9 @@ describe("unit upkeep", () => {
     const raft = addUnit(game, 0, "raft", 2, 2);
     Object.assign(tileAt(game, raft), { terrain: "shallow", building: "port" });
     raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
-    expect(getUnitTrainingRounds(game, "knight")).toBe(3);
+    expect(getUnitTrainingRounds(game, "knight")).toBe(1);
     const training = apply(game, { type: "TRAIN", cityId: city.id, unitType: "knight" });
-    let planned = apply(training, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" });
+    const planned = apply(training, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" });
     const balance = planned.players[0].resources;
     expect(getPendingUpkeep(planned, 0)).toBe(2);
     expect(getPendingUpkeep(planned, 1)).toBe(0);
@@ -87,13 +87,13 @@ describe("unit upkeep", () => {
     expect(getSpendableStars(planned, 0)).toBe(balance);
     expect(getPendingUpkeep(apply(planned, { type: "CANCEL_TRAINING", cityId: city.id }), 0)).toBe(1);
     expect(getPendingUpkeep(apply(planned, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id }), 0)).toBe(1);
-    for (const count of [0, 1, 2]) {
-      planned = apply(apply(planned, END), END);
-      expect(getPendingUpkeep(planned, 0)).toBe(2 - count);
-      expect(getActiveUpkeep(planned, 0)).toBe(count);
-    }
-    expect(planned.players[0].resources).toBe(balance + 3 * 4 - 1);
-    expect(apply(planned, END).players[0].resources).toBe(balance + 3 * 4 - 3);
+    const opponentTurn = apply(planned, END);
+    expect(opponentTurn.players[0].resources).toBe(balance);
+    const delivered = apply(opponentTurn, END);
+    expect(getPendingUpkeep(delivered, 0)).toBe(0);
+    expect(getActiveUpkeep(delivered, 0)).toBe(2);
+    expect(delivered.players[0].resources).toBe(balance + 4);
+    expect(apply(delivered, END).players[0].resources).toBe(balance + 4 - 2);
   });
 
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {

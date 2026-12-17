@@ -74,9 +74,9 @@ describe("national facilities", () => {
         }
         expect(painted, label).toBeGreaterThan(3);
         expect(color.count, label).toBe(vertices.count);
-        expect(geometry.index!.count / 3, label).toBeLessThan(9000);
+        expect(geometry.index!.count / 3, label).toBeLessThan(6000);
         const distant = models.building(id, nation.boardColor, tier, true, false, true);
-        expect(distant.index!.count / 3, label).toBeLessThan(4000);
+        expect(distant.index!.count / 3, label).toBeLessThan(2200);
         expect(distant.index!.count, label).toBeLessThan(geometry.index!.count);
         distant.computeBoundingBox();
         const { min: low, max: high } = distant.boundingBox!;
@@ -108,6 +108,12 @@ it.each([1, 2, 3] as const)("keeps the animated tier %i windmill within the tile
   const axis = new Vector3(-1, 0, 1).normalize();
   const hub = new Vector3(...windmillHub(tier));
   const p = new Vector3();
+  // When the near model starts moving, its blades must still meet the static hub.
+  const key = (point: Vector3) => point.toArray().map(n => n.toFixed(5)).join(",");
+  const baked = full.getAttribute("position");
+  const vertices = new Set(Array.from({ length: baked.count }, (_, i) => key(p.fromBufferAttribute(baked, i))));
+  for (let i = 0; i < points.count; i++)
+    expect(vertices.has(key(p.fromBufferAttribute(points, i).add(hub)))).toBe(true);
   let extent = 0, lowest = Infinity;
   for (let angle = 0; angle < 2 * Math.PI; angle += Math.PI / 72) {
     for (let i = 0; i < points.count; i++) {

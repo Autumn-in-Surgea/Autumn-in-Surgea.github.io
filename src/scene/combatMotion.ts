@@ -1,3 +1,5 @@
+import { BOARD_UNIT_SCALE, pieceRadius } from "./unitMetrics";
+import { pawnOffset } from "./boardStyle";
 import type { GameState, Position, UnitType } from "../game/types";
 import { isUnitVisible } from "../game/rules/engine";
 import { freshCombatEvents, witnessedMoves, type WitnessedMove } from "../workers/combatEvents";
@@ -31,13 +33,6 @@ const rangedKickByWeapon: Record<Projectile, number> = {
 export const collapseDuration = 0.58;
 export const hitFeedbackDuration = 0.46;
 
-// Distance from the centre of each miniature to its leading base or bow.
-const pieceReach: Partial<Record<UnitType, number>> = {
-  rider: 0.324, knight: 0.324, giant: 0.30, catapult: 0.31,
-  raft: 0.23, dinghy: 0.22, pirate: 0.28, rammer: 0.34,
-  scout: 0.37, bomber: 0.48, juggernaut: 0.49,
-};
-
 export interface Contact {
   x: number;
   z: number;
@@ -47,13 +42,13 @@ export interface Contact {
 }
 
 function pieceContact(game: GameState, from: Position, to: Position, attacker: UnitType, defender?: UnitType): Contact {
-  const garrison = (at: Position) => game.tiles[at.y * game.options.size + at.x].cityId ? 0.24 : 0;
+  const garrison = (at: Position) => pawnOffset(game, game.tiles[at.y * game.options.size + at.x]);
   const offset = garrison(to) - garrison(from);
   const x = to.x - from.x + offset;
   const z = to.y - from.y + offset;
   const gap = Math.hypot(x, z) || 1;
-  const targetReach = defender ? pieceReach[defender] ?? 0.245 : 0.245;
-  const separation = (pieceReach[attacker] ?? 0.245) + targetReach + 0.015;
+  const targetReach = pieceRadius(defender) * BOARD_UNIT_SCALE;
+  const separation = pieceRadius(attacker) * BOARD_UNIT_SCALE + targetReach + 0.015;
   return { x: x / gap, z: z / gap, gap, targetReach, travel: Math.max(0, gap - separation) };
 }
 
@@ -265,11 +260,12 @@ export function planEncounter(
     }
     const areaHit = hit.kind === "splash" || hit.kind === "stomp";
     const observerKilled = hit.lethal && oldUnits.get(hit.targetId)?.owner === 0;
-    // The hit itself precedes loss of the observer. The previously witnessed
-    // trajectory remains valid even if those squares have since gone dark.
+    // A fatal hit can remove our observer or move our own attacker onto
+    // another terrain (e.g. a landing), leaving the origin out of sight.
+    const ownAdvance = hit.lethal && sourceId && oldUnits.get(sourceId)?.owner === 0;
     const safeOrigin =
       hit.originVisible && origin && sourceId &&
-      isVisibleTransition(origin, at, seen, observerKilled ? seen : now, size);
+      isVisibleTransition(origin, at, seen, observerKilled || ownAdvance ? seen : now, size);
     const from =
       !areaHit && safeOrigin ? { x: origin.x, y: origin.y } : undefined;
     const primary =

@@ -17,7 +17,7 @@
   height: var(--wave-diameter);
   translate: -50% -50%;
   border-radius: 50%;
-  background-color: light-dark(#805329, #caa773);
+  background-color: #caa773;
   animation: interface-turn-ink 650ms cubic-bezier(.4, 0, .2, 1) both;
 }
 

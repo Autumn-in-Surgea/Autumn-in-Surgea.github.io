@@ -3,12 +3,13 @@ import { applyAction, createGame, getUnitsWithAvailableActions, isUnitVisible, t
 import type { Action, EventNotice, GameOptions, GameState, PopulationGain } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
 import { getNation } from "../nations/registry";
-import { deserializeGame, serializeGame } from "./save";
+import { deserializeGame, readTurnUndo, serializeGame, type TurnUndo } from "./save";
 import { aiWorker } from "../workers/aiClient";
 import { freshCombatEvents, rememberActionPlayback } from "../workers/combatEvents";
 import { observeMoves } from "../workers/visibleMove";
 import { affectsHomeFront, observedActionTile, type PlaybackStep } from "./actionPlayback";
 import { planStructurePlayback } from "./structurePlayback";
+import { actionNotices } from "./actionNotices";
 import { recordPopulationFlights } from "./populationPlayback";
 import { addMatchHistory, persistMatchHistory, readMatchHistory, type MatchHistoryEntry } from "./matchHistory";
 import { createArchive, latestSave, newMatch, type MatchId, type SavedMatch } from "./matchArchive";
@@ -44,8 +45,9 @@ export interface Settings {
   reducedMotion: boolean;
   showHints: boolean;
   showResources: boolean;
+  showBorders: boolean;
+  showVision: boolean;
   cityDetails: "map" | "panel";
-  menuTheme: "system" | "light" | "dark";
 }
 const defaultSettings: Settings = {
   sound: true,
@@ -53,8 +55,9 @@ const defaultSettings: Settings = {
   reducedMotion: false,
   showHints: false,
   showResources: true,
+  showBorders: true,
+  showVision: false,
   cityDetails: "map",
-  menuTheme: "system",
 };
 function readSettings(): Settings {
   try {
@@ -67,8 +70,9 @@ function readSettings(): Settings {
       reducedMotion: saved.reducedMotion ?? defaultSettings.reducedMotion,
       showHints: saved.showHints ?? defaultSettings.showHints,
       showResources: typeof saved.showResources === "boolean" ? saved.showResources : defaultSettings.showResources,
+      showBorders: saved.showBorders !== false,
+      showVision: saved.showVision === true,
       cityDetails: saved.cityDetails === "panel" ? "panel" : defaultSettings.cityDetails,
-      menuTheme: saved.menuTheme === "light" || saved.menuTheme === "dark" ? saved.menuTheme : defaultSettings.menuTheme,
     };
   } catch {
     return defaultSettings;
@@ -76,8 +80,7 @@ function readSettings(): Settings {
 }
 let generation = 0;
 
-function savedNotices(raw: string): EventNotice[] {
-  const { pendingNotices } = JSON.parse(raw);
+function savedNotices(pendingNotices: unknown): EventNotice[] {
   if (!Array.isArray(pendingNotices)) return [];
   return pendingNotices.slice(0, 250).filter((notice): notice is EventNotice =>
     notice && typeof notice.title === "string" && typeof notice.message === "string" &&
@@ -116,6 +119,8 @@ interface Store {
   start: (options: GameOptions) => void;
   select: (tileId: number | null, unitId?: string | null) => void;
   command: (action: Action) => boolean;
+  canUndo: boolean;
+  undo: () => boolean;
   advanceAI: () => void;
   save: () => boolean;
   exportSave: () => string | null;
@@ -133,6 +138,7 @@ export const useGameStore = create<Store>((set, get) => {
   let pendingPlayback: { id: number; resolve: () => void } | null = null;
   let eventWaiter: (() => void) | null = null;
   let notices: EventNotice[] = [];
+  let turnUndo: TurnUndo = null;
   let historyPersisted = true;
   const openings = readMatchHistory() ?? [];
   const archive = createArchive(openings);
@@ -146,7 +152,7 @@ export const useGameStore = create<Store>((set, get) => {
   function persist(game: GameState, queue: readonly EventNotice[]) {
     if (!slot) return false;
     ++refreshId;
-    const { summary, saved } = archive.checkpoint(game, queue, slot);
+    const { summary, saved } = archive.checkpoint(game, queue, slot, turnUndo);
     const older = get().savedMatches.filter(m => m.id !== summary.id);
     set({ activeMatchId: summary.id, savedMatches: [summary, ...older] });
     void archive.flush().then(ok => {
@@ -158,13 +164,17 @@ export const useGameStore = create<Store>((set, get) => {
   function openSaved(raw: string, identity: MatchId) {
     try {
       const game = deserializeGame(raw);
-      const restoredNotices = savedNotices(raw);
+      const envelope = JSON.parse(raw);
+      const restoredNotices = savedNotices(envelope.pendingNotices);
+      const restoredUndo = readTurnUndo(game, envelope.undo);
       cancel();
       slot = identity;
       notices = restoredNotices;
+      turnUndo = restoredUndo;
       const saved = persist(game, notices);
       set({
         game, screen: "game", busy: false, playbackStep: null,
+        canUndo: !!turnUndo && turnUndo !== "spent",
         eventNotice: notices[0] ?? null, aiError: "", selectedTile: null, selectedUnit: null,
         notice: saved ? "已恢复对局。" : saveError,
         resetKey: get().resetKey + 1, sessionId: get().sessionId + 1,
@@ -184,13 +194,16 @@ export const useGameStore = create<Store>((set, get) => {
     pendingPlayback = null;
     eventWaiter?.();
     eventWaiter = null;
-    if (!preserveNotices) notices = [];
+    if (!preserveNotices) {
+      notices = [];
+      turnUndo = null;
+    }
   }
 
   function clearActiveMatch() {
     cancel();
     slot = null;
-    set({ activeMatchId: null, game: null, eventNotice: null, selectedTile: null,
+    set({ activeMatchId: null, game: null, canUndo: false, eventNotice: null, selectedTile: null,
       selectedUnit: null, busy: false, playbackStep: null, aiError: "" });
   }
 
@@ -214,6 +227,7 @@ export const useGameStore = create<Store>((set, get) => {
     const flights = follow ? recordPopulationFlights(before, next, populationGains) : [];
     const count = notices.length;
     collectNotices(next, before.events.at(-1)?.id ?? 0);
+    notices.push(...actionNotices(before, next, action));
     // Use the same acknowledgement and save queue as other world events.
     if (next.story && before.story && next.story.reports.length > before.story.reports.length) {
       const report = getCampaignView(next, 0);
@@ -245,6 +259,7 @@ export const useGameStore = create<Store>((set, get) => {
     set({
       ...selection,
       game: next,
+      canUndo: !!turnUndo && turnUndo !== "spent",
       playbackStep: step,
       eventNotice: step ? null : notices[0] ?? null,
       notice: checkpoint ? (saved ? "" : "存档失败，请导出存档。") : get().notice,
@@ -381,6 +396,7 @@ export const useGameStore = create<Store>((set, get) => {
       const saved = persist(game, notices);
       set({
         game,
+        canUndo: false,
         matchHistory,
         screen: "game",
         selectedTile: null,
@@ -396,6 +412,18 @@ export const useGameStore = create<Store>((set, get) => {
     },
     select: (tileId, unitId) =>
       set({ selectedTile: tileId, selectedUnit: unitId ?? null }),
+    canUndo: false,
+    undo: () => {
+      const { game, screen, busy, playbackStep, eventNotice } = get();
+      if (!turnUndo || turnUndo === "spent" || screen !== "game" || game?.currentPlayer !== 0 ||
+          busy || playbackStep || eventNotice || turnUndo.round !== game.round) return false;
+      const restored = { ...turnUndo };
+      turnUndo = "spent";
+      const saved = persist(restored, notices);
+      set({ game: restored, canUndo: false, selectedTile: null, selectedUnit: null,
+        notice: saved ? "已撤回上一步。" : saveError });
+      return true;
+    },
     command: (action) => {
       const { game, busy, playbackStep, eventNotice, selectedTile, selectedUnit } = get();
       if (!game || busy || playbackStep || eventNotice || game.currentPlayer !== 0 || game.status !== "playing")
@@ -406,6 +434,8 @@ export const useGameStore = create<Store>((set, get) => {
         return false;
       }
       const next = result.state;
+      if (action.type === "END_TURN" || next.currentPlayer !== 0) turnUndo = null;
+      else if (turnUndo !== "spent") turnUndo = game;
       const unit = next.units.find((unit) => unit.id === selectedUnit && isUnitVisible(next, unit, 0));
       // Revealing a hidden blocker does not displace the unit or consume movement.
       const usedSelectedUnit = !!selectedUnit && (
@@ -497,7 +527,7 @@ export const useGameStore = create<Store>((set, get) => {
     },
     exportSave: () => {
       const { game } = get();
-      return game ? serializeGame(game, notices) : latestSave();
+      return game ? serializeGame(game, notices, undefined, turnUndo) : latestSave();
     },
     load: () => {
       const raw = latestSave();

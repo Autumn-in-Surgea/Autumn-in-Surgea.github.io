@@ -2,15 +2,34 @@ import type { Terrain } from "../game/types";
 import { DEFAULT_TERRAIN_VARIANT, type NationId } from "./types";
 
 // Shared with the 2D map preview, which does not load the board meshes.
-const sea = { shallow: "#41bcca", deep: "#2575b3" };
-const colors = {
-  imperia:  { ...sea, plain: "#a3c774", forest: "#75af69", mountain: "#9ba5a1" },
-  determia: { ...sea, plain: "#a7cbbb", forest: "#79ada4", mountain: "#a6b4c9" },
-  nosta:    { ...sea, plain: "#d3cc83", forest: "#a9b164", mountain: "#b3aa94" },
-  ida:      { ...sea, plain: "#bdcf71", forest: "#84b768", mountain: "#c0a392" },
-  rina:     { ...sea, plain: "#89d09b", forest: "#5db788", mountain: "#86b6ac" },
-} satisfies Record<NationId, Record<Terrain, string>>;
+// Keep the contrast of coast, elevation and national flora, with a quieter
+// value range on the large empty surfaces between them.
+const land = {
+  imperia: ["#bbce8f", "#97bc83", "#b9b4b1"],
+  determia: ["#c0d7be", "#97c3b3", "#b4c2cc"],
+  nosta: ["#ced19a", "#a9bf88", "#beb7aa"],
+  ida: ["#e6c897", "#cab886", "#c9a994"],
+  rina: ["#a7d4a0", "#83bf97", "#acbfb8"],
+};
 
-export function getTerrainColor(variant: NationId, terrain: Terrain): string {
-  return (colors[variant] ?? colors[DEFAULT_TERRAIN_VARIANT])[terrain];
+// Enamel swatches for fields. Lighting, ownership and vision remain independent.
+const fields = {
+  imperia: "#b7c762", determia: "#9dca8e", nosta: "#cec76a",
+  ida: "#dfb269", rina: "#8ac874",
+};
+
+export const terrainSides = {
+  plain: "#d2b380", forest: "#b7a77a", mountain: "#989694",
+  shallow: "#428fa8", deep: "#3d7198",
+};
+
+export function getTerrainColor(variant: NationId, terrain: Terrain, field = false): string {
+  const colors = land[variant] ?? land[DEFAULT_TERRAIN_VARIANT];
+  switch (terrain) {
+    case "plain": return field ? fields[variant] ?? fields[DEFAULT_TERRAIN_VARIANT] : colors[0];
+    case "forest": return colors[1];
+    case "mountain": return colors[2];
+    case "shallow": return "#64bdc3";
+    case "deep": return "#4587af";
+  }
 }

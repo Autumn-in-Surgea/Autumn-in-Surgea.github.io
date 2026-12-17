@@ -1,9 +1,10 @@
-import { orePigments, oreVein, standingWheat } from "../../../scene/landscape";
+import { orePigments } from "../../../scene/provisions";
+import { facilityScale } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import { bark, crate, gilt, hall, metal, pale, plank, sapwood, stone, type Site } from "./ruralKit";
 import { workRoof } from "./workRoof";
 import { zincRoof } from "./determiaWorks";
-import { boiler, foundry, granary, lumberTools, millGallery, sawBench, threshingYard, windingGear } from "./industry";
+import { boiler, foundry, granary, lumberTools, millGallery, sawBench, windingGear } from "./industry";
 
 function silo(site: Site, x: number, z: number, h: number) {
   const { m, coat, wall, ridge } = site;
@@ -13,38 +14,32 @@ function silo(site: Site, x: number, z: number, h: number) {
   m.part("spire",site.nation === "determia" ? zincRoof : coat,x,h*.89,z,.216,h*.22,.216);
 }
 
-export function farm(site: Site, includeStock: boolean) {
+export function farm(site: Site) {
   const { m, tier } = site;
-  // Keep the original four stands perfectly still through the harvest exchange.
-  if (includeStock) standingWheat(m,site.simple);
-  for (let i = 0; i < 6; i++) {
-    const x = -.32 + i*.112;
-    m.box(i % 2 ? "#b26130" : "#d8893b",x,.017,.037,.109,.034,.552);
-    for (const z of [-.14,.012,.164]) m.part("hip",i % 2 ? "#db9b3a" : "#efb140",x,.043,z,.084,.038,.145);
-  }
   const barn = .237 + tier*.091;
-  if (!site.simple) threshingYard(site,barn);
-  hall(site,-.189,0,-.334,.426,barn,.256);
+  hall(site,-.189,0,-.376,.426,barn,.256);
   if (tier > 1) {
     silo(site,.149,-.323,barn+.029);
     if (tier === 3) {
       silo(site,.348,-.312,barn*.76);
       m.box(metal,.064,barn*.54,-.32,.267,.042,.069);
-      m.box(plank,-.24,.059,.356,.224,.118,.104);
-      m.box(sapwood,-.24,.093,.356,.233,.019,.117);
     }
   }
-  for (const x of [-.37,-.153,.05,.258]) m.box(bark,x,.055,.336,.026,.11,.026);
-  m.box(sapwood,-.055,.071,.34,.66,.032,.024);
-  for (const [x,z] of [[.342,.024],[.331,.183]])
-    m.part("octagon","#ffd54e",x,.067,z,.127,.144,.127,Math.PI/2);
+  // Keep the near rail clear of all four rows of grain.
+  for (const x of [-.44,-.22,0,.22,.44]) m.box(bark,x,.042,.468,.025,.084,.025);
+  m.box(sapwood,0,.054,.468,.9,.026,.019);
 }
 
 const millX = -.05, millZ = -.062, bearing = .179, yaw = Math.PI/4;
 type Point = [number, number, number];
 
-export function windmillHub(tier: Site["tier"]): Point {
+function unscaledHub(tier: Site["tier"]): Point {
   return [millX-bearing, .204+tier*.076, millZ+bearing];
+}
+
+export function windmillHub(tier: Site["tier"]): Point {
+  const [x,y,z] = unscaledHub(tier);
+  return [x * facilityScale, y * facilityScale, z * facilityScale];
 }
 
 // Bake the same vanes into the distant model or around a local pivot up close.
@@ -62,8 +57,7 @@ function vanes(m: Miniature, coat: string, tier: Site["tier"], [x,hub,z]: Point,
     arm(.968,.218,.145,.34,coat,.035);
     if (!simple) {
       arm(.691,.388,.69,.025,bark,.036);
-      for (let j = 0; j < 5; j++) arm(.357+j*.138,.216,.019,.34,j === 0 ? bark : sapwood,.037);
-      arm(.211,0,.051,.16,coat,.043);
+      for (let j = 0; j < 3; j++) arm(.357+j*.25,.216,.019,.34,j === 0 ? bark : sapwood,.037);
     }
   }
 }
@@ -71,12 +65,13 @@ function vanes(m: Miniature, coat: string, tier: Site["tier"], [x,hub,z]: Point,
 export function windmillRotor(coat: string, tier: Site["tier"]) {
   const m = new Miniature();
   vanes(m, coat, tier, [0,0,0]);
+  m.scaleFrom(0, facilityScale);
   return m.finish();
 }
 
 export function windmill(site: Site, splitRotor: boolean) {
   const { m, tier, coat, wall, ridge } = site;
-  const x = millX, z = millZ, pivot = windmillHub(tier), hub = pivot[1];
+  const x = millX, z = millZ, pivot = unscaledHub(tier), hub = pivot[1];
   m.part("hip",wall,x,hub*.5,z,.413,hub,.408);
   m.box(ridge,x,.061,z+.17,.088,.122,.038);
   m.part("octagon",coat,x,hub*.69,z,.328,.041,.327);
@@ -85,15 +80,10 @@ export function windmill(site: Site, splitRotor: boolean) {
   if (!splitRotor) vanes(m, coat, tier, pivot, site.simple);
   m.part("octagon",ridge,x-.113,hub,z+.113,.094,.246,.094,Math.PI/2,0,yaw);
   m.part("octagon",gilt,x-.202,hub,z+.202,.085,.064,.085,Math.PI/2,0,yaw);
-  for (const dx of [.214,.329])
-    m.part("crystal",sapwood,dx,.069,.226,.116,.138,.119,.02,.22,dx-.32);
   if (tier > 1) {
     hall(site,.235,0,-.169,.3,.304,.274);
-    crate(m,.302,0,.046,.115);
     if (tier === 3) {
       silo(site,-.329,-.264,.437);
-      m.box(plank,.032,.027,.32,.39,.054,.169);
-      for (const dx of [-.102,.035,.165]) crate(m,dx,.054,.32,.115);
     }
   }
 }
@@ -160,19 +150,16 @@ export function timberWorks(site: Site, sawing: boolean) {
   m.part("octagon",metal,x,y+.018,z+.027,.082,.056,.082,Math.PI/2);
   if (tier > 1) {
     chimney(site,.286,-.195,.283+tier*.111);
-    for (let i = 0; i < tier; i++)
-      m.box(i % 2 ? plank : sapwood,.097,.018+i*.037,.353,.364,.036,.107);
     if (tier === 3) {
       hall(site,-.318,0,-.116,.236,.343,.35);
       chimney(site,.283,-.03,.439);
-      crate(m,.356,0,.323,.123);
     }
   }
 }
 
 function extractedOre(m: Miniature) {
   for (const [x,h,yaw] of [[.039,.117,.37],[.099,.143,-.37],[.13,.083,-.55]]) {
-    m.part("gem",orePigments.copper,x,.121,.341,h*.67,h,h*.71,0,0,yaw);
+    m.part("gem",orePigments.gold,x,.121,.341,h*.67,h,h*.71,0,0,yaw);
     m.part("gem",orePigments.glint,x,.128,.35,h*.52,h*.73,h*.62,0,0,yaw);
   }
 }
@@ -180,13 +167,13 @@ function extractedOre(m: Miniature) {
 export function mineOreSculpture() {
   const m = new Miniature();
   extractedOre(m);
+  m.scaleFrom(0, facilityScale);
   return m.finish();
 }
 
-export function mine(site: Site, includeStock: boolean) {
+export function mine(site: Site) {
   const { m, tier, coat, light } = site;
   const concrete = site.nation === "determia";
-  if (includeStock) oreVein(m,1,site.simple);
   // The adit fits inside the landscape cut, aligned with both retained ore seams.
   const x = -.13;
   m.box("#19182c",x,.092,.124,.19,.184,.029);
@@ -242,10 +229,6 @@ export function forge(site: Site) {
   m.box("#ffde46",x,.064,.287,.086,.097,.031);
   m.box(metal,x,.033,.344,.22,.066,.122);
   m.box("#ff8223",x,.067,.344,.142,.015,.112);
-  for (const dx of [.054,.167]) {
-    m.box(metal,dx,.045,.297,.099,.09,.137);
-    m.part("hip",gilt,dx,.108,.297,.099,.041,.123);
-  }
   if (tier > 1) {
     chimney(site,.246,.195,.26+tier*.082);
     m.box(coat,.288,.091,.247,.101,.182,.19);

@@ -1,34 +1,21 @@
-import { barrel, cargoStraps, catenary, handcart, handrail, patina, serviceBay, zinc, type Point } from "./factoryKit";
+import { catenary, handrail, patina, serviceBay, zinc, type Point } from "./factoryKit";
 import { bark, gilt, glass, metal, pale, plank, sapwood, stone, type Site } from "./ruralKit";
 import { votiveLight } from "./templeCourts";
 
 export function vendor(site: Site, x: number,y: number,z: number,w: number,d: number) {
   const { m, coat, ridge } = site;
   const front = z+.483*d;
-  // The front bar suspends the scalloped valance. The two uprights carry a
-  // second rail below, with separate painted panels and baskets of produce.
+  // A scalloped valance accents each stripe of the awning.
   m.box(ridge,x,y-.029,front,.994*w,.015,.021);
   for (let i = -2; i <= 2; i++) {
     const dx = x+i*w*.2;
     m.part("hip",i % 2 ? pale : coat,dx,y-d*.15-.031,front,.197*w,.025,.019,0,0,Math.PI);
-    m.box(bark,dx,.045,front,w*.018,.082,.013);
     m.box(sapwood,dx,.041,front-.008,w*.181,.064,.013);
-    m.box(i % 2 ? pale : coat,dx,y+.016,z,w*.014,.006,d,.223);
   }
   for (const side of [-1,1]) {
     const dx = x+w*.425*side;
     m.box(bark,dx,y*.45,front-.013,.014,y*.903,.014);
-    m.part("gem",gilt,dx,y+.031,z-.441*d,.028,.062,.031);
     m.beam(bark,[dx,.102,front],[dx,y,z],.011);
-  }
-  for (const dir of [-1,0,1]) {
-    const px = x+dir*w*.261;
-    m.box(plank,px,.094,z+.063,.239*w,.029,d*.347);
-    for (const j of [-1,0,1])
-      m.part("crown",dir < 0 ? "#ff7444" : dir === 0 ? "#82b832" : "#ffbf37",
-        px+j*w*.06,.122,z+.073,.067*w,.029,d*.123);
-    m.box(bark,px,.086,front,w*.117,.041,.016);
-    m.box(pale,px,.087,front+.01,w*.085,.024,.009);
   }
 }
 
@@ -46,12 +33,9 @@ export function tradeCourt(site: Site, grand: boolean,h: number) {
       const mid = a+Math.PI/8;
       m.box(ridge,...point(mid,.19,h*.204),.105,h*.27,.019,0,mid);
       m.box(materials.glass,...point(mid,.198,h*.188),.084,h*.239,.018,0,mid);
-      m.box(wall,...point(mid,.208,h*.202),.013,h*.226,.011,0,mid);
-      m.box(wall,...point(mid,.208,h*.266),.097,.014,.012,0,mid);
       m.box(gilt,...point(mid,.209,h*.087),.116,.017,.029,0,mid);
     }
   } else {
-    cargoStraps(m,-.318,0,.034,.126);
     // Freestanding market scales with a suspended bowl at either arm.
     const x = -.32,z = .204;
     m.box(bark,x,.022,z,.16,.044,.092);
@@ -66,18 +50,6 @@ export function tradeCourt(site: Site, grand: boolean,h: number) {
     for (const sign of [-1,1]) m.box(ridge,.026+.026*sign,h*.517,.102,.013,.059,.011);
     m.box(ridge,.026,h*.517,.104,.089,.011,.012);
     if (tier === 3) serviceBay(site,-.02,0,-.313,.35,.182,.119);
-  }
-  if (tier > 1) cargoStraps(m,grand ? -.306 : .32,0,.095,.103);
-  if (tier === 3) {
-    cargoStraps(m,-.229,0,.307,.123);
-    for (const dx of [.126,.252]) cargoStraps(m,dx,.05,.311,.119);
-    barrel(m,-.069,0,.356,.096);
-    barrel(m,.022,0,.321,.076);
-  } else {
-    handcart(m,-.105,0,.335,.171);
-    for (const dx of [-.147,-.066]) barrel(m,dx,.07,.335,.071);
-    barrel(m,.213,0,.334,.115);
-    barrel(m,.115,0,.361,.078);
   }
 }
 
@@ -121,7 +93,6 @@ export function ceremonialGate(site: Site,h: number) {
       m.box(ridge,x+dir*.073,h*.473,0,.022,h*.361,.113);
       m.box(coat,x+dir*.084,h*.481,0,.019,h*.308,.082);
       m.box(wall,x+dir*.095,h*.491,0,.006,h*.207,.011);
-      for (const dz of [.046,-.046]) m.box(gilt,x+dir*.095,h*.503,dz,.006,h*.373,.012);
     }
     m.box(ridge,x,h-.106,0,.184,.019,.226);
     m.box(wall,x,.076,.017,.205,.024,.248);
@@ -136,8 +107,6 @@ export function ceremonialGate(site: Site,h: number) {
       for (const y of [-.068,.062])
         m.box(gilt,x,h*.489+y,.105,.079,.012,.014);
       catenary(m,[sign*.018,h-.026,.145],[sign*.294,h-.03,.135],.055,gilt);
-      for (const i of [1,2,3])
-        m.part("gem",pale,sign*(.018+.069*i),h-(i === 2 ? .104 : .088),.144,.022,.053,.02);
     }
   }
   m.part("octagon",coat,0,h-.05,.15,.101,.013,.101,Math.PI/2);
@@ -152,22 +121,15 @@ export function tombWalk(site: Site,h: number) {
     const x = side*.078;
     m.box(trim,side*.047,h*.56,.218,.016,h*.59,.019);
     m.box(bark,side*.024,h*.541,.219,.039,h*.549,.01);
-    m.part("octagon",gilt,side*.021,h*.58,.231,.022,.012,.022,Math.PI/2);
     m.box(wall,x,h*.423,.211,.028,h*.826,.055);
     m.box(ridge,x,h*.174,.212,.046,.052,.067);
     m.box(ridge,x,h*.822,.211,.039,.025,.066);
-    m.box(gilt,x,h*.79,.215,.034,.014,.061);
     votiveLight(site,.177*side,0,.244,.18+tier*.029);
     for (let i = 0; i < 3; i++) {
       const s = .509-i*.058;
       const py = (i+.905)*h/3;
       m.box(ridge,side*s*.5,py,-.039,.021,.019,s+.021);
       m.box(trim,0,py,-.039+side*s*.5,s,.019,.021);
-      for (let p = -1; p <= 1; p++) {
-        const u = p*(s*.317);
-        m.box(wall,side*s*.502,(i+.46)*h/3,u-.039,.019,h*.27,.026);
-        if (p) m.box(wall,u,(i+.46)*h/3,side*s*.502-.039,.025,h*.27,.019);
-      }
     }
     if (tier > 1) {
       handrail(m,[side*.107,.152,.188],[side*.107,.042,.295],.052,4,wall);
@@ -192,7 +154,6 @@ export function medallions(site: Site,h: number) {
     m.box(wall,...point(.197,h*.19),.026,h*.364,.021,0,a);
     m.box(ridge,...point(.201,h*.061),.041,.023,.041,0,a);
     m.box(trim,...point(.199,h*.302),.041,.018,.04,0,a);
-    m.part("gem",gilt,...point(.215,h*.204),.022,.036,.021);
     if (tier > 1) {
       const b = a+Math.PI/8;
       m.box(ridge,.19*Math.sin(b),h*.172,.19*Math.cos(b),.079,h*.171,.013,0,b);
@@ -218,10 +179,6 @@ export function foldedWings(site: Site,h: number) {
     }
     for (let i = 0; i < 3; i++)
       m.part("gem",i % 2 ? "#dfeeff" : pale,side*(.016+i*.03),h+.111,-.139,.043,.165,.044,-1.164,side*i*.181);
-    // Laurel sprays set in a shallow bowl, separate from the bird's beak.
-    m.beam(patina,[0,.049,.195],[side*.155,.117,.129],.013);
-    for (let i = 0; i < 5; i++)
-      m.part("gem",i % 2 ? patina : "#78bf58",side*(.023+i*.027),.078+i*.014,.202-i*.013,.03,.069,.027,0,0,side*(i % 2 ? .24 : -.68));
     if (tier === 3) {
       m.box(ridge,side*.241,.031,-.173,.114,.062,.113);
       m.box(wall,side*.241,.172,-.173,.106,.022,.108);
@@ -233,11 +190,11 @@ export function foldedWings(site: Site,h: number) {
 export function orrery(site: Site,h: number,y: number) {
   const { m, tier, ridge, wall } = site;
   medallions(site,h);
-  // Brass equator with distinct hour indices, tangent adjustment grips,
-  // equatorial pivot pins and a two-stage lacquered viewing tube.
-  const ring = (i:number,r:number):Point => [r*Math.sin(i*Math.PI/12),y,r*Math.cos(i*Math.PI/12)];
-  for (let i = 0; i < 24; i++) {
-    m.beam(i % 6 ? patina : gilt,ring(i,.169),ring(i+1,.169),.014);
+  // Brass equator with hour marks and a lacquered viewing tube.
+  const steps = 12;
+  const ring = (i:number,r:number):Point => [r*Math.sin(i*2*Math.PI/steps),y,r*Math.cos(i*2*Math.PI/steps)];
+  for (let i = 0; i < steps; i++) {
+    m.beam(i % 3 ? patina : gilt,ring(i,.169),ring(i+1,.169),.014);
     m.beam(gilt,ring(i,.166),ring(i,i % 3 ? .184 : .2),i % 3 ? .007 : .014);
   }
   for (const side of [-1,1]) {
@@ -245,7 +202,6 @@ export function orrery(site: Site,h: number,y: number) {
     m.box(ridge,dx,h*.716,0,.041,h*.877,.043);
     m.beam(patina,[dx,h,0],[dx,y,0],.024);
     m.part("octagon",gilt,dx,y,0,.065,.075,.065,0,0,Math.PI/2);
-    m.part("octagon",ridge,dx+side*.041,y,0,.032,.026,.033,0,0,Math.PI/2);
     if (tier > 1) {
       m.beam(gilt,[dx,h+.036,0],[side*.035,h,0],.013);
       m.part("octagon",wall,dx,.045,0,.069,.092,.07);
@@ -255,14 +211,6 @@ export function orrery(site: Site,h: number,y: number) {
   m.part("octagon",gilt,-.154,y+.089,.162,.102,.027,.102,1.22,-.71);
   m.part("octagon",glass,-.164,y+.096,.174,.085,.017,.085,1.22,-.71);
   m.part("gem",pale,-.176,y+.108,.18,.041,.03,.03);
-  if (tier === 3) {
-    const dx = -.254, dz = -.186;
-    m.part("octagon",ridge,dx,.052,dz,.146,.104,.144);
-    m.part("octagon",wall,dx,.069,dz,.151,.023,.147);
-    m.part("crown",patina,dx,.12,dz,.147,.116,.148);
-    m.beam(gilt,[dx,.149,dz],[dx-.074,.212,dz+.079],.031);
-    m.part("gem",glass,dx-.074,.212,dz+.079,.041,.042,.041);
-  }
 }
 
 export function cascade(site: Site,h: number) {
@@ -271,10 +219,8 @@ export function cascade(site: Site,h: number) {
   for (let i = 0; i < 8; i++) {
     m.beam(ridge,point(i,.198,.03),point(i+1,.198,.03),.024);
     m.beam(wall,point(i,.19,.096),point(i+1,.19,.096),.032);
-    m.part("gem",gilt,...point(i,.19,.079),.024,.044,.029);
     m.beam(glass,point(i,.091,.244),point(i,.128,.219),.014);
     m.beam(glass,point(i,.128,.219),point(i,.149,.096),.013);
-    m.part("crown",pale,...point(i,.148,.104),.036,.022,.037);
     if (tier > 1) {
       m.beam(glass,point(i,.02,h-.032),point(i,.058,h-.063),.009);
       m.beam(glass,point(i,.058,h-.063),point(i,.079,.253),.009);
@@ -314,16 +260,13 @@ export function gallery(site: Site,w: number,y: number) {
     m.box(trim,-face,y+.064,t,.019,.119,.013);
     m.box(wall,-face,y+.064,side*w*.142,.013,.088,w*.174);
     m.box(materials.glass,-face-.009,y+.064,side*w*.142,.009,.061,w*.103);
-    m.box(wall,-face-.015,y+.081,side*w*.142,.009,.007,w*.122);
     m.box(materials.glass,side*w*.072,y+.056,face+.009,w*.103,.054,.009);
-    m.beam(ridge,[t,y+.079,face],[t,y+.117,w*.456],.015);
-    m.beam(ridge,[-face,y+.079,t],[-w*.456,y+.117,t],.015);
   }
   m.box(trim,0,y+.111,0,w*.812,.022,w*.807);
   m.box(wall,0,y+.016,0,w*.789,.022,w*.793);
   m.box(gilt,0,y+.092,face+.019,w*.271,.012,.013);
-  handrail(m,[-w*.344,y+.016,w*.394],[w*.344,y+.016,w*.394],.033,5,ridge);
-  handrail(m,[-w*.394,y+.016,w*.344],[-w*.394,y+.016,-w*.344],.033,5,ridge);
+  handrail(m,[-w*.344,y+.016,w*.394],[w*.344,y+.016,w*.394],.033,3,ridge);
+  handrail(m,[-w*.394,y+.016,w*.344],[-w*.394,y+.016,-w*.344],.033,3,ridge);
   m.box(zinc,0,y+.01,w*.386,w*.762,.012,w*.057);
   m.box(zinc,-w*.386,y+.01,0,w*.057,.012,w*.762);
 }

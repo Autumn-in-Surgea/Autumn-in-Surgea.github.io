@@ -12,7 +12,7 @@ function hall(lot: Lot) {
   lot.course(stone, .076, .117, .89, .912);
   lot.course(timber, .117, .529, .652, .588);
   lot.steps(false, .429, 0, .391, .118, .13);
-  lot.steps(true, .420, -.008, .296, .117, .081);
+  lot.steps(true, .445, -.008, .296, .117, .056);
   for (const side of [true, false]) {
     const d = side ? .326 : .294;
     const count = side ? 3 : 5;
@@ -109,13 +109,13 @@ function bank(lot: Lot) {
   lot.course(stone, .064, .091, .946, .946);
   lot.facade(stone, .089, .413, .682, .679, 2, 3, true);
   for (const side of [true, false]) {
-    lot.steps(side, .449, 0, .613, .091, .084);
+    lot.steps(side, .473, 0, .613, .091, .06);
     if (!lot.simple) {
       lot.arcade(side, .451, .802, 3, .091, .388, .066);
       lot.relief(porcelain, side, .449, 0, .92, .349, .391, .027);
       for (let i = -5; i <= 5; i++) lot.relief(ashlar, side, .445, .079 * i, .036, .401, .438, .022);
     } else for (const s of [-.389, -.13, .13, .389])
-      lot.relief(porcelain, side, .39, s, .069, .088, .411, .083);
+      lot.relief(porcelain, side, .39, s, .069, .091, .411, .083);
   }
   lot.course(stone, .383, .425, .909);
   lot.course(porcelain, .424, .46, .983);
@@ -213,7 +213,7 @@ function bund(lot: Lot) {
       lot.relief(stone, side, .326, t, .083, .462, top, .085);
       if (!lot.simple) {
         lot.relief(porcelain, side, .406, t, .039, .48, top - .043, .023);
-        lot.relief(gilt, side, .381, t, .069, top - .026, top, .042);
+        lot.relief(gilt, side, .411, t, .069, top - .026, top, .012);
       }
     }
     if (!lot.simple) for (const y of [.509, .577, .645, .711]) {

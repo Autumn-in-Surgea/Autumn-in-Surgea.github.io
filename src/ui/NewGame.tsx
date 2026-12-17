@@ -1,8 +1,8 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Flag, Info, Shuffle, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Compass, Flag, Info, Scale, Shuffle, Zap } from "lucide-react";
 import { getTerrainColor } from "../nations/terrainColors";
 import {
-  createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, OPENING_PROFILES,
+  createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, NAVAL_UPGRADES, OPENING_PROFILES,
   TECHNOLOGIES, UNITS, opponentLimit,
 } from "../game";
 import { NATIONS } from "../nations/registry";
@@ -12,10 +12,21 @@ import type { CivilizationId, GameOptions, MapSettings, Tile } from "../game/typ
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber, useNumberMotion } from "./AnimatedNumber";
 import { Modal } from "./Common";
+import { NationEmblem } from "./NationEmblem";
 import { StoryOpening } from "./StoryOpening";
 import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
 
+const scenarioIcons = { fair: Scale, story: BookOpen, free: Compass };
 const randomSeed = () => Math.random().toString(36).slice(2, 10);
+
+const unitDefinitions = Object.values(UNITS);
+const trainingTimes = unitDefinitions
+  .filter(def => def.trainable || NAVAL_UPGRADES.some(type => type === def.id))
+  .map(def => def.trainingRounds);
+const shortest = Math.min(...trainingTimes), longest = Math.max(...trainingTimes);
+const duration = shortest === longest ? shortest : `${shortest}–${longest}`;
+const standardTraining = longest === 0 ? "即时训练" : `训练 ${duration} 回合`;
+const standardUpkeep = unitDefinitions.some(def => def.upkeep > 0) ? "扣维护费" : "免维护费";
 
 export default function NewGame({ onClose }: { onClose: () => void }) {
   const start = useGameStore((s) => s.start);
@@ -162,18 +173,15 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
     >
       <div className="setup-body new-setup">
         <div className="scenario-tabs" role="group" aria-label="游戏模式">
-          {(Object.keys(scenarioLabels) as GameOptions["scenario"][]).map(
-            (s) => (
-              <button
-                key={s}
-                className={options.scenario === s ? "selected" : ""}
-                aria-pressed={options.scenario === s}
-                onClick={() => switchScenario(s)}
-              >
+          {(Object.keys(scenarioLabels) as GameOptions["scenario"][]).map(s => {
+            const Icon = scenarioIcons[s];
+            return (
+              <button key={s} aria-pressed={options.scenario === s} onClick={() => switchScenario(s)}>
+                <Icon size={18} aria-hidden="true" />
                 {scenarioLabels[s]}
               </button>
-            ),
-          )}
+            );
+          })}
         </div>
         <section className="nation-picker" aria-label="选择国家">
           <div className={`civilization-grid${free ? " civilization-grid--free" : ""}`} role="group" aria-label="国家">
@@ -192,6 +200,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
                   }
                 }}
               >
+                <NationEmblem nation={c} />
                 <img className="nation-portrait" src={c.images.portrait} alt="" draggable={false} />
                 <strong>{c.name}</strong>
                 <small lang="en">{c.english}</small>
@@ -388,7 +397,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
           >
             <Zap size={20} aria-hidden="true" />
             <span><strong id="quick-mode-label">快速模式</strong></span>
-            <small id="quick-mode-duration">{quickMode ? "即时训练 · 免维护费" : "分级训练 · 扣维护费"}</small>
+            <small id="quick-mode-duration">{quickMode ? "即时训练 · 免维护费" : `${standardTraining} · ${standardUpkeep}`}</small>
             <i className={`toggle ${quickMode ? "on" : ""}`} aria-hidden="true" />
           </button>
         </fieldset>
@@ -580,7 +589,7 @@ function MapPreview({
       ctx.fillStyle = i === 0 ? "#343b37" : "#fff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "bold 11px sans-serif";
+      ctx.font = 'bold 11px "Source Han Serif SC", serif';
       ctx.fillText(String(i + 1), (p.x + 0.5) * w, (p.y + 0.5) * w);
     });
   }, [tiles, size, starts]);

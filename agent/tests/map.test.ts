@@ -6,7 +6,7 @@ import {
   distance,
   generateMap,
   getCityIncome,
-  getUnitVision,
+  getUnitSightTiles,
   getReachableTiles,
   isSettlementTerrain,
   isWater,
@@ -264,7 +264,8 @@ describe("three distinct world modes", () => {
     for (const player of game.players) {
       const observers = game.units.filter(u => u.owner === player.id);
       const cities = game.cities.filter(c => c.owner === player.id);
-      const sight = game.tiles.filter(t => observers.some(u => distance(u, t) <= getUnitVision(game, u)) ||
+      const unitSight = new Set(observers.flatMap(u => getUnitSightTiles(game, u)));
+      const sight = game.tiles.filter(t => unitSight.has(t.id) ||
         cities.some(c => distance(c, t) <= 1));
       expect(player.visible).toEqual(sight.map(t => t.id));
       expect(player.visible.length).toBeLessThan(survey.length);

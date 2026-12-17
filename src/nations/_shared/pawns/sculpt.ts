@@ -7,6 +7,7 @@ import type { NationId } from "../../types";
 
 // A single enamel layer takes the current owner's colour, including custom games.
 // All other surfaces are baked. This includes the contrasting linings and trims.
+export const SOLE_Y = .119;
 export const enamel = Symbol("enamel");
 export type Paint = string | typeof enamel;
 export type Point = Vector3Tuple;
@@ -119,7 +120,12 @@ export class Figure {
   get heroId() { return this.member?.id ?? this.subject; }
   get colors() { return this.heroId ? storyPalette[this.heroId] : uniforms[this.nation]; }
 
-  // A shared base, body mesh and enamel draw, with two independent costumes
+  // Keep a group laid out across the screen at either board heading.
+  formation(draw: () => void) {
+    this.at(origin,draw,[0,this.facing === "left" ? Math.PI/4 : -Math.PI/4,0]);
+  }
+
+  // A shared body mesh and enamel draw, with independent costumes
   // and portrait projections. The head scales with its own wearer.
   person(id: HeroId, offset: Point, yaw: number, scale: number, draw: () => void) {
     this.member = { id, scale };

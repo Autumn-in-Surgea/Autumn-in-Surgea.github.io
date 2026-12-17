@@ -28,10 +28,7 @@ function crossing(lookouts: number[], end = 8, briefing = true) {
   s.currentPlayer = 1;
   for (let x = 2; x <= 8; x++) s.tiles[72 + x].road = true;
   const rider = addUnit(s, 1, "knight", 2, 6);
-  for (const x of lookouts) {
-    const watcher = addUnit(s, 0, "warrior", x, 4);
-    tileAt(s, watcher).terrain = "mountain";
-  }
+  for (const x of lookouts) addUnit(s, 0, "rider", x, 4);
   updateVisibility(s);
   const step = play(s, { type: "MOVE", unitId: rider.id, to: 72 + end }, briefing);
   expect(freshPlaybackEvents(s, step.after)).toEqual([]);
@@ -60,8 +57,7 @@ describe("可见移动与简报", () => {
     s.currentPlayer = 1;
     const rider = addUnit(s, 1, "knight", 3, 3);
     for (let i = 3; i <= 8; i++) s.tiles[i * 13].road = true;
-    const watcher = addUnit(s, 0, "warrior", 7, 3);
-    tileAt(s, watcher).terrain = "mountain";
+    addUnit(s, 0, "rider", 7, 3);
     updateVisibility(s);
     const step = play(s, { type: "MOVE", unitId: rider.id, to: 104 }, true);
     expect(step).toMatchObject({ focus: 65, follow: true, moves: [{ entered: true, path: [65], exited: true }] });
@@ -124,8 +120,7 @@ describe("可见行动与跨回合事件", () => {
     s.players.push({ ...structuredClone(s.players[1]), id: 2, metPlayers: [0, 1] });
     for (const p of s.players.slice(0, 2)) p.metPlayers.push(2);
     addCity(s, 1, 10, 2);
-    const watcher = addUnit(s, 0, "warrior", 5, 3);
-    tileAt(s, watcher).terrain = "mountain";
+    addUnit(s, 0, "rider", 5, 3);
     const attacker = addUnit(s, 1, "warrior", 5, 5);
     const target = addUnit(s, 2, "warrior", 6, 5);
     updateVisibility(s);

@@ -81,6 +81,11 @@ export class Miniature {
   get vertexCount() { return this.positions.length / 3; }
   get indexCount() { return this.indices.length; }
 
+  // Uniform scale leaves normals intact and earlier parts at their original size.
+  scaleFrom(firstVertex: number, scale: number) {
+    for (let i = firstVertex * 3; i < this.positions.length; i++) this.positions[i] *= scale;
+  }
+
   part(shape: keyof typeof prototypes, color: string, x: number, y: number, z: number,
     width: number, height: number, depth: number, rx = 0, ry = 0, rz = 0) {
     this.matrix.makeRotationFromEuler(this.euler.set(rx, ry, rz));

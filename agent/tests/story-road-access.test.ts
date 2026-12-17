@@ -103,7 +103,7 @@ describe("story road occupation", () => {
     expect(roadOccupier(move.state, deck)).toBeNull();
   });
 
-  it("keeps naval routes under bridges independent from road discounts and treaty passage", () => {
+  it("allows ships under an allied bridge guard with no road discount or stacking", () => {
     const s = corridor(), [start, held, end] = [3, 4, 5].map(x => road(s, x));
     for (const tile of [start, held, end]) Object.assign(tile, { road: false, terrain: "shallow", building: "bridge" });
     const mover = addUnit(s, 0, "scout", 3, 4);
@@ -111,7 +111,8 @@ describe("story road occupation", () => {
     expect(getMovementPath(s, mover.id, end.id)).toEqual([start.id, held.id, end.id]);
     addUnit(s, 2, "warrior", 4, 4);
     peace(s, 0, 2);
-    expect(getMovementPath(s, mover.id, end.id)).toEqual([]);
+    expect(getMovementPath(s, mover.id, end.id)).toEqual([start.id, held.id, end.id]);
+    expect(getMovementPath(s, mover.id, held.id)).toEqual([]);
   });
 
   it("does not expose hidden or unseen troops and excludes unpaid units from road claims", () => {

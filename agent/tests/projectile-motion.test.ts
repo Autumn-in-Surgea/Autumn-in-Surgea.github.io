@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction } from "../../src/game";
+import { applyAction, updateVisibility } from "../../src/game";
 import { hashSeed } from "../../src/game/map/random";
 import type { UnitType } from "../../src/game/types";
 import { observeMoves } from "../../src/workers/visibleMove";
@@ -15,6 +15,7 @@ import {
 } from "../../src/scene/combatMotion";
 import { rememberCombatEvents } from "../../src/workers/combatEvents";
 import { movementDuration, unitDefeatedAt } from "../../src/scene/motion";
+import { BOARD_UNIT_SCALE } from "../../src/scene/unitMetrics";
 import { addUnit, battlefield } from "./helpers";
 
 function shoot(weapon: UnitType, retaliation = false) {
@@ -48,7 +49,7 @@ describe("visible combat choreography", () => {
     expect(moment).toBeCloseTo(issuedAt + counter.impact * 1000);
     expect(unitDefeatedAt({ issuedAt, dying: true })).toBe(issuedAt);
   });
-  it("brings the two bases together at damage time, then clears the way for the counter", () => {
+  it("brings the two pieces together at damage time, then clears the way for the counter", () => {
     const before = battlefield();
     const attacker = addUnit(before, 0, "warrior", 5, 5);
     const defender = addUnit(before, 1, "warrior", 6, 6);
@@ -59,7 +60,7 @@ describe("visible combat choreography", () => {
     expect(sampleAttackPose(strike, strike.launch).travel).toBeCloseTo(-0.16);
     expect(sampleAttackPose(strike, strike.start).lift).toBeCloseTo(0);
     expect(sampleAttackPose(strike, strike.launch).lift).toBeGreaterThan(0.28);
-    expect(contact.gap - sampleAttackPose(strike, strike.impact).travel).toBeCloseTo(0.505);
+    expect(contact.gap - sampleAttackPose(strike, strike.impact).travel).toBeCloseTo(2 * .245 * BOARD_UNIT_SCALE + .015, 5);
     expect(sampleAttackPose(strike, strike.impact).lift).toBeLessThan(0.06);
     expect(sampleAttackPose(strike, strike.impact + 0.02).travel).toBeCloseTo(contact.travel);
     const rebound = sampleAttackPose(strike, strikeAdvanceAt(strike));
@@ -217,10 +218,9 @@ describe("visible AI journeys", () => {
     const before = battlefield(),
       rider = addUnit(before, 1, "rider", 6, 5);
     const victim = addUnit(before, 0, "warrior", 3, 5);
-    addUnit(before, 0, "warrior", 5, 2);
-    before.tiles[2 * before.options.size + 5].terrain = "mountain";
-    addUnit(before, 0, "warrior", 5, 7);
-    before.tiles[7 * before.options.size + 5].terrain = "mountain";
+    addUnit(before, 0, "rider", 5, 2);
+    addUnit(before, 0, "rider", 5, 7);
+    updateVisibility(before);
     victim.hp = 1;
     before.currentPlayer = 1;
     const move = { type: "MOVE" as const, unitId: rider.id, to: 5 * 12 + 4 };
@@ -270,9 +270,11 @@ describe("visible AI journeys", () => {
     const target = addUnit(before, 1, "warrior", 4, 3);
     target.hp = 1;
     const adjacent = addUnit(before, 1, "warrior", 5, 3);
+    updateVisibility(before);
     const command = { type: "ATTACK", unitId: ship.id, targetId: target.id } as const;
     const hit = applyAction(before, command);
     expect(hit.ok).toBe(true);
+    expect(hit.state.players[0].visible).not.toContain(3 * before.options.size + 3);
     rememberCombatEvents(hit.state, hit.state.events, observeMoves(before, hit.state, command));
     const { strikes, journeys } = planEncounter(before, hit.state);
     const [contact, stomp] = strikes;

@@ -30,7 +30,7 @@ assert.ok(entries.has("index.html"), "HTML must be available on an offline cold 
 assert.doesNotMatch(html, /(?:href|src)="[^"]*\/(?:three-core|three-renderer|fiber|figures|GameScreen|MapEditor|TechEditor)-[^"]+\.js"/);
 const background = html.match(/href="\.\/(assets\/autumn-harbour-[^"]+\.webp)"/)?.[1];
 assert.ok(background && entries.has(background), "Offline menu background missing");
-assert.ok([...entries.keys()].some(file => /^assets\/harbour-menu-.+\.woff2$/.test(file)), "Offline menu font missing");
+
 const portraits = [...entries.keys()].filter(name => name.startsWith("portraits/"));
 const faces = portraits.filter(name => /^portraits\/[a-z]+-face\.webp$/.test(name));
 assert.equal(faces.length, 11, "The offline roster must include all 11 avatars");
@@ -47,10 +47,10 @@ await Promise.all(faces.map(async face => {
 }));
 assert.ok([...entries.keys()].some((file) => /^assets\/ai\.worker-.+\.js$/.test(file)), "AI worker is missing from offline cache");
 assert.ok(
-  [...entries.keys()].some((file) => /^assets\/resource-han-rounded-40-.+\.woff2$/.test(file)),
-  "Missing offline font: Resource Han Rounded",
+  [...entries.keys()].some(file => /^assets\/source-han-serif-sc-.+\.woff2$/.test(file) && html.includes(`href="./${file}"`)),
+  "Missing offline font: Source Han Serif SC",
 );
-assert.ok(entries.has("licenses/resource-han-rounded-OFL.txt"), "Missing bundled font license");
+assert.ok(entries.has("licenses/source-han-serif-OFL.txt"), "Missing bundled font license");
 for (const entry of await readdir(root, { recursive: true })) {
   const file = entry.split(path.sep).join("/");
   if (!/\.(js|css|html|png|jpg|webp|svg|ico|json|webmanifest|woff2?|wasm|mp3|wav|ogg)$/.test(file)) continue;

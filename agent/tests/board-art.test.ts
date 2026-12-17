@@ -49,6 +49,7 @@ describe("regional terrain", () => {
 
   it.each(NATIONS)("keeps four distinct layouts per landscape and zoom in $name", nation => {
     const pack = getTerrainAssets(nation.terrainVariant);
+    const near = new Map<string, { height: number; indices: number }>();
     for (const simple of [false, true]) for (const kind of ["forest", "mountain"] as const) {
       const layouts = new Set<string>();
       for (let layout = 0; layout < 4; layout++) {
@@ -70,10 +71,19 @@ describe("regional terrain", () => {
           }
           mesh.computeBoundingBox();
           const { min, max } = mesh.boundingBox!;
-          expect.soft(Math.max(-min.x, max.x, -min.z, max.z), label).toBeLessThanOrEqual(.5);
-          expect(min.y, label).toBeGreaterThan(-.04);
-          expect(max.y, label).toBeGreaterThan(.3);
-          expect(max.y, label).toBeLessThan(kind === "forest" ? .55 : .61);
+          const forest = kind === "forest";
+          expect(Math.max(-min.x, max.x, -min.z, max.z), label).toBeLessThan(forest ? .45 : .47);
+          expect(Math.abs(min.y), label).toBeLessThan(.01);
+          expect(max.y, label).toBeGreaterThan(forest ? .53 : .48);
+          expect(max.y, label).toBeLessThan(forest ? .63 : .54);
+          // The three crowns or two peaks keep their skyline as bevels and
+          // foreground outcrops disappear at the distant zoom.
+          const key = [kind, layout].join("/");
+          if (simple) {
+            const detailed = near.get(key)!;
+            expect(max.y, label).toBeCloseTo(detailed.height, 5);
+            expect(mesh.index!.count, label).toBeLessThan(detailed.indices * (forest ? .5 : .2));
+          } else near.set(key, { height: max.y, indices: mesh.index!.count });
           layouts.add(mesh.getAttribute("position").array.join(","));
           // Stock left in place and stock cleared during construction must
           // exactly reassemble the native detail for this coordinate.
@@ -90,10 +100,8 @@ describe("regional terrain", () => {
 });
 
 function marks(game: ReturnType<typeof battlefield>, tiles: number[], visible: number[]) {
-  const { surf, shadows, shore } = groundMarks(game, tiles, new Set(visible));
+  const { surf, shadows } = groundMarks(game, tiles, new Set(visible));
   const counts = { surf: surf.index!.count, shadows: shadows.index!.count };
-  expect(shore.index!.count > 0).toBe(counts.surf > 0);
-  shore.dispose();
   surf.dispose();
   shadows.dispose();
   return counts;
@@ -105,7 +113,7 @@ describe("shoreline and contact shadows", () => {
     const sea = game.options.size * 4 + 4, bank = sea + 1;
     game.tiles[sea].terrain = terrain;
     game.tiles[bank].terrain = "forest";
-    // The fixture has explored the entire map. The marks use current visibility.
+    // Both sides must be in the explored set passed to the renderer.
     expect(marks(game, [sea, bank], [sea])).toEqual({ surf: 0, shadows: 0 });
     expect(marks(game, [sea, bank], [bank])).toEqual({ surf: 0, shadows: 6 });
     expect(marks(game, [sea, bank], [sea, bank])).toEqual({ surf: 6, shadows: 6 });
@@ -121,10 +129,11 @@ describe("shoreline and contact shadows", () => {
 
   it("keeps an unknown resource from casting a shadow until its technology is known", () => {
     const game = battlefield(), id = game.options.size * 4 + 4;
-    game.tiles[id].resource = "crop";
+    game.tiles[id].terrain = "deep";
+    game.tiles[id].resource = "starfish";
     game.players[0].technologies = [];
     expect(marks(game, [id], [id]).shadows).toBe(0);
-    game.players[0].technologies.push("organization");
+    game.players[0].technologies.push("fishing");
     expect(marks(game, [id], [id]).shadows).toBeGreaterThan(0);
   });
 });

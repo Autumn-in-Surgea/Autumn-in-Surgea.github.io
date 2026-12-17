@@ -15,7 +15,7 @@ function act(game: GameState, action: Action) {
 const nextRound = (game: GameState) => act(act(game, { type: "END_TURN" }), { type: "END_TURN" });
 
 // A converted unit can take the last slot after the order was accepted.
-function blockedOrder(unitType: "rider" | "archer", garrison = false) {
+function blockedOrder(unitType: "rider" | "archer", garrison = false, legacyDuration?: number) {
   const game = battlefield(), home = game.cities[0];
   game.options.quickMode = false;
   if (garrison) {
@@ -26,13 +26,14 @@ function blockedOrder(unitType: "rider" | "archer", garrison = false) {
   const medic = addUnit(game, 0, "mindBender", 4, 5);
   const captor = addUnit(game, 1, "warrior", village.x, village.y);
   const ordered = act(game, { type: "TRAIN", cityId: home.id, unitType });
+  if (legacyDuration) ordered.cities[0].training!.readyRound = ordered.round + legacyDuration;
   const converted = act(ordered, { type: "CONVERT", unitId: medic.id, targetId: captor.id });
   const full = deserializeGame(serializeGame(nextRound(converted)));
   return { full, captor, home };
 }
 
 describe("占村后的驻属名额", () => {
-  it.each([false, true])("快速模式 %s，驻守不转属，占领当回合原城可以立即补兵", quickMode => {
+  it.each([false, true])("快速模式 %s，驻守不转属，占领当回合原城可以下达训练命令", quickMode => {
     const game = battlefield(), home = game.cities[0];
     game.options.quickMode = quickMode;
     const village = addCity(game, 5, 5);
@@ -47,8 +48,13 @@ describe("占村后的驻属名额", () => {
     expect(unitAt(captured, village)?.homeCityId).toBe(village.id);
     expect(getCityStats(captured, captured.cities[0])).toMatchObject({ units: 1, capacity: 2 });
     expect(getCityStats(captured, captured.cities[2])).toMatchObject({ units: 1, capacity: 2 });
-    const reinforced = act(captured, train);
-    expect(reinforced.round).toBe(full.round);
+    const ordered = act(captured, train);
+    expect(ordered.round).toBe(full.round);
+    if (!quickMode) {
+      expect(unitAt(ordered, home)).toBeUndefined();
+      expect(ordered.cities[0].training?.readyRound).toBe(full.round + 1);
+    }
+    const reinforced = quickMode ? ordered : nextRound(ordered);
     expect(unitAt(reinforced, home)?.homeCityId).toBe(home.id);
     expect(getCityStats(reinforced, reinforced.cities[0]).units).toBe(2);
     expect(unitAt(full, village)?.homeCityId).toBe(home.id);
@@ -69,8 +75,8 @@ describe("占村后的驻属名额", () => {
     expect(nextRound(captured).units.filter(u => u.type === "rider")).toHaveLength(1);
   });
 
-  it("未到期的订单不提前交付，原城中心仍被占用时不叠兵", () => {
-    for (const { full, captor, home } of [blockedOrder("archer"), blockedOrder("rider", true)]) {
+  it("旧存档未到期的订单不提前交付，原城中心仍被占用时不叠兵", () => {
+    for (const { full, captor, home } of [blockedOrder("archer", false, 2), blockedOrder("rider", true)]) {
       const captured = act(full, { type: "CAPTURE", unitId: captor.id });
       expect(captured.cities[0].training).toEqual(full.cities[0].training);
       expect(unitAt(captured, home)).toEqual(unitAt(full, home));

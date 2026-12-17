@@ -1,10 +1,63 @@
 import { describe, expect, it } from "vitest";
-import { DirectionalLight, Vector3 } from "three";
+import { DirectionalLight, Matrix4, OrthographicCamera, Vector3 } from "three";
+import { STORY_CITIES, STORY_SIZE } from "../../src/game/map/storyGeography";
 import {
-  alignShadowTarget, preferDistantModels, shadowSpan, sunlightOffset,
+  alignShadowTarget, detailBudget, distantBudget, mapCameraDirection, mapCameraDistance,
+  preferDistantModels, sceneryTileIds, shadowSpan, sunlightOffset,
 } from "../../src/scene/boardView";
 
+function boardProjection(side: number, zoom: number, target = new Vector3()) {
+  const camera = new OrthographicCamera(-640, 640, 420, -420, .1, 240);
+  camera.zoom = zoom;
+  camera.position.copy(target).addScaledVector(mapCameraDirection, mapCameraDistance(side));
+  camera.lookAt(target);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  return new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+}
+
 describe("board camera stability", () => {
+  it("keeps explored cities in the decoration budget at every zoom and pan", () => {
+    const size = STORY_SIZE, offset = (size - 1) / 2;
+    const cities = new Map(STORY_CITIES.map(c => [c.x + c.y * size, c.name]));
+    const tiles = Array.from({ length: size ** 2 }, (_, id) =>
+      ({ x: id % size, y: Math.floor(id / size), cityId: cities.get(id) ?? null }));
+    const explored = new Set(tiles.keys());
+    for (const zoom of [20, 30, 40, 73]) {
+      const simple = preferDistantModels(1280, 840, zoom, explored.size, false);
+      for (const pan of [0, 1, 4]) {
+        const projection = boardProjection(size, zoom, new Vector3(pan, 0, -pan));
+        const ids = sceneryTileIds(tiles, explored, offset, projection, simple);
+        expect(ids.length).toBeLessThanOrEqual(simple ? distantBudget : detailBudget);
+        if (zoom === 30) expect(ids.length).toBe(distantBudget);
+        for (const [id, name] of cities) {
+          const tile = tiles[id];
+          const p = new Vector3(tile.x - offset, .25, tile.y - offset).applyMatrix4(projection);
+          if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1) expect(ids, name).toContain(id);
+        }
+      }
+    }
+  });
+
+  it("keeps a visible tower when its ground is past the lower overscan edge", () => {
+    const projection = boardProjection(24, 226);
+    expect(new Vector3(-3, .25, 3).applyMatrix4(projection).y).toBeLessThan(-1.2);
+    expect(new Vector3(-3, 1.65, 3).applyMatrix4(projection).y).toBeGreaterThan(-1);
+    const tiles = [{ x: 0, y: 6, cityId: "tower" }, { x: 3, y: 3, cityId: "unknown" },
+      { x: 0, y: 15, cityId: "offscreen" }];
+    expect(sceneryTileIds(tiles, new Set([0, 2]), 3, projection, false)).toEqual([0]);
+  });
+
+  it("keeps the nearest tower and farthest ground within the depth range at the pan limits", () => {
+    for (const side of [24, 32, 48, 64]) {
+      const edge = side / 2, limit = side * .7;
+      const near = boardProjection(side, 5, new Vector3(limit, -3, -limit));
+      const far = boardProjection(side, 5, new Vector3(-limit, 3, limit));
+      expect(new Vector3(-edge, 2, edge).applyMatrix4(near).z).toBeGreaterThan(-1);
+      expect(new Vector3(edge, -.33, -edge).applyMatrix4(far).z).toBeLessThan(1);
+    }
+  });
+
   it("keeps one tier while a diagonal pan adds and removes whole rows at the draw limit", () => {
     // 406–435 candidates in the same 1280×840 view at zoom 73.
     let simple = false;

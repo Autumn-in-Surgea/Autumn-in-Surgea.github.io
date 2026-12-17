@@ -128,6 +128,9 @@ describe("diplomatic planning", () => {
     const enemy = addUnit(s,2,"warrior",11,10);
     enemy.hp = 2;
     const partner = addUnit(s,0,"warrior",11,11);
+    // A bomber cannot go ashore. A spent spotter still sees both land units.
+    const spotter = addUnit(s,1,"warrior",12,10);
+    spotter.moved = spotter.attacked = true;
     updateVisibility(s);
     s.players[0].peaceOffers = [1];
     remember(s,1,0).offeredOn = s.round;

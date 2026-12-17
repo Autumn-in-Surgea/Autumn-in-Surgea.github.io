@@ -80,7 +80,7 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
         <section className="upkeep-forecast" aria-label="交付后收支预估">
           <dl className="star-budget">
             <div className="setting-row">
-              <dt>交付后新增维护费</dt>
+              <dt>{pending < 0 ? "交付后节省维护费" : "交付后新增维护费"}</dt>
               <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
             </div>
             <div className="setting-row">

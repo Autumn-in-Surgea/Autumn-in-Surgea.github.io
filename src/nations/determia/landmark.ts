@@ -15,7 +15,7 @@ function entrance(lot: Lot, lintel: number) {
   lot.course(roof, lintel - .044, lintel, .57, .17, -.06, .45);
   lot.steps(false, .39, -.06, .421, .068, .154);
   if (lot.simple) return;
-  for (const x of [-.3, .18]) lot.relief(stone, false, .39, x, .068, .064, lintel, .11);
+  for (const x of [-.3, .18]) lot.relief(stone, false, .39, x, .068, .064, lintel - .044, .11);
   for (const x of [-.157, -.06, .037]) lot.relief(iron, false, .396, x, .015, .064, lintel * .823, .023);
   lot.relief(porcelain, false, .531, -.06, .204, lintel - .035, lintel - .01, .01);
   ribbon(lot, true, .447, 0, .65, .109, lintel - .039, 4);
@@ -162,8 +162,8 @@ function exchange(lot: Lot, stage: number) {
   if (tall) {
     // Lower reading rooms between the towers leave a second open slot.
     lot.course(trim, .398, .417, .927, .913);
-    lot.course(stone, .417, .477, .902, .872);
-    for (const side of [true, false]) ribbon(lot, side, side ? .451 : .436, 0, .81, .425, .464, 5, 3);
+    lot.course(stone, .417, .477, .902);
+    for (const side of [true, false]) ribbon(lot, side, .451, 0, .81, .425, .464, 5, 3);
     lot.course(roof, .477, .484, .861, .839);
     lot.course(glass, .484, .49, .74, .702);
   }

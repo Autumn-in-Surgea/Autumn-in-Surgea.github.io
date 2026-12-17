@@ -80,7 +80,8 @@ export function observeMoves(
   for (const move of moves) {
     const passing = move.path.slice(1, -1).flatMap((tile, index) => {
       const { x, y } = before.tiles[tile];
-      return before.units.some(other => other.owner === owner && other.x === x && other.y === y &&
+      return before.units.some(other => other.x === x && other.y === y &&
+        (other.owner === owner || before.players[owner].peaceWith.includes(other.owner)) &&
         isUnitVisible(before, other, 0)) ? [index + 1] : [];
     });
     if (passing.length) move.passing = passing;

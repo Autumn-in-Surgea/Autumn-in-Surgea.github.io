@@ -1,9 +1,11 @@
 import type { UnitType } from "../../../game/types";
+import { arm } from "./arms";
 import { head } from "./head";
 import { storyCostume } from "./storyCostume";
-import { enamel, gilt, glint, ink, pearl, sides, silver, type Figure, type Point } from "./sculpt";
+import { SOLE_Y, enamel, gilt, glint, ink, pearl, sides, silver, type Figure, type Point } from "./sculpt";
 
 const gloves = "#ffdfbc";
+// Left and right belong to the figure facing -Z, independent of the camera.
 export type Hands = [left: Point, right: Point];
 
 function collar(f: Figure, type: UnitType) {
@@ -61,6 +63,25 @@ function collar(f: Figure, type: UnitType) {
   f.bead(f.colors.shade,0,.358,-.15,.028,.035,.019);
 }
 
+function fieldWebbing(f: Figure) {
+  const leather = "#61352a";
+  f.loft("#4b5251",[[.346,.148,.123],[.37,.161,.137],[.408,.115,.114]],16);
+  for (const s of sides) {
+    f.rod(leather,[s*.146,.384,-.075],[s*.062,.264,-.131],.052,6);
+    f.rod("#b17c4f",[s*.126,.371,-.111],[s*.067,.275,-.154],.023,5);
+    f.bead(f.colors.shade,s*.17,.362,.015,.138,.059,.157);
+    f.block(enamel,s*.18,.385,.012,.095,.028,.123);
+    for (const x of [.061,.129]) {
+      const z = x > .1 ? -.105 : -.139;
+      f.block(leather,s*x,.26,z,.065,.093,.058);
+      f.block("#a05631",s*x,.278,z-.021,.069,.041,.032);
+      f.bead(gilt,s*x,.27,z-.039,.014);
+    }
+  }
+  f.rod(enamel,[-.109,.368,-.105],[.109,.368,-.105],.055,6);
+  f.bead(gilt,0,.358,-.142,.029);
+}
+
 function breastplate(f: Figure) {
   const { shade } = f.colors;
   f.loft(silver,[[.263,.132,.117],[.307,.151,.132],[.344,.157,.135],[.367,.136,.114]],"cut");
@@ -75,14 +96,13 @@ function breastplate(f: Figure) {
   }
 }
 
-// The hem is at .185 and the soles at .119, on top of the enamel base.
 export function soldier(f: Figure, type: UnitType, hands: Hands, seated = false) {
   const { shade, trim } = f.colors;
   if (!seated) {
     for (const s of sides) {
       const x = s*.075, z = s*.022;
       f.loft(ink,[
-        [.119,.056,.084,x,z-.036],[.125,.064,.095,x,z-.036],[.139,.067,.098,x,z-.036],
+        [SOLE_Y,.056,.084,x,z-.036],[.125,.064,.095,x,z-.036],[.139,.067,.098,x,z-.036],
       ],16);
       f.loft("#433455", [
         [.138,.067,.098,x,z-.036],[.153,.069,.099,x,z-.036],
@@ -110,7 +130,8 @@ function torso(f: Figure, type: UnitType, hands: Hands) {
   f.block(gilt,0,.255,-.118,.059,.041,.015);
   f.block(shade,0,.255,-.127,.034,.019,.007);
   if (f.heroId) hands = storyCostume(f,f.heroId);
-  else if (type === "knight" || (type === "swordsman" && f.nation !== "determia")) breastplate(f);
+  else if (type === "knight") breastplate(f);
+  else if (type === "swordsman") fieldWebbing(f);
   else if (f.nation === "determia") {
     // Russet leather across a double-breasted tunic.
     f.rod("#723c2d",[.128,.373,-.097],[-.112,.257,-.089],.045,6);
@@ -132,32 +153,15 @@ function torso(f: Figure, type: UnitType, hands: Hands) {
   }
   const cuff = f.heroId === "myoukin" ? pearl : f.heroId ? trim : medic || covert ? enamel : shade;
   const glove = f.heroId ? f.heroId === "batu" ? "#6a4438" : f.heroId === "tangxu" ? pearl : gloves
-    : covert ? ink : gloves;
+    : covert ? ink : type === "swordsman" ? "#633f35" : gloves;
   for (const s of sides) {
-    const grip = hands[s < 0 ? 0 : 1], elbow: Point = [s*.174,.298,.014];
-    f.loft(wool,[[.254,.046,.039,s*.178,.015],[.294,.067,.067,s*.173,.017],
-      [.329,.07,.076,s*.161,.014],[.364,.066,.068,s*.146,.009],[.385,.036,.041,s*.135,.007]],12);
-    // The same round cuff and glove follow each grip without flattening the
-    // fist, even for an almost fully extended arm.
-    f.along(elbow,grip,h => {
-      const wrist = Math.max(h-.032,h*.56);
-      f.loft(wool,[[-.048,.034,.036],[-.027,.061,.059],[.008,.07,.069],
-        [wrist-.023,.066,.064],[wrist,.054,.054]],12);
-      f.loft(cuff,[[wrist-.029,.066,.065],[wrist-.009,.069,.068],
-        [wrist+.002,.061,.06]],12);
-      f.drum(trim,0,wrist-.025,0,.139,.013,.137,12);
+    arm(f,{
+      shoulder: [s*.146,.34,-.003], hand: hands[s < 0 ? 0 : 1],
+      cloth: wool, cuff, trim, glove,
+      pose: f.paired && f.heroId === "oriha" ? "fold" : undefined,
     });
-    if (f.paired && f.heroId === "oriha") {
-      f.at(grip,() => {
-        f.bead(glove,0,0,0,.139,.078,.08);
-        f.bead(glove,s*.011,.028,-.02,.06,.036,.036);
-      },[0,0,s*.28]);
-    } else {
-      f.bead(glove,...grip,.116,.118,.116);
-      f.bead(glove,grip[0]-.035*s,grip[1]+.032,grip[2]-.018,.05,.057,.056);
-    }
   }
-  if (!f.heroId) collar(f,type);
+  if (!f.heroId && type !== "swordsman") collar(f,type);
   head(f,type);
 }
 
@@ -166,10 +170,10 @@ function torso(f: Figure, type: UnitType, hands: Hands) {
 export function pairedCrew(f: Figure, type: UnitType, floor: number, afloat = false) {
   const side = f.facing === "left" ? 1 : -1;
   const lead = afloat ? .67 : .816, attendant = afloat ? .61 : .745;
-  const foot = afloat ? .17 : .119;
+  const foot = afloat ? .17 : SOLE_Y;
   const hands: Hands = [[0,0,0],[0,0,0]];
-  f.at([0,0,0], () => {
+  f.formation(() => {
     f.person("myoukin",[lead*.272,floor-foot*lead,-.018],-side*.336,lead,() => soldier(f,type,hands,afloat));
     f.person("oriha",[-attendant*.328,floor-foot*attendant,.036],-.369,attendant,() => soldier(f,type,hands,afloat));
-  },[0,side*Math.PI/4,0]);
+  });
 }

@@ -18,6 +18,30 @@ function fingerprint(geometry: BufferGeometry, attribute: string) {
 }
 
 describe("national skylines", () => {
+  it("separates contrasting surfaces at the street and roof joints seen from the board", () => {
+    // Interior points of formerly coplanar patches, in tile coordinates for layout zero.
+    const probes = [
+      ["imperia", 3, -.35377, .06516, -.10906], // top step and landing
+      ["imperia", 4, -.37839, .31082, -.09409], // curved corner and side wing
+      ["imperia", 6, -.18991, 1.33102, -.05436], // stone pier and gold trim
+      ["determia", 1, -.23569, .16324, .09748], // canopy and columns
+      ["determia", 6, .00264, .87921, .02950], // reading room and lift glazing
+      ["rina", 1, -.20106, .06360, -.17178], // octagonal foundation and rim
+      ["ida", 6, -.21455, .74721, -.09277], // arcade and sill
+      ["nosta", 4, .24924, .28037, .40211], // mansard and ridge cap
+    ] as const;
+    const view = new Vector3(13, -17, -13).normalize();
+    for (const [nation, level, x, y, z] of probes) {
+      const city = new Mesh(MODEL_SETS[nation].city("#b3988a", level, true, false, 0), miniatureMaterial);
+      const ray = new Raycaster(new Vector3(x, y, z).addScaledVector(view, -2), view);
+      const [front, next] = ray.intersectObject(city);
+      const id = nation + "/" + level;
+      expect(front?.distance, id).toBeCloseTo(2, 1);
+      if (next) expect(next.distance - front.distance, id).toBeGreaterThan(.00003);
+      city.geometry.dispose();
+    }
+  });
+
   it("keeps Determia's roof aligned with development tokens at both zoom levels", () => {
     for (const simple of [false, true]) for (let level = 0; level <= 6; level++) {
       const geometry = MODEL_SETS.determia.city(determia.color, level, false, false, 0, simple);

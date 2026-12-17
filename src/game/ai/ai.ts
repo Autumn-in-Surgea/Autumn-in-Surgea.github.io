@@ -2,13 +2,12 @@ import { getCampaignAiAction, getCampaignProject } from "../story/campaign";
 import { UNITS, VETERAN_KILLS_REQUIRED } from "../data/config";
 import { distance } from "../map/generate";
 import {
-  applyAction, canApplyAction, getCityCapacity, getCityUnitCount, getPendingUpgradeCity,
-  getSpendableStars, getTrainingCost, getTrainingRefund, getUnitTrainingRounds,
+  applyAction, canApplyAction, getPendingUpgradeCity, getSpendableStars, getUnitTrainingRounds,
   getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { Action, GameState, Unit } from "../types";
 import { bestAssault } from "./assault";
-import { proposePeace, reconsiderPeace, respondToPeace } from "./diplomacy";
+import { proposePeace, reconsiderPeace, respondToPeace, visionSharingOrders } from "./diplomacy";
 import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
 import { buildThreatMap, expanding, incomingDamage, observe } from "./knowledge";
 import { captureIncome, defensiveOrders, navigationField } from "./navigation";
@@ -37,7 +36,7 @@ export function chooseAiAction(s: GameState): Action {
     if (decision) return decision;
   }
   const knowledge = observe(s), profile = AI_PROFILES[s.options.difficulty];
-  return respondToPeace(knowledge) ?? reconsiderPeace(knowledge) ?? proposePeace(knowledge)
+  return respondToPeace(knowledge) ?? reconsiderPeace(knowledge) ?? visionSharingOrders(knowledge)[0] ?? proposePeace(knowledge)
     ?? chooseEconomic(s, knowledge, buildThreatMap(s, knowledge, profile.coordinated), profile)
     ?? { type: "END_TURN" };
 }
@@ -117,6 +116,9 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   while (active() && s.players[player].peaceOffers.length) {
     const response = respondToPeace(k);
     if (!response || !perform(response, "diplomacy")) break;
+  }
+  if (active()) for (const order of visionSharingOrders(k)) {
+    if (!perform(order, "diplomacy")) break;
   }
   const overture = !realign && proposePeace(k);
   if (overture) perform(overture, "diplomacy");
@@ -224,7 +226,11 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
           ? ["bomber", "scout", "rammer"] : ["scout", "rammer", "bomber"];
       const { available, recurringRoom } = getMaintenanceBudget(s, k);
       const previousUpkeep = getUnitUpkeep(s, u);
+      // Preserve a transport for landing, counting pending refits as well.
+      const lastTransport = !navy.some(n => n.id !== unitId && n.carried &&
+        !UNITS[n.navalTraining?.unitType ?? n.type].skills.includes("navalOnly"));
       for (const unitType of upgrades) {
+        if (lastTransport && UNITS[unitType].skills.includes("navalOnly")) continue;
         const rounds = getUnitTrainingRounds(s, unitType);
         if (s.options.mode === "score" && s.round + rounds > s.options.maxRounds) continue;
         const extraUpkeep = getUnitUpkeep(s, { type: unitType }) - previousUpkeep;
@@ -292,19 +298,6 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   // The economy allowance scales with the empire and treasury. It shares
   // the global budget, so even huge saved games have a finite upper bound.
   threats = buildThreatMap(s, k, profile.coordinated);
-  // A previously safe production order may now be overtaken by the enemy.
-  // Cancel only with the budget, slot and refund to field a garrison now.
-  if (profile.coordinated && s.options.quickMode === false) for (const city of k.ownCities) {
-    if (!active() || diagnostics.budget - diagnostics.actionCount < 2) break;
-    const id = city.y * s.options.size + city.x;
-    if (!city.training || k.occupants.has(id) || !threats.canOccupy.has(id) ||
-      getCityUnitCount(k.view, city) >= getCityCapacity(city)) continue;
-    const { available, recurringRoom } = getMaintenanceBudget(s, k);
-    const charge = getTrainingCost(s, player, "warrior") + getUnitUpkeep(s, { type: "warrior" });
-    if (recurringRoom < 0 || available + getTrainingRefund(s, city) < charge) continue;
-    if (perform({ type: "CANCEL_TRAINING", cityId: city.id }, "economy"))
-      perform({ type: "TRAIN", cityId: city.id, unitType: "warrior" }, "economy");
-  }
   const economicLimit = Math.min(512, Math.max(16, k.ownCities.length * 5 + Math.floor(getSpendableStars(s, player) / 8)));
   for (let i = 0; i < economicLimit && active(); i++) {
     const action = chooseEconomic(s, k, threats, profile);

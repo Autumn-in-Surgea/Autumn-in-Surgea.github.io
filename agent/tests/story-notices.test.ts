@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_OPTIONS } from "../../src/game";
-import { advanceCampaign, getCampaignView } from "../../src/game/story/campaign";
+import { canApplyAction, DEFAULT_OPTIONS } from "../../src/game";
+import { advanceCampaign, getCampaignProject, getCampaignView } from "../../src/game/story/campaign";
 import { useGameStore } from "../../src/store/gameStore";
 import { serializeGame } from "../../src/store/save";
 import { addUnit, newGame } from "./helpers";
@@ -23,6 +23,29 @@ afterEach(() => {
 });
 
 describe("故事事件与存档", () => {
+  it("完成港口调查后弹出一次任务窗口，读档保留消息和撤回机会", () => {
+    get().start({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "rina" });
+    get().acknowledgeEvent();
+    const view = () => getCampaignView(get().game!, 0)!;
+    expect(get().command({ type: "STORY_CHOICE", choiceId: view().choices[0].id })).toBe(true);
+    const project = getCampaignProject(get().game!, canApplyAction)!;
+    const progress = view().progress;
+    expect(get().command(project)).toBe(true);
+    expect(view().progress).toBe(view().target);
+    const notice = get().eventNotice;
+    expect(notice).toMatchObject({ title: "任务完成", message: expect.stringContaining(view().headline) });
+    expect(get().undo()).toBe(false);
+    get().load();
+    expect(get().eventNotice).toEqual(notice);
+    get().acknowledgeEvent();
+    expect(get().eventNotice).toBeNull();
+    expect(get().undo()).toBe(true);
+    expect(view().progress).toBe(progress);
+    expect(get().command(project)).toBe(true);
+    expect(get().eventNotice).toEqual(notice);
+    expect(get().canUndo).toBe(false);
+  });
+
   it("读档恢复开局国情，选择议案后继续游戏时保留分支", () => {
     get().start({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "imperia" });
     const view = () => getCampaignView(get().game!, 0)!;

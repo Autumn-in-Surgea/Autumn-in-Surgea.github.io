@@ -66,6 +66,7 @@ export type Reward =
   | "territory"
   | "park"
   | "giant";
+export type OneTimeReward = Exclude<Reward, "park" | "giant">;
 export type UnitSkill =
   | "dash"
   | "escape"
@@ -82,6 +83,7 @@ export type UnitSkill =
   | "surprise"
   | "independent"
   | "water"
+  | "navalOnly"
   | "carry"
   | "splash"
   | "stomp";
@@ -141,6 +143,8 @@ export interface RelationMemory {
   signedOn?: number;
   brokeOn?: number;
   embassyOn?: number;
+  /** Outgoing unit sight only. A treaty alone grants no access. */
+  sharesVision?: boolean;
 }
 export interface Player {
   id: number;
@@ -187,6 +191,8 @@ export interface City extends Position {
   territory: number[];
   pendingRewards: number;
   pendingRewardLevels: number[];
+  /** Consumed choices stay with the city, including after a conquest. */
+  claimedRewards: OneTimeReward[];
   connected: boolean;
   borderExpanded: boolean;
   parks: number;
@@ -321,6 +327,7 @@ export type Action =
     }
   | { type: "CITY_REWARD"; cityId: string; reward: Reward }
   | { type: "PEACE" | "DECLINE_PEACE" | "BREAK_PEACE" | "EMBASSY"; targetPlayer: number }
+  | { type: "SET_VISION_SHARING"; targetPlayer: number; enabled: boolean }
   | { type: "SET_OVERSPEND"; enabled: boolean }
   | { type: "END_TURN" | "RESIGN" };
 export type PopulationSource = { tileId: number } & (
@@ -345,6 +352,10 @@ export interface UnitDefinition {
   id: UnitType;
   name: string;
   cost: number;
+  /** Standard turns to train or refit. Zero delivers immediately. */
+  trainingRounds: number;
+  /** Stars per active unit at the end of its owner's turn. */
+  upkeep: number;
   hp: number;
   attack: number;
   defense: number;

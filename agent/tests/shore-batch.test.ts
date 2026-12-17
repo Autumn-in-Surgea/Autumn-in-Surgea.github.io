@@ -5,7 +5,7 @@ import { battlefield } from "./helpers";
 type Marks = ReturnType<typeof groundMarks>;
 
 function sameBatches(actual: Marks, expected: Marks) {
-  for (const name of ["shore", "shadows", "surf"] as const) {
+  for (const name of ["shadows", "surf"] as const) {
     const a = actual[name], b = expected[name];
     for (const key of Object.keys(b.attributes)) {
       const left = a.getAttribute(key).array, right = b.getAttribute(key).array;
@@ -22,17 +22,15 @@ describe("coastal viewport reuse", () => {
     const game = battlefield();
     const water = 4 * game.options.size + 4, land = water+1;
     game.tiles[water].terrain = "shallow";
-    game.tiles[land].resource = "crop";
+    game.tiles[water].resource = "starfish";
     game.players[0].technologies = [];
     const ids = [water,land], known = new Set(ids);
     const before = groundMarks(game,ids,known);
     const after = groundMarks(structuredClone(game),ids,new Set(known),before);
-    expect(after.shore).toBe(before.shore);
     expect(after.surf).toBe(before.surf);
     expect(after.shadows).toBe(before.shadows);
-    game.players[0].technologies.push("organization");
+    game.players[0].technologies.push("fishing");
     const revealed = groundMarks(game,ids,known,after);
-    expect(revealed.shore).toBe(before.shore);
     expect(revealed.surf).toBe(before.surf);
     expect(revealed.shadows).not.toBe(before.shadows);
     sameBatches(revealed,groundMarks(game,ids,known));
@@ -48,19 +46,26 @@ describe("coastal viewport reuse", () => {
     function check(ids: number[]) {
       last = groundMarks(game,ids,known,last);
       sameBatches(last,groundMarks(game,ids,known));
-      expect(last.edges.size).toBeLessThanOrEqual(ids.length*4);
+      expect(last.surf.index!.count).toBeLessThanOrEqual(ids.length * 4 * 6);
     }
     check([inlet,sea]);
     check([sea,inlet]);
+    expect(last.surf.index!.count).toBe(8 * 6);
     known.delete(inlet+1);
     check([sea,inlet]);
+    expect(last.surf.index!.count).toBe(7 * 6);
     game.tiles[sea+1].terrain = "mountain";
     check([sea,inlet]);
+    const surf = last.surf;
     game.tiles[sea].building = "port";
     check([sea,inlet]);
+    expect(last.surf).toBe(surf);
+    expect(last.shadows.index!.count).toBe(6);
     check([inlet]);
+    expect(last.shadows.index!.count).toBe(0);
     game.tiles[inlet].lighthouse = true;
     check([inlet]);
-    expect(last.edges.size).toBe(0);
+    expect(last.surf.index!.count).toBe(3 * 6);
+    expect(last.shadows.index!.count).toBe(6);
   });
 });

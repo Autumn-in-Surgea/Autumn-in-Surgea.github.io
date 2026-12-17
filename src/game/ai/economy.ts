@@ -2,7 +2,7 @@ import { populationNeeded } from "../rules/cityEconomy";
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
-  canApplyAction, getActiveUpkeep, getEmbassyCost, getIncome, getPendingUpgradeCity, getPendingUpkeep,
+  blocksDevelopment, canApplyAction, getActiveUpkeep, getEmbassyCost, getIncome, getPendingUpgradeCity, getPendingUpkeep,
   getSpendableStars, getTechCost, getTrainingCost, getTrainingRounds, getUnitUpkeep, getUpgradeRewards,
   getVisibleResource,
 } from "../rules/engine";
@@ -50,11 +50,18 @@ export function chooseReactivation(s: GameState, k: Knowledge, profile: AiProfil
 export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats: ThreatMap, profile: AiProfile): Action {
   const choices = getUpgradeRewards(city);
   const danger = threats.cityPressure.get(city.id) ?? 0;
+  const lateScore = s.options.mode === "score" && s.options.maxRounds - s.round <= 12;
+  // Before taking a repeatable prize, consider what this city deferred. Growth
+  // that immediately earns another choice leaves that prize available too.
+  if (choices.includes("population") && city.population + 3 >= populationNeeded(city))
+    return { type: "CITY_REWARD", cityId: city.id, reward: "population" };
+  if (lateScore && choices.includes("park"))
+    return { type: "CITY_REWARD", cityId: city.id, reward: "park" };
   let reward = choices[0];
+  if (choices.includes("income") && !lateScore) reward = "income";
   if (choices.includes("explore") && profile.coordinated && !danger && city.capitalOf !== k.player &&
     k.known.size < Math.min(s.tiles.length * 0.35, 144) &&
     (s.options.quickMode !== false ? getIncome(k.view, k.player) >= 4 : getMaintenanceBudget(s, k).recurringRoom >= 1)) reward = "explore";
-  if (choices.includes("defense") && profile.coordinated && danger >= 6) reward = "defense";
   if (choices.includes("territory") && profile.coordinated) {
     const edgeResources = [...k.known].filter((id) => {
       const tile = s.tiles[id];
@@ -62,7 +69,8 @@ export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats
     });
     if (edgeResources.length >= 3) reward = "territory";
   }
-  if (choices.includes("giant") && (s.options.mode === "conquest" || s.options.maxRounds - s.round > 12)) {
+  if (choices.includes("defense") && profile.coordinated && danger >= 6) reward = "defense";
+  if (choices.includes("giant") && (danger || reward === "park")) {
     const fee = getUnitUpkeep(s, { type: "giant" });
     const { available, recurringRoom } = getMaintenanceBudget(s, k);
     if (fee === 0 || (fee <= available && fee <= recurringRoom)) reward = "giant";
@@ -99,7 +107,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   // An inland enclave surrounded by water beyond its borders still needs
   // recruits. Do not wait indefinitely for a port without a legal shore.
   const coastal = ports.length > 0 || ((access === "sea" || water > k.known.size * 0.16) &&
-    empty.some(t => t.terrain === "shallow" && (k.occupants.get(t.id)?.owner ?? p.id) === p.id &&
+    empty.some(t => t.terrain === "shallow" && !blocksDevelopment(s, p, k.occupants.get(t.id)) &&
       neighbors(s.tiles, s.options.size, t).some(n => k.known.has(n.id) && n.owner === p.id && !isWater(n))));
   const island = competitive && coastal && (access === "sea" ||
     (water > k.known.size * .42 && k.cities.length === cities.length));
@@ -176,7 +184,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       let score = (scoreUnit ? scoreUnit(type, rounds) : simple + (urgent ? 75 : 0))
         - recruitmentRisk(s, k, threats, tile, type, rounds);
       if (score <= 0) continue;
-      if (scoutPost && type === "warrior") {
+      if (scoutPost && type === "warrior" && rounds <= 1) {
         // A cheap unit moves next turn. Reserve enough to pay its first
         // upkeep even if the only alternative is a one-turn wait.
         score = Math.max(score, (armySize < 2 ? 119 : 83) + (village ? 18 : 0));

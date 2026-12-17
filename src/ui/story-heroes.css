@@ -61,7 +61,7 @@
   border-radius: 52% 52% 7px 7px / 19% 19% 7px 7px;
   background:
     radial-gradient(ellipse at 50% 89%, #18284029, transparent 36%),
-    radial-gradient(ellipse at 50% 37%, light-dark(#fffbf2, #5c6b7c) 1%, transparent 70%),
+    radial-gradient(ellipse at 50% 37%, #646965 1%, transparent 70%),
     linear-gradient(165deg, color-mix(in srgb, var(--hero-color) 19%, var(--menu-panel)), var(--menu-field));
   box-shadow: inset 0 0 0 5px var(--menu-inset), inset 0 0 0 6px color-mix(in srgb, var(--menu-edge) 48%, transparent);
   color: var(--menu-brass);
@@ -113,12 +113,12 @@
   place-items: center;
   width: 38px;
   height: 38px;
-  background: #1e344bcf;
+  background: #15171add;
   color: #fbe9bf;
   border: 1px solid #bea067;
   border-radius: 50%;
 }
-.hero-portrait:hover .portrait-expand { background: #13283e; color: white; }
+.hero-portrait:hover .portrait-expand { background: var(--chrome-deep); color: white; }
 .story-profile-bio {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -248,7 +248,7 @@
   margin: 0;
   border: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 45%, #4b627b, #1c304a 56%, #0b1628);
+  background: radial-gradient(ellipse at 50% 45%, var(--chrome-hover), var(--chrome-ink) 56%, var(--chrome-deep));
   color: #fff5dd;
 }
 .portrait-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -257,7 +257,7 @@
   align-items: center;
   padding-inline: 14px 4px;
   border-bottom: 1px solid #bba165;
-  background: #101f32cc;
+  background: #15171be6;
 }
 .portrait-viewer strong { margin-right: auto; font-size: 17px; }
 .portrait-viewer button {
@@ -267,7 +267,7 @@
   min-width: 44px;
   font-variant-numeric: tabular-nums;
 }
-.portrait-viewer button:hover:enabled { background: #2c4964; }
+.portrait-viewer button:hover:enabled { background: var(--menu-hover); }
 .portrait-stage {
   display: grid;
   place-items: center;

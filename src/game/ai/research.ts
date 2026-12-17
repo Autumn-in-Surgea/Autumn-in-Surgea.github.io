@@ -2,7 +2,7 @@ import { populationNeeded } from "../rules/cityEconomy";
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
-  getEmbassyCost, getTechCost, getTrainingCost,
+  blocksDevelopment, getEmbassyCost, getTechCost, getTrainingCost,
   getUnitTrainingRounds, getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { City, GameState, Tile } from "../types";
@@ -42,7 +42,7 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
   const unique = new Map<string, Project>();
   for (const plot of plots) {
     const city = cityByTile.get(plot.id);
-    if (!city || (k.occupants.get(plot.id)?.owner ?? k.player) !== k.player) continue;
+    if (!city || blocksDevelopment(s, s.players[k.player], k.occupants.get(plot.id))) continue;
     const site = projects.get(city.id)!;
     const resource = getVisibleResource(s, plot, k.player);
     const harvest = resource && resource in harvestTech ? harvestTech[resource as keyof typeof harvestTech] : null;

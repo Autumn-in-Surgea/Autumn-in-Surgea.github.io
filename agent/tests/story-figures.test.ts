@@ -7,7 +7,7 @@ import { unitFacingYaw } from "../../src/scene/unitFacing";
 import { portraitLayout } from "../../src/nations/_shared/pawns/face";
 
 describe("story character sculptures", () => {
-  it("keeps both faces clear on a shared plinth or deck, with Oriha on screen right", () => {
+  it("keeps both faces clear in formation or on deck, with Oriha on screen right", () => {
     const { type } = HEROES.myoukin;
     const models = MODEL_SETS.imperia;
     const columns = HERO_IDS.length + 1;
@@ -23,6 +23,7 @@ describe("story character sculptures", () => {
         const { min, max } = pair.body.boundingBox!.clone().union(pair.enamel.boundingBox!);
         expect(Math.max(-min.x, max.x, -min.z, max.z), label).toBeLessThanOrEqual(.5);
         expect(min.y, label).toBeGreaterThanOrEqual(0);
+        if (pose === type) expect(min.y, label).toBeCloseTo(0,6);
         expect(models.labelHeight(pose,"myoukin","oriha"), label).toBeGreaterThan(max.y + .08);
         const uv = pair.body.getAttribute("uv"), p = pair.body.getAttribute("position");
         const horizontal: number[][] = [[],[]];
@@ -67,6 +68,7 @@ describe("story character sculptures", () => {
           const { min, max } = pair.body.boundingBox!.clone().union(pair.enamel.boundingBox!);
           expect(Math.max(-min.x, max.x, -min.z, max.z), label).toBeLessThanOrEqual(.5);
           expect(min.y, label).toBeGreaterThanOrEqual(0);
+          if (pose === type) expect(min.y, label).toBeCloseTo(0,6);
           expect(models.labelHeight(pose, id), label).toBeGreaterThan(max.y + .08);
           const uv = pair.body.getAttribute("uv");
           expect(uv.count).toEqual(pair.body.getAttribute("position").count);

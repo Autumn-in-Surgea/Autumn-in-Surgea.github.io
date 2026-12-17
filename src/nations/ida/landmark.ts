@@ -52,7 +52,7 @@ function loggia(lot: Lot, y: number, stage: number) {
     lot.arcade(side, .462, .809, 3, .076, .077 + arch, .058);
     if (floors > 2) {
       const sill = .076 + arch;
-      lot.relief(roof, side, .397, 0, .922, sill - .008, sill + .012, .082);
+      lot.relief(roof, side, .397, 0, .922, sill - .008, sill + .012, .087);
       lot.arcade(side, .441, .818, 3, sill + .012, y - .067, .049, stone);
       balcony(lot, side, .419, 0, .83, sill, .05, .081);
     }
@@ -92,7 +92,7 @@ export function arcades(lot: Lot, stage: number) {
   if (stage === 2) {
     bellTower(lot.wing(-.355, .345, .303, .314), stage, .854);
   } else if (stage === 3) {
-    for (const x of [-.365, .365]) {
+    for (const x of [-.343, .343]) {
       const turret = lot.wing(x, .355, .343, .345);
       turret.course(porcelain, 0, .516, .949, .949, 0, 0, "octagon");
       clerestory(turret, .276, .502, .938, stone);

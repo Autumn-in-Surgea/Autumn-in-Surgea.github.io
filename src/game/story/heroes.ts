@@ -1,6 +1,6 @@
 import { UNITS } from "../data/config";
 import { distance } from "../map/generate";
-import { isUnitVisible } from "../rules/sight";
+import { isUnitVisible } from "../rules/unitVisibility";
 import type { NationId } from "../../nations/types";
 import type { GameState, HeroId, Unit, UnitType } from "../types";
 
@@ -19,7 +19,7 @@ interface Hero {
 export const HEROES = {
   myoukin: {
     name: "华明瑾", nation: "imperia", role: "华氏继承人 · 潮汐感应者", city: "中京", type: "mindBender",
-    skill: "金丝雀 · 听潮", description: "本土研究 −3 星。陆地视野 2 格，登船按船种。",
+    skill: "金丝雀 · 听潮", description: "本土研究 −3 星。陆地探索半径 2 格，登船按船种。",
   },
   oriha: {
     name: "折葉", nation: "imperia", role: "华氏侍从 · 潮汐绝缘体", city: "中京", type: "mindBender",
@@ -43,7 +43,7 @@ export const HEROES = {
   },
   tangxu: {
     name: "唐栩", nation: "imperia", role: "先进技术研究所研究生", city: "中京", type: "rider",
-    skill: "巡回检修", description: "回合开始时，2 格内己方舰船和重型装甲车生命 +4。",
+    skill: "巡回检修", description: "回合开始时，2 格内己方舰船和装甲汽车生命 +4。",
   },
   eirin: {
     name: "艾琳·维恩", nation: "nosta", role: "北江法政学院学生 · 档案志愿者", city: "丰化", type: "defender",

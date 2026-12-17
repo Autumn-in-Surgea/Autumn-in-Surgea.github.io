@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, getActiveUpkeep, getIncome, runAiTurnDetailed } from "../../src/game";
+import { applyAction, getActiveUpkeep, getIncome, getPendingUpkeep, runAiTurnDetailed } from "../../src/game";
 import { chooseAiAction } from "../../src/game/ai/ai";
 import { getMaintenanceBudget } from "../../src/game/ai/economy";
 import { observe } from "../../src/game/ai/knowledge";
@@ -29,7 +29,8 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     const capital = game.cities.find(c => c.capitalOf === 0)!;
     const expansion = runAiTurnDetailed(game);
     expect(expansion.actions).toContainEqual({ type: "TRAIN", unitType: "warrior", cityId: capital.id });
-    expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0)).toBe(1);
+    expect(getPendingUpkeep(expansion.state, 0)).toBe(1);
+    expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0)).toBe(1);
   });
 
   it.each(nations)("harvests the %s pair when the garrison stays in the capital", civilization => {
@@ -64,13 +65,15 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     expect(second.state.cities[0].level).toBe(2);
   });
 
-  it("covers an empty city now when a delayed specialist would arrive after the enemy", () => {
+  it("avoids spending on reinforcements that would arrive after the enemy", () => {
     const state = surveyed(["riding", "strategy", "archery", "smithery"], 12);
     state.options.difficulty = difficulty;
     state.cities[0].level = 4;
     addUnit(state, 1, "rider", 3, 1);
+    expect(chooseAiAction(state).type).toBe("END_TURN");
+    state.options.quickMode = true;
     const { action, state: after } = purchase(state);
-    expect(action).toEqual({ type: "TRAIN", cityId: state.cities[0].id, unitType: "warrior" });
+    expect(action).toMatchObject({ type: "TRAIN", cityId: state.cities[0].id });
     expect(after.units.find(u => u.owner === 0)).toMatchObject({ x: 1, y: 1, moved: true });
   });
 });
@@ -83,7 +86,7 @@ describe("production and local objectives", () => {
     addUnit(game, 0, "rider", 2, 1).homeCityId = second.id;
     for (const x of [3, 4]) addUnit(game, 0, "warrior", x, 3).independent = true;
     expect(getMaintenanceBudget(game, observe(game)).recurringRoom).toBe(1);
-    second.training = { unitType: "defender", readyRound: game.round + 2 };
+    second.training = { unitType: "defender", readyRound: game.round + 1 };
     expect(getMaintenanceBudget(game, observe(game)).recurringRoom).toBe(0);
     expect(chooseAiAction(game).type).not.toBe("TRAIN");
   });
@@ -96,7 +99,7 @@ describe("production and local objectives", () => {
     addUnit(game, 1, "defender", 6, 1);
     const order = purchase(game);
     expect(order.action).toMatchObject({ type: "TRAIN", unitType: "swordsman" });
-    expect(order.state.cities[0].training).toMatchObject({ readyRound: game.round + 3 });
+    expect(order.state.cities[0].training).toMatchObject({ readyRound: game.round + 1 });
     expect(getMaintenanceBudget(order.state, observe(order.state)).recurringRoom).toBe(3);
   });
 

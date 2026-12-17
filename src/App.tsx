@@ -79,7 +79,6 @@ export default function App() {
     <NumberMotionDisabled value={reducedMotion}>
       <div
         className={`app ${screen === "menu" ? (editorOpen ? "is-editor" : "is-menu") : "is-playing"} ${reducedMotion ? "reduce-motion" : ""}`}
-        data-menu-theme={settings.menuTheme}
         onContextMenu={suppressTouchContextMenu}
         onClickCapture={playInterfaceClick}
       >

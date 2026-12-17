@@ -6,12 +6,13 @@ import { windmillHub, windmillRotor } from "../nations/_shared/danubian/workyard
 import { usePlaybackClock } from "./playbackClock";
 import type { BuildingId, City, GameState, Player, Resource, Tile } from "../game/types";
 import { resourceTurn, siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
+import { wildWheat } from "./wildWheat";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { getNation, factionForOwner } from "../nations/registry";
 import { cityLayoutSeed, getTerrainAssets, representativeTerrain } from "../nations/models";
 import { cityAppearance, boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { CityGeometryCache } from "./cityGeometryCache";
-import { useTerritoryMaterial } from "./territoryMaterials";
+import { groundOrder, useTerritoryMaterial } from "./territoryMaterials";
 import { makeGlowGeometry, resourceSilhouetteMask, silhouetteGlowProps, writeSilhouette } from "./silhouetteGlow";
 
 const Library = createContext<{ common: Map<string, BufferGeometry>; cities: CityGeometryCache } | null>(null);
@@ -46,10 +47,11 @@ function harvestMaterial(base: MeshStandardMaterial) {
   return material;
 }
 
-function Sculpture({ modelKey, build, highlight = false }: {
+function Sculpture({ modelKey, build, highlight = false, ground = false }: {
   modelKey: string;
   build: () => BufferGeometry;
   highlight?: boolean;
+  ground?: boolean;
 }) {
   const models = useContext(Library)!.common;
   const material = useTerritoryMaterial();
@@ -70,7 +72,7 @@ function Sculpture({ modelKey, build, highlight = false }: {
   }
   return (
     <>
-      <mesh geometry={geometry} material={highlight ? harvestMaterial(material) : material}
+      <mesh geometry={geometry} renderOrder={ground ? groundOrder : 0} material={highlight ? harvestMaterial(material) : material}
         castShadow receiveShadow dispose={null} />
       {glow && <mesh {...harvestOutline} name="harvest-highlight" geometry={glow} dispose={null} />}
     </>
@@ -83,7 +85,7 @@ export function WorksiteTerrain({ tile, site, part = "developed", simple }: {
 }) {
   const terrain = getTerrainAssets(tile.terrainVariant);
   const layout = terrainLayout(tile);
-  return <Sculpture modelKey={`site:${tile.terrainVariant}:${site}:${part}:${simple}:${layout}`}
+  return <Sculpture ground modelKey={`site:${tile.terrainVariant}:${site}:${part}:${simple}:${layout}`}
     build={() => terrain.developed(site, simple, part, layout)} />;
 }
 
@@ -95,21 +97,9 @@ export const TerrainDetails = memo(function TerrainDetails({ tile, simple = fals
   }
   const build = getTerrainAssets(tile.terrainVariant).details[tile.terrain];
   const layout = terrainLayout(tile);
-  return build ? <Sculpture modelKey={`terrain:${tile.terrainVariant}:${tile.terrain}:${simple}:${layout}`}
+  return build ? <Sculpture ground modelKey={`terrain:${tile.terrainVariant}:${tile.terrain}:${simple}:${layout}`}
     build={() => build(simple, layout)} /> : null;
 });
-
-function DriftingShoal({ tileId, children }: { tileId: number; children: ReactNode }) {
-  const school = useRef<Group>(null);
-  const clock = usePlaybackClock();
-  useFrame(() => {
-    if (!school.current) return;
-    const phase = clock.time * .0017 + tileId * 1.72;
-    school.current.position.set(.042 * Math.sin(phase), 0, .022 * Math.cos(phase));
-    school.current.rotation.y = .17 * Math.sin(phase + .4);
-  });
-  return <group ref={school}>{children}</group>;
-}
 
 // Faction-specific groves contain the same resources. Share both the mesh
 // and its glow while allowing a nation to supply its own sculptor later.
@@ -120,28 +110,35 @@ function resourceSculpture(tile: Tile, kind: Resource, simple: boolean, highligh
     build={() => terrain.resource(kind, simple)} highlight={highlight} />;
 }
 
-export const Resources = memo(function Resources({ tile, highlight, animate, simple }: {
+export function WheatPlot({ tile, simple, farm = false, highlight = false }: {
+  tile: Tile; simple: boolean; farm?: boolean; highlight?: boolean;
+}) {
+  const variant = terrainLayout(tile);
+  return <Sculpture ground modelKey={`wheat:${farm}:${simple}:${variant}`}
+    build={() => wildWheat(simple, variant, farm)} highlight={highlight} />;
+}
+
+export const Resources = memo(function Resources({ tile, highlight, simple }: {
   simple: boolean;
   tile: Tile;
   highlight: boolean;
-  animate: boolean;
 }) {
   const kind = tile.resource;
   if (!kind || tile.cityId || tile.building) return null;
+  if (kind === "crop")
+    return <WheatPlot tile={tile} simple={simple} highlight={highlight} />;
   const model = resourceSculpture(tile,kind,simple,highlight);
-  if (kind === "fish" && animate) return <DriftingShoal tileId={tile.id}>{model}</DriftingShoal>;
   const turn = resourceTurn(kind, tile);
   return turn ? <group rotation-y={turn}>{model}</group> : model;
 });
 
-export function NativeStock({ tile, kind, section, simple }: {
+export function NativeStock({ tile, section, simple }: {
   simple: boolean;
-  tile: Tile; kind: "crop" | "ore"; section: "remaining" | "extracted";
+  tile: Tile; section: "remaining" | "extracted";
 }) {
-  if (kind === "crop") return section === "extracted" ? null : resourceSculpture(tile,kind,simple);
   const terrain = getTerrainAssets(tile.terrainVariant);
   const variant = terrain.mineSeams === representativeTerrain.mineSeams ? "shared" : tile.terrainVariant;
-  return <Sculpture modelKey={`stock:${variant}:${kind}:${section}:${simple}`}
+  return <Sculpture modelKey={`stock:${variant}:ore:${section}:${simple}`}
     build={() => terrain.mineSeams(section, simple)} />;
 }
 

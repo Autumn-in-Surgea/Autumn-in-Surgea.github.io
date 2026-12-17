@@ -76,7 +76,7 @@ export function tideTower(lot: Lot, stage: number) {
   const decks = stage < 2 ? 1 : stage < 4 ? 2 : 3;
   const instrument = stage >= 4;
   const shoulder = instrument ? .655 : .758;
-  lot.course(dark, 0, base, .819, .82, 0, 0, "octagon");
+  lot.course(dark, 0, lot.simple ? base : base * .76, .819, .82, 0, 0, "octagon");
   lot.course(stone, base * .21, base * .803, .84, .84, 0, 0, "octagon");
   if (!lot.simple) {
     lot.course(trim, base * .76, base, .916, .916, 0, 0, "octagon");

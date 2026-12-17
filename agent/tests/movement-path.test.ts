@@ -103,7 +103,7 @@ describe("shared weighted movement paths", () => {
     const game = battlefield(), unit = addUnit(game, 0, "warrior", 3, 3);
     const port = game.tiles[at(4, 3)];
     Object.assign(port, { terrain: "shallow", building: "port", owner: 0 });
-    const teammate = addUnit(game, 0, "scout", port.x, port.y);
+    const teammate = addUnit(game, 0, "rammer", port.x, port.y);
     const swap = { type: "MOVE" as const, unitId: unit.id, to: port.id };
     expect(getReachableTiles(game, unit.id)).not.toContain(port.id);
     expect(applyAction(game, swap).ok).toBe(false);

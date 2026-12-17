@@ -22,7 +22,7 @@
 
 - `设定/角色设定图/` 存放三视图、服饰和表情等创作资料。单人立绘存放在 `设定/立绘/`，规格为 1024 × 1536 透明 PNG。游戏只从 `public/portraits/` 读取单人立绘 `{id}.webp` 和 192 × 192 头像 `{id}-face.webp`。
 - 重新导出时，在项目根目录运行 `NODE_PATH=artifacts/story-tools/node_modules node agent/scripts/portraits.mjs`。需要在该目录安装 `sharp`，也可以改为本机安装目录。换图后按脸部位置校准裁切框。部署使用已导出的 WebP。
-- 棋盘使用三维模型。以人物的服装、发型、肤色、显著配件为依据，在 `src/nations/_shared/pawns/` 下用几何体、脸部纹理和既有兵人底座制作。图集从游戏使用的模型与材质渲染。明瑾与折葉共用底座，分别保留单人模型供旧存档使用。
+- 棋盘使用三维模型。以人物的服装、发型、肤色、显著配件为依据，在 `src/nations/_shared/pawns/` 下用几何体与脸部纹理制作。图集从游戏使用的模型与材质渲染。明瑾与折葉并排站立，共用贴地阴影。单人模型供旧存档使用。
 - [标志原图](../../设定/logo.png)保留。用生成的透明蒙版定位四角，合成时将图案内的颜色换回原始像素，消除圆角边缘混入的黑底，输出[透明母版](../../设定/logo-transparent.png)。`agent/scripts/insignia.mjs` 输出 `public/icons/surgea-maple-*.png`。可裁切版在深蓝色底上留安全边距。
 
 ## 人物册单人立绘提示词

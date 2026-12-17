@@ -8,6 +8,7 @@ import type { HeroId, Position, UnitType } from "../game/types";
 import { miniatureMaterial } from "./miniature";
 import { foreignTerritoryBrightness } from "./territoryMaterials";
 import { makeGlowGeometry, silhouetteGlowProps, unitSilhouetteMask, writeSilhouette } from "./silhouetteGlow";
+import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { unitFacingYaw, type UnitFacing } from "./unitFacing";
 
 const glazes = new Map<string, THREE.MeshStandardMaterial>();
@@ -28,25 +29,25 @@ spentMaterial.color.multiplyScalar(spentBrightness);
 foreignMaterial.color.multiplyScalar(foreignTerritoryBrightness);
 
 export const BOARD_UNIT_RENDER_ORDER = 5;
-// Project the label onto the front rim of the plinth, clear of the hands.
-const landHealthAnchor: [number, number, number] = [-0.109, 0.064, 0.109];
-const heroHealthAnchor: [number, number, number] = [-0.152, 0.046, 0.152];
-const armoredCarHealthAnchor: [number, number, number] = [-0.145, 0.09, 0.145];
+// Keep the label just in front of the feet or nearest wheel.
+const landHealthAnchor: [number, number, number] = [-.126, 0, .126];
+const heroHealthAnchor: [number, number, number] = [-.16, 0, .16];
+const armoredCarHealthAnchor: [number, number, number] = [-.208, 0, .208];
 const navalHealthOffsets: Partial<Record<UnitType, number>> = {
   raft: 0.24, dinghy: 0.19, pirate: 0.20, scout: 0.20, rammer: 0.22,
   bomber: 0.24, juggernaut: 0.26,
 };
 
 export function unitHealthAnchor(type: UnitType, heroId?: HeroId): [number, number, number] {
-  if (type === "giant") return armoredCarHealthAnchor;
   // Follow the near diagonal so the number stays centered for either ship heading.
   const offset = navalHealthOffsets[type];
-  if (offset !== undefined) return [-offset, 0, offset];
-  return heroId ? heroHealthAnchor : landHealthAnchor;
+  const [x, y, z] = offset !== undefined ? [-offset, 0, offset]
+    : type === "giant" ? armoredCarHealthAnchor : heroId ? heroHealthAnchor : landHealthAnchor;
+  return [x * BOARD_UNIT_SCALE, y * BOARD_UNIT_SCALE, z * BOARD_UNIT_SCALE];
 }
 
-/** A named piece one row behind the shared base may cover a face at
- * board zoom. Slide its plate along its own rim, away from the pair. */
+/** A named piece one row behind the pair may cover a face at
+ * board zoom. Slide its plate along the screen horizontal, away from the pair. */
 export function heroLabelShift(at: Position, pair?: Position) {
   if (!pair) return 0;
   const dx = at.x - pair.x, dy = at.y - pair.y;
@@ -176,7 +177,7 @@ export const UnitModel = memo(function UnitModel({
   });
   const brightness = spent ? spentBrightness : onForeignGround ? foreignTerritoryBrightness : 1;
   return (
-    <group dispose={null}>
+    <group dispose={null} scale={BOARD_UNIT_SCALE}>
       <mesh {...foregroundProps} ref={mesh} geometry={geometry.body} material={faces.open} castShadow receiveShadow />
       <mesh {...foregroundProps} ref={enamel} geometry={geometry.enamel} material={getGlaze(color, brightness)} castShadow receiveShadow />
       {playerOwned && !spent && <mesh {...outlineProps} ref={outline} name="unit-outline-glow" geometry={outlineGeometry(geometry)} />}

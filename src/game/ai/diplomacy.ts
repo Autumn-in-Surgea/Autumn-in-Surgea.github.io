@@ -1,6 +1,6 @@
 import { distance } from "../map/generate";
 import { canApplyAction, getReachableTiles } from "../rules/engine";
-import { allyConflict, assessRelations, onlyTreatyPartners, quietRounds, relationValue, roundsSince, type RelationReport } from "../rules/relations";
+import { allyConflict, assessRelations, onlyTreatyPartners, quietRounds, relationValue, roundsSince, sharesVisionWith, type RelationReport } from "../rules/relations";
 import type { Action } from "../types";
 import type { Knowledge } from "./knowledge";
 import { navigationField } from "./navigation";
@@ -127,6 +127,36 @@ export function reconsiderPeace(k: Knowledge): Action | undefined {
   // Wait for a moving column, but do not stall forever for a trapped unit.
   if (abroad.some(u => u.moved)) return;
   return { type: "BREAK_PEACE", targetPlayer: id };
+}
+
+/** Only grant our own sight. The partner can independently keep theirs private. */
+export function visionSharingOrders(k: Knowledge): Action[] {
+  const s = k.view, p = s.players[k.player];
+  if (!p.isAI || !p.peaceWith.length) return [];
+  const deadlock = onlyTreatyPartners(s, p);
+  const orders: Action[] = [];
+  for (const id of p.peaceWith) {
+    const q = s.players[id];
+    if (q.eliminated) continue;
+    const active = sharesVisionWith(s, p.id, id);
+    const trust = relationValue(p, id);
+    const commonEnemy = p.metPlayers.some(other =>
+      other !== id && !s.players[other].eliminated &&
+      !p.peaceWith.includes(other) && !q.peaceWith.includes(other) &&
+      quietRounds(s, p.id, other) <= 3 && quietRounds(s, id, other) <= 3);
+    const dispute = allyConflict(s, p.id, id);
+    const cooperative = commonEnemy || sharesVisionWith(s, id, p.id);
+    // A small buffer avoids alternating between grant and withdrawal at the threshold.
+    const enabled = !deadlock && (!dispute || dispute === "defending") &&
+      trust >= (cooperative ? 60 : 70) - (active ? 5 : 0);
+    if (enabled === active) continue;
+    const action = { type: "SET_VISION_SHARING", targetPlayer: id, enabled } as const;
+    if (canApplyAction(s, action)) {
+      if (enabled) orders.push(action);
+      else orders.unshift(action);
+    }
+  }
+  return orders;
 }
 
 /** Value a prospective embassy even before the technology is unlocked.

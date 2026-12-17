@@ -34,9 +34,11 @@ export function StoryTracker({ game, open }: { game: GameState; open: () => void
     : ready ? "待抉择" : view.target ? `${view.progress} / ${view.target}` : view.phase;
   return (
     <button className="story-tracker" type="button" onClick={open} aria-haspopup="dialog"
+      aria-label={`西陆纪事 · ${view.headline} · ${status}`}
       title={`西陆纪事 (J) · ${view.objective}`} data-ready={ready}>
       {view.lead ? <HeroFace id={view.lead} /> : <ScrollText aria-hidden="true" />}
-      <span>
+      <span className="story-event-label">事件</span>
+      <span className="story-tracker-text">
         <small>故事 · {stageName(view.stage)}{view.deadline !== null && ` · 第${view.deadline}回合截止`}</small>
         <strong>{view.headline}</strong>
       </span>

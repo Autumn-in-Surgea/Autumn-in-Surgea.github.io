@@ -37,13 +37,12 @@ describe("national board sculptures", () => {
   it.each(NATIONS)("paints the $name infantry coat and headwear in the current owner's colour", nation => {
     const { enamel } = MODEL_SETS[nation.modelSet].unit("warrior");
     const points = enamel.getAttribute("position");
-    // Verify paint on the actual body. A coloured pedestal alone is easy to
-    // mistake for a complete uniform in an overhead view.
+    // Sample the coat and hat separately, above the soles at y = 0.
     const coat: number[] = [];
     const hat: number[] = [];
     for (let i = 0; i < points.count; i++) {
       const y = points.getY(i);
-      if (y > .18 && y < .38) coat.push(points.getX(i));
+      if (y > .09 && y < .26) coat.push(points.getX(i));
       if (y > .6) hat.push(points.getX(i));
     }
     for (const section of [coat, hat]) {

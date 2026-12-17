@@ -383,6 +383,15 @@ function proposal(s: GameState, p: Player) {
   };
 }
 
+export function newlyCompletedTask(before: GameState, next: GameState, playerId: number) {
+  if (!before.story || !next.story || next.players[playerId].eliminated ||
+    before.story.mandates[playerId].decisions.length !== next.story.mandates[playerId].decisions.length) return;
+  const current = proposal(next, next.players[playerId]);
+  if (!current.target || current.progress < current.target) return;
+  const prior = proposal(before, before.players[playerId]);
+  if (prior.progress < prior.target) return current;
+}
+
 export function getCampaignView(s: GameState, playerId: number): CampaignView | null {
   const p = s.players[playerId];
   if (!s.story || !p || p.civilization === "neutral") return null;

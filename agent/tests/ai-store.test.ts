@@ -36,6 +36,11 @@ describe("worker and game session coordination", () => {
     expect(get().importSave(serializeGame(game))).toBe(true);
     expect(get().command({ type:"END_TURN" })).toBe(true);
     jobs.pending[0].resolve([{type:"PEACE",targetPlayer:0},{type:"EMBASSY",targetPlayer:0},{type:"END_TURN"}]);
+    await vi.waitFor(() => expect(get().eventNotice?.message).toContain("提议缔结和约"));
+    expect(get().busy).toBe(true);
+    get().acknowledgeEvent();
+    await vi.waitFor(() => expect(get().eventNotice?.message).toContain("大使馆"));
+    get().acknowledgeEvent();
     await vi.waitFor(() => expect(get().busy).toBe(false));
     expect(get().notice).toContain(game.players[1].name + "提议和平");
     const mail = get().exportSave()!;
@@ -58,8 +63,12 @@ describe("worker and game session coordination", () => {
     expect(get().importSave(serializeGame(game))).toBe(true);
     expect(get().command({ type: "END_TURN" })).toBe(true);
     jobs.pending[0].resolve([{type:"BREAK_PEACE",targetPlayer:0}, {type:"END_TURN"}]);
+    await vi.waitFor(() => expect(get().eventNotice?.message).toContain("解除了和约"));
+    get().acknowledgeEvent();
     await vi.waitFor(() => expect(jobs.pending).toHaveLength(2));
     jobs.pending[1].resolve([{type:"PEACE",targetPlayer:0}, {type:"END_TURN"}]);
+    await vi.waitFor(() => expect(get().eventNotice?.message).toContain("提议缔结和约"));
+    get().acknowledgeEvent();
     await vi.waitFor(() => expect(get().busy).toBe(false));
     expect(get().notice).toContain(game.players[1].name + "解除了和约");
     expect(get().notice).toContain(game.players[2].name + "提议和平");
@@ -139,10 +148,10 @@ describe("worker and game session coordination", () => {
 
   it("keeps AI actions and turn hand-off behind the scene's per-action acknowledgement", async () => {
     const game = battlefield();
+    game.players[0].resources = 50; // Stay below the treasury monument threshold on turn hand-off.
     const first = addUnit(game, 1, "warrior", 4, 4);
     const second = addUnit(game, 1, "warrior", 6, 6);
-    const observer = addUnit(game, 0, "warrior", 5, 5);
-    tileAt(game, observer).terrain = "mountain";
+    addUnit(game, 0, "rider", 5, 5);
     updateVisibility(game);
     const actions: Action[] = [
       { type: "MOVE", unitId: first.id, to: 4 * 12 + 5 },
@@ -210,7 +219,7 @@ describe("worker and game session coordination", () => {
   it("skips a hidden AI order and waits for the observed middle of the next route", async () => {
     const game = battlefield();
     game.currentPlayer = 1;
-    const watcher = addUnit(game, 0, "warrior", 5, 4);
+    const watcher = addUnit(game, 0, "rider", 5, 4);
     tileAt(game, watcher).terrain = "mountain";
     const distant = addUnit(game, 1, "warrior", 7, 11);
     const passing = addUnit(game, 1, "knight", 2, 6);

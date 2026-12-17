@@ -1,3 +1,6 @@
+import { NATIONS } from "../../src/nations/registry";
+import { MODEL_SETS } from "../../src/nations/models";
+import { BOARD_UNIT_SCALE } from "../../src/scene/unitMetrics";
 import { expect, it } from "vitest";
 import { danubianModels } from "../../src/nations/_shared/danubian";
 
@@ -6,30 +9,31 @@ const landPieces = [
   "rider", "knight", "catapult", "giant",
 ] as const;
 
-it("uses a circular faction enamel disk and a separate gold rim on land pieces", () => {
-  for (const type of landPieces) {
-    const { body, enamel } = danubianModels.unit(type);
-    const vertices = enamel.getAttribute("position");
-    const color = enamel.getAttribute("color");
-    const baseVertices = Array.from({ length: vertices.count }, (_, index) => index)
-      .filter(index => vertices.getY(index) <= .11801);
-    expect(baseVertices.length).toBeGreaterThan(100);
-    const outerRadius = Math.max(...baseVertices.map(index => Math.hypot(vertices.getX(index), vertices.getZ(index))));
-    expect(Math.max(...baseVertices.map(index => vertices.getX(index)))).toBeCloseTo(outerRadius, 4);
-    expect(Math.max(...baseVertices.map(index => vertices.getZ(index)))).toBeCloseTo(outerRadius, 4);
-    for (const index of baseVertices)
-      expect([color.getX(index), color.getY(index), color.getZ(index)]).toEqual([1, 1, 1]);
-
-    const rim = body.getAttribute("position");
-    const metal = body.getAttribute("color");
-    const rimVertices = Array.from({ length: rim.count }, (_, index) => index)
-      .filter(index => rim.getY(index) <= .11801);
-    expect(rimVertices.length).toBeGreaterThan(100);
-    for (const index of rimVertices) {
-      expect(rim.getY(index)).toBeGreaterThan(.095);
-      expect(Math.hypot(rim.getX(index), rim.getZ(index))).toBeGreaterThan(outerRadius - .025);
-      expect(metal.getX(index)).toBeGreaterThan(metal.getY(index));
-      expect(metal.getY(index)).toBeGreaterThan(metal.getZ(index));
+it.each(NATIONS)("grounds $name boots, hooves and wheels without a connecting base", nation => {
+  const models = MODEL_SETS[nation.modelSet];
+  for (const facing of ["left","right"] as const) for (const type of landPieces) {
+    const {body, enamel} = models.unit(type,facing);
+    const tag = type + "/" + facing;
+    expect(body.boundingBox!.min.y,tag).toBeCloseTo(0,6);
+    expect(enamel.boundingBox!.min.y,tag).toBeGreaterThan(0);
+    // A disk or a horizontal bridge would touch the ground between the feet.
+    const points = body.getAttribute("position");
+    const sides = new Set<number>(), wheels = new Set<string>();
+    for (let i=0;i<points.count;i++) {
+      if (points.getY(i) > .001) continue;
+      const x = points.getX(i), z = points.getZ(i);
+      expect(Math.abs(x),tag).toBeGreaterThan(.01);
+      sides.add(Math.sign(x));
+      if (type === "giant") {
+        expect(Math.abs(z),tag).toBeGreaterThan(.2);
+        wheels.add(Math.sign(x) + "/" + Math.sign(z));
+      }
+    }
+    expect(sides.size,tag).toBe(2);
+    if (type === "giant") {
+      expect(wheels.size,tag).toBe(4);
+      const height = Math.max(body.boundingBox!.max.y,enamel.boundingBox!.max.y);
+      expect(height * BOARD_UNIT_SCALE,tag).toBeLessThanOrEqual(1.02);
     }
   }
 });

@@ -1,7 +1,7 @@
 import type { HeroId } from "../../../game/types";
 
-// The names of the colours match the regular uniforms. Only the plinth and
-// insignia carry owner paint, so the clothes keep their identity at sea.
+// The names of the colours match the regular uniforms. The insignia carry
+// owner paint, so the clothes keep their identity at sea.
 export const storyPalette = {
   myoukin: {
     hair: "#eadffc", root: "#9984bd", gleam: "#fffafe",

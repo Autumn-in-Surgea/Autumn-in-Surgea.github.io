@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { pawnOffset } from "./boardStyle";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { getMovementPath, isUnitVisible, UNITS } from "../game";
@@ -289,7 +290,7 @@ export function unitBoardPosition(
   offset: number,
 ): MotionVector {
   const tile = game.tiles[unit.y * game.options.size + unit.x];
-  const extra = tile.cityId ? 0.24 : 0;
+  const extra = pawnOffset(game, tile);
   return [
     unit.x - offset + extra,
     terrainHeight(tile) + 0.08,
@@ -449,9 +450,9 @@ export function useUnitMotion(
     root.current.position.fromArray(from);
     // Track changes are tied to snapshot cues, never to incidental UI rerenders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [record.cue.serial, record.unit.id, offset]);
+  }, [record.cue.serial, record.unit.id, offset, target[0], target[2]]);
   // For the pair, update the yaw before UnitModel chooses the matching
-  // sculpt. A one-frame delay would turn the shared base end-on at impact.
+  // sculpt. A one-frame delay would turn the formation end-on at impact.
   useFrame(() => {
     if (!root.current || !model.current) return;
     const state = track.current;

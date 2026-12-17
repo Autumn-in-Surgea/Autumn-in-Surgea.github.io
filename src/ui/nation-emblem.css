@@ -23,4 +23,4 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.nation-name small { font-weight: 500; font-size: 11px; color: #5e625d; }
+.nation-name small { font-weight: 500; font-size: 11px; color: var(--menu-muted); }

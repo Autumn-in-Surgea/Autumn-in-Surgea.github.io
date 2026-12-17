@@ -5,9 +5,9 @@
   pointer-events: none;
 }
 .map-action-badge {
-  --badge-ink: #58421c;
-  --badge-fill: #fff1cc;
-  --badge-edge: #846437;
+  --badge-ink: #ffe2a1;
+  --badge-fill: #17392e;
+  --badge-edge: #d2aa61;
   position: absolute;
   visibility: hidden;
   translate: -50% -100%;
@@ -22,28 +22,28 @@
 }
 button.map-action-badge { pointer-events: auto; }
 .map-action-badge[data-action="capture"] {
-  --badge-ink: #224e4a;
-  --badge-fill: #e9f6e8;
-  --badge-edge: #476f64;
+  --badge-ink: #bef2cc;
+  --badge-fill: #12382b;
+  --badge-edge: #86b796;
 }
 .map-action-badge[data-action="promote"] {
-  --badge-ink: #41345f;
-  --badge-fill: #f1eaf9;
-  --badge-edge: #75618e;
+  --badge-ink: #eedcff;
+  --badge-fill: #312d38;
+  --badge-edge: #b79aca;
 }
 .map-action-badge[data-action="examine"] {
-  --badge-ink: #345274;
-  --badge-fill: #edf5fa;
-  --badge-edge: #728ea7;
+  --badge-ink: #dbe8ee;
+  --badge-fill: #222d32;
+  --badge-edge: #88a2b1;
 }
 .map-action-badge[data-action="reactivate"] {
-  --badge-ink: #773d2a;
-  --badge-fill: #fff0df;
-  --badge-edge: #ae6e4e;
+  --badge-ink: #ffc4a2;
+  --badge-fill: #422b22;
+  --badge-edge: #be8965;
 }
 .map-action-badge[data-action="training"] {
   --badge-ink: #f2dfab;
-  --badge-fill: #273843ee;
+  --badge-fill: #132f27f2;
   --badge-edge: #ab9469;
   min-height: 0;
   padding: 0 2px 4px;
@@ -55,10 +55,10 @@ button.map-action-badge { pointer-events: auto; }
   gap: 3px;
   padding: 4px 7px 4px 5px;
   border: 1.5px solid var(--badge-edge);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--badge-fill);
   box-shadow:
-    inset 0 1px 0 #fff9,
+    inset 0 1px 0 #fff2,
     0 2px 4px #242b2940;
   font-size: var(--font-size-small);
   font-weight: 700;

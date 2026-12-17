@@ -63,15 +63,18 @@ function village(lot: Lot) {
 // The flag is folded in two planes across the viewing diagonal. Its light
 // device stays legible on both faces of the fold, clear of a garrison.
 function standard(m: Miniature, p: Glazes, stage: number, height: number, simple: boolean) {
-  const x = stage > 4 ? -.314 : -.293;
-  const z = stage > 4 ? -.241 : -.176;
-  const top = height + (stage > 4 ? .015 : .086);
-  const bottom = stage > 4 ? 0 : height * .32;
-  m.part("octagon", gilt, x, (bottom + top) / 2, z, .024, top - bottom, .024);
+  // Stand in the rear lane, then at the crossroads between the tower blocks.
+  const highRise = stage > 4;
+  const x = highRise ? -.248 : -.293;
+  const z = highRise ? -.242 : -.434;
+  const shaft = highRise ? .016 : .024;
+  const top = height + (highRise ? .015 : .086);
+  m.part("octagon", gilt, x, top / 2, z, shaft, top, shaft);
   m.part("gem", gilt, x, top + .018, z, .058, .089, .058);
   const flag = (u: number, v: number): [number, number, number] => {
     const fold = Math.sin(u * 1.72 * Math.PI);
-    return [x - u * .157 + fold * .018, top - .011 - v * .16 - .015 * fold, z - u * .157 - fold * .018];
+    return [x - u * (highRise ? .157 : .19) + fold * .018, top - .011 - v * .16 - .015 * fold,
+      z - u * (highRise ? .157 : .09) - fold * .018];
   };
   const band = (color: string, low: number, high: number) => {
     const count = simple ? 2 : 7;
@@ -82,7 +85,7 @@ function standard(m: Miniature, p: Glazes, stage: number, height: number, simple
   band(porcelain, .8, .921);
   band(gilt, .921, 1);
   if (!simple) {
-    for (const y of [top - .024, top - .166, top - .202]) m.part("octagon", p.dark, x, y, z, .035, .014, .035);
+    for (const y of [top - .024, top - .154, top - .18]) m.part("octagon", p.dark, x, y, z, .035, .014, .035);
     m.beam(gilt, flag(.055, .008), flag(.055, .915), .012);
   }
   const mark = { imperia: "gem", determia: "box", nosta: "spire4", ida: "crown", rina: "octagon" } as const;
@@ -90,13 +93,18 @@ function standard(m: Miniature, p: Glazes, stage: number, height: number, simple
     ...flag(.34, .41), .06, .078, .06);
 }
 
+// The corner towers reach .0655 inwards and the gate ornaments project .067.
+const wallEdge = .568;
+const walledScale = .499 / (wallEdge + .067);
+
 function fortifications(m: Miniature, p: Glazes, simple: boolean) {
   const stone = p.country === "determia" ? p.trim : "#afb2bc";
-  const edge = .531;
+  const edge = wallEdge;
+  const wallHeight = .14 - .025 / 2;
   for (const s of [-1, 1]) {
-    m.box(stone, s * edge, .070, 0, .045, .14, edge * 2);
+    m.box(stone, s * edge, wallHeight / 2, 0, .045, wallHeight, edge * 2);
     m.box(p.dark, s * edge, .14, 0, .050, .025, edge * 2);
-    m.box(stone, 0, .070, s * edge, edge * 2, .14, .046);
+    m.box(stone, 0, wallHeight / 2, s * edge, edge * 2, wallHeight, .046);
     m.box(p.dark, 0, .14, s * edge, edge * 2, .025, .050);
     if (p.country === "determia") continue;
     for (const t of [-1, 1]) {
@@ -135,10 +143,10 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
         wall.relief(p.dark, side, edge + .022, sign * x, .012, .079, .113, .004);
     }
   }
-  wall.arcade(false, .579, .158, 1, 0, .158, .029);
+  wall.arcade(false, edge + .048, .158, 1, 0, .158, .029);
   for (const x of [-.037, 0, .037])
     wall.relief(p.trim, false, edge + .04, x, .012, 0, .106, .007);
-  wall.relief(gilt, false, .575, 0, .101, .145, .17, .014);
+  wall.relief(gilt, false, edge + .044, 0, .101, .145, .17, .014);
   for (const s of [-1, 1]) {
     wall.course(stone, .17, .22, .032, .032, .109 * s, edge);
     wall.course(gilt, .189, .235, .017, .017, .109 * s, edge);
@@ -169,7 +177,7 @@ function city(country: NationId, color: string, level: number, capital: boolean,
   if (stage && capital) standard(m, p, stage, h, simple);
   // Leave a strip outside the lots for the rampart, keeping each roof and
   // watchtower distinct without encroaching on the neighbouring square.
-  const w = stage && walls ? Math.min(.835, widths[stage]) : widths[stage];
+  const w = stage && walls ? Math.min(walledScale, widths[stage]) : widths[stage];
   return m.finish().scale(w, 1, w);
 }
 

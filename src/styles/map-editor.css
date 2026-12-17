@@ -4,13 +4,13 @@
 }
 
 .map-editor {
-  --editor-pane: light-dark(#f5edd9, #1b3048);
-  --editor-ink: light-dark(#23364b, #f5ecd9);
-  --editor-muted: light-dark(#576373, #c4d1dc);
-  --editor-rule: light-dark(#a68b59, #a78b57);
-  --editor-key: light-dark(#fffaed, #304d69);
-  --editor-edge: light-dark(#b9a482, #75868f);
-  --editor-selected: light-dark(#ecd6a5, #785d32);
+  --editor-pane: var(--menu-panel);
+  --editor-ink: var(--menu-ink);
+  --editor-muted: var(--menu-muted);
+  --editor-rule: var(--chrome-brass);
+  --editor-key: var(--menu-field);
+  --editor-edge: var(--menu-edge);
+  --editor-selected: #484336;
   --editor-pad: clamp(12px, 1.3vw, 21px);
   height: 100%;
   display: grid;
@@ -25,7 +25,7 @@
 
 .map-editor :where(button, select, input:not([type="file"])) {
   border: 1px solid var(--editor-edge);
-  border-radius: 7px;
+  border-radius: 3px;
   background-color: var(--editor-key);
   color: inherit;
   min-height: 41px;
@@ -56,7 +56,7 @@
   justify-content: space-between;
   gap: 6px;
   color: #fff5dc;
-  background: linear-gradient(116deg,#223c56,#142e48);
+  background: linear-gradient(116deg,var(--chrome-ink),var(--chrome-deep));
   border-bottom: 1px solid var(--editor-rule);
   padding: calc(7px + env(safe-area-inset-top, 0px)) max(12px,env(safe-area-inset-right,0px))
     7px max(12px,env(safe-area-inset-left,0px));
@@ -74,8 +74,8 @@
   white-space: nowrap;
 }
 .map-editor-count { margin-left: 12px; color: #e2ca99; white-space: nowrap; }
-.map-editor-header :is(button,select) { background-color: #304962; border-color: #658098; }
-.map-editor-header svg { color: #ebcd91; }
+.map-editor-header :is(button,select) { background-color: var(--menu-panel); border-color: var(--menu-edge); }
+.map-editor-header svg { color: var(--menu-brass); }
 .map-editor-header .map-editor-back { padding: 0; width: 40px; border: 0; background: transparent; }
 .map-editor-template { position: relative; }
 .map-editor-template svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
@@ -98,7 +98,7 @@
   position: absolute;
   border: 1px solid var(--editor-edge);
   background: var(--editor-pane);
-  border-radius: 11px;
+  border-radius: 3px;
   box-shadow: 0 3px 9px #0c2d4530;
 }
 .map-editor-history {
@@ -150,7 +150,7 @@
   background: transparent;
 }
 .map-editor-toolbar button[aria-pressed="true"], .map-editor button.editor-apply {
-  background: linear-gradient(135deg, #395e7d, #1b3651);
+  background: linear-gradient(135deg, var(--chrome-raised), var(--chrome-ink));
   color: #fff6e1;
   border-color: #bf9d62;
   box-shadow: 0 2px 3px #28313d2b;

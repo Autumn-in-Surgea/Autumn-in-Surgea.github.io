@@ -42,16 +42,21 @@ export function makeGlowGeometry(...parts: THREE.BufferGeometry[]) {
 
 export function silhouetteGlowProps(mask: number, renderOrder: number) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { viewport: { value: viewport }, edgeColor: { value: edgeColor } },
+    uniforms: {
+      viewport: { value: viewport },
+      edgeColor: { value: edgeColor },
+      glowScale: { value: mask === resourceSilhouetteMask ? 1.45 : 1 },
+    },
     vertexShader: `
       uniform vec2 viewport;
+      uniform float glowScale;
       attribute vec2 glowLayer;
       varying float glowOpacity;
       void main() {
         vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         vec2 direction = (projectionMatrix * vec4(normalMatrix * normal, 0.0)).xy * viewport;
         direction /= max(length(direction), 0.0001);
-        clip.xy += (2.0 * glowLayer.x) * direction / viewport * clip.w;
+        clip.xy += (2.0 * glowLayer.x * glowScale) * direction / viewport * clip.w;
         clip.z += 0.0003 * clip.w;
         glowOpacity = glowLayer.y;
         gl_Position = clip;

@@ -1,3 +1,5 @@
+import { BOARD_UNIT_SCALE } from "./unitMetrics";
+import { pawnOffset } from "./boardStyle";
 import { useRef } from "react";
 import type { RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -63,12 +65,12 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
 
   function unitPosition(tileId: number, unit: Unit): MapBadge["position"] {
     const tile = game.tiles[tileId];
-    const garrisonShift = tile.cityId ? 0.24 : 0;
+    const garrisonShift = pawnOffset(game, tile);
     const { modelSet } = factionForOwner(game.players, unit.owner);
     // Keep action badges above the carving, including units garrisoning a tall city.
     return [
       unit.x - offset + garrisonShift,
-      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type,unit.heroId,unit.companionId) + 0.34, roofClearance.get(tileId) ?? 0),
+      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type,unit.heroId,unit.companionId) * BOARD_UNIT_SCALE + 0.34, roofClearance.get(tileId) ?? 0),
       unit.y - offset + garrisonShift,
     ];
   }

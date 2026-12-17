@@ -2,7 +2,7 @@ import { cityRates } from "../rules/cityRates";
 import { populationNeeded } from "../rules/cityEconomy";
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
-import { getCityCapacity, getCityUnitCount } from "../rules/engine";
+import { blocksDevelopment, getCityCapacity, getCityUnitCount } from "../rules/engine";
 import type { City, GameState, Tile, Unit, UnitType } from "../types";
 import { incomingDamage, type Knowledge, type ThreatMap } from "./knowledge";
 
@@ -56,12 +56,10 @@ export function localRecruitment(s: GameState, k: Knowledge, city: City, army: U
   const priority = (army.length === 0 ? 98 : militia ? 64 : 29) +
     Math.min(44, danger * 4) + (enemies.length ? 6 : 0) +
     (!types.length ? 8 : 0) - Math.min(9, types.length * 1.5);
-  // A queued unit cannot protect an empty city this turn. An immediate
-  // garrison matters more than a theoretically stronger delayed unit.
   return (type: UnitType, delay: number) => {
     const count = types.filter(t => t === type).length;
     const novelty = count ? -Math.min(20, count * 6) : 4;
-    let score = priority + novelty - Math.max(0, delay - 1) * 2;
+    let score = priority + novelty;
     if (urgent) score += 75;
     if (occupied && delay > 0 && danger) score -= 12;
     switch (type) {
@@ -136,11 +134,12 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
         if (!best || score > best.score) best = { tileId: step, score };
       }
       for (const next of neighbors(s.tiles, s.options.size, tile)) {
-        if (!k.known.has(next.id) || first.has(next.id) ||
-          (next.owner !== null && next.owner !== k.player)) continue;
+        if (!k.known.has(next.id) || first.has(next.id)) continue;
         const free = !!next.cityId || next.road || next.building === "bridge" || next.building === "port";
-        if (!free && (!layers[cost+1] || isWater(next) || next.terrain === "mountain" ||
-          (k.occupants.get(next.id)?.owner ?? k.player) !== k.player)) continue;
+        const player = s.players[k.player];
+        if (next.owner !== null && next.owner !== k.player && !(free && player.peaceWith.includes(next.owner))) continue;
+        if (blocksDevelopment(s, player, k.occupants.get(next.id))) continue;
+        if (!free && (!layers[cost+1] || isWater(next) || next.terrain === "mountain")) continue;
         first.set(next.id, step >= 0 || free ? step : next.id);
         layers[cost + Number(!free)].push(next);
       }

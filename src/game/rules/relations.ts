@@ -1,7 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, neighbors } from "../map/generate";
 import type { GameState, Player, RelationMemory, Unit } from "../types";
-import { isUnitVisible } from "./sight";
+import { isUnitVisible } from "./unitVisibility";
 
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 export const relationStep = 4;
@@ -27,6 +27,33 @@ export function initializeContacts(s: GameState) {
     for (const id of player.metPlayers) remember(s, player.id, id);
     for (const id of player.peaceOffers) remember(s, id, player.id).offeredOn ??= s.round;
   }
+}
+
+function activeTreaty(s: GameState, from: number, to: number) {
+  const p = s.players[from], q = s.players[to];
+  return from !== to && !!p && !!q && !p.eliminated && !q.eliminated &&
+    p.peaceWith.includes(to) && q.peaceWith.includes(from);
+}
+
+export function sharesVisionWith(s: GameState, from: number, to: number): boolean {
+  return s.players[from]?.relations?.[to]?.sharesVision === true && activeTreaty(s, from, to);
+}
+
+export function visionSharingError(s: GameState, from: number, to: number, enabled: boolean) {
+  if (!activeTreaty(s, from, to) || !s.players[from].metPlayers.includes(to)) return "需要双方缔结和约。";
+  if (typeof enabled !== "boolean" || sharesVisionWith(s, from, to) === enabled) return "请选择新的共享状态。";
+  return null;
+}
+
+export function setVisionSharing(s: GameState, from: number, to: number, enabled: boolean) {
+  if (enabled) remember(s, from, to).sharesVision = true;
+  else delete s.players[from].relations?.[to]?.sharesVision;
+}
+
+/** A future treaty starts with no grants, including on the recipient's side. */
+export function revokeVisionSharing(s: GameState, a: number, b: number) {
+  setVisionSharing(s, a, b, false);
+  setVisionSharing(s, b, a, false);
 }
 
 export function recordHostility(s: GameState, actor: number, other: number, capture = false) {

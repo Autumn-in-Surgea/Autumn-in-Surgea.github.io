@@ -177,7 +177,10 @@ function rammer(f: Figure) {
         f.drum(gilt,0,.201,.048,.032,.019);
       }
       for (const s of sides) f.rod(f.colors.trim,[s*.051,.1,-.09],[0,.1,-.139],.012);
-      f.rod(gilt,[0,.046,-.135],[0,.049,-.243],.064,6);
+      f.at([0,.046,-.135], () => {
+        f.loft(gilt,[[0,.034,.032],[.069,.042,.032],[.119,.005,.01]],6);
+        f.drum(iron,0,.025,0,.077,.024,.068,6);
+      },[-Math.PI/2,0,0]);
     });
   }
   signal(f,f.nation === "determia" ? -.126 : .014,.09,.284,.764);
@@ -224,7 +227,9 @@ function ironclad(f: Figure, dreadnought: boolean) {
     f.drum(f.colors.shade,0,h+.149,end*.288,w*.184,.009);
     for (const x of dreadnought ? [-.049,.049] : [0]) {
       f.rod(silver,[x,h+.09,end*.323],[x,h+.143,end*.462],.047);
-      f.rod(ink,[x,h+.124,end*.411],[x,h+.143,end*.462],.059);
+      f.rod(gilt,[x,h+.121,end*.405],[x,h+.13,end*.427],.061);
+      f.rod(iron,[x,h+.13,end*.427],[x,h+.143,end*.462],.055);
+      f.rod(ink,[x,h+.143,end*.462],[x,h+.145,end*.468],.033);
     }
   }
   if (dreadnought) {

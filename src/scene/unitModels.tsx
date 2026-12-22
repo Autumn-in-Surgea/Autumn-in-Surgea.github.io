@@ -6,7 +6,6 @@ import { memo, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import type { HeroId, Position, UnitType } from "../game/types";
 import { miniatureMaterial } from "./miniature";
-import { foreignTerritoryBrightness } from "./territoryMaterials";
 import { makeGlowGeometry, silhouetteGlowProps, unitSilhouetteMask, writeSilhouette } from "./silhouetteGlow";
 import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { unitFacingYaw, type UnitFacing } from "./unitFacing";
@@ -24,15 +23,13 @@ foregroundMaterial.transparent = true;
 foregroundMaterial.blending = THREE.NoBlending;
 
 const spentMaterial = foregroundMaterial.clone();
-const foreignMaterial = foregroundMaterial.clone();
 spentMaterial.color.multiplyScalar(spentBrightness);
-foreignMaterial.color.multiplyScalar(foreignTerritoryBrightness);
 
 export const BOARD_UNIT_RENDER_ORDER = 5;
-// Keep the label just in front of the feet or nearest wheel.
+// Keep the label just in front of the feet or nearest track.
 const landHealthAnchor: [number, number, number] = [-.126, 0, .126];
 const heroHealthAnchor: [number, number, number] = [-.16, 0, .16];
-const armoredCarHealthAnchor: [number, number, number] = [-.208, 0, .208];
+const tankHealthAnchor: [number, number, number] = [-.208, 0, .208];
 const navalHealthOffsets: Partial<Record<UnitType, number>> = {
   raft: 0.24, dinghy: 0.19, pirate: 0.20, scout: 0.20, rammer: 0.22,
   bomber: 0.24, juggernaut: 0.26,
@@ -42,7 +39,7 @@ export function unitHealthAnchor(type: UnitType, heroId?: HeroId): [number, numb
   // Follow the near diagonal so the number stays centered for either ship heading.
   const offset = navalHealthOffsets[type];
   const [x, y, z] = offset !== undefined ? [-offset, 0, offset]
-    : type === "giant" ? armoredCarHealthAnchor : heroId ? heroHealthAnchor : landHealthAnchor;
+    : type === "giant" ? tankHealthAnchor : heroId ? heroHealthAnchor : landHealthAnchor;
   return [x * BOARD_UNIT_SCALE, y * BOARD_UNIT_SCALE, z * BOARD_UNIT_SCALE];
 }
 
@@ -126,7 +123,6 @@ export const UnitModel = memo(function UnitModel({
   color,
   playerOwned,
   actionsSpent = false,
-  foreignTerritory = false,
   getGeometry,
   blinkKey,
   defeatedAt,
@@ -138,7 +134,6 @@ export const UnitModel = memo(function UnitModel({
   color: string;
   playerOwned: boolean;
   actionsSpent?: boolean;
-  foreignTerritory?: boolean;
   blinkKey?: string;
   defeatedAt?: number;
   pose?: RefObject<THREE.Group | null>;
@@ -152,9 +147,7 @@ export const UnitModel = memo(function UnitModel({
     return () => sculpt ??= getGeometry(type,"left",heroId,companionId);
   }, [type,getGeometry,heroId,companionId]);
   const spent = playerOwned && actionsSpent;
-  const onForeignGround = playerOwned && foreignTerritory;
-  // Use the stronger of the two darkening treatments on a spent unit in foreign territory.
-  const body = spent ? spentMaterial : onForeignGround ? foreignMaterial : foregroundMaterial;
+  const body = spent ? spentMaterial : foregroundMaterial;
   const mesh = useRef<THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>>(null);
   const enamel = useRef<THREE.Mesh>(null), outline = useRef<THREE.Mesh>(null);
   const faces = faceMaterials(body, !!heroId && hasCrew(type));
@@ -175,7 +168,7 @@ export const UnitModel = memo(function UnitModel({
       blinkKey && beat < 123 ? alternating?.blink ?? faces.blink :
       alternating && beat > 1850 && beat < 1973 ? alternating.open : faces.open;
   });
-  const brightness = spent ? spentBrightness : onForeignGround ? foreignTerritoryBrightness : 1;
+  const brightness = spent ? spentBrightness : 1;
   return (
     <group dispose={null} scale={BOARD_UNIT_SCALE}>
       <mesh {...foregroundProps} ref={mesh} geometry={geometry.body} material={faces.open} castShadow receiveShadow />

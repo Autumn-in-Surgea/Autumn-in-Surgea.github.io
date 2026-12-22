@@ -124,7 +124,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
 }
 .hud-command-inner {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.25fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr);
   gap: 3px;
   height: var(--hud-bar-height);
   padding-block: 3px;
@@ -240,11 +240,11 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
 .hud-drawer-stack:has(.hud-selection-actions > .hud-selection-empty:only-child) {
   --action-row-size: 48px;
 }
-.hud-drawer-stack:has(.hud-action-upkeep) { --action-row-size: 88px; }
 .hud-drawer-stack:has(.hud-order-fee) {
   --action-row-size: max(65px, var(--hud-bar-height));
   --fee-row-size: 26px;
 }
+.hud-drawer-stack:has(.hud-action-upkeep) { --action-row-size: 88px; }
 .hud-selection {
   position: relative;
   z-index: 1;
@@ -306,11 +306,9 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
 }
 .hud-selection-actions > .hud-action:has(.hud-action-upkeep) {
   row-gap: 2px;
-  padding-inline: 9px;
+  padding-inline: clamp(2px, 15vw - 46px, 9px);
 }
 .hud-action:has(.hud-action-upkeep) .hud-action-secondary { font-size: 12px; }
-.hud-selection-inner:has(.hud-order-fee) .hud-selection-actions { gap: 5px; }
-.hud-selection-inner:has(.hud-order-fee) .hud-action { padding-inline: 5px; }
 .hud-order-fee {
   grid-area: fee;
   display: flex;
@@ -444,7 +442,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
 }
 @media (max-width: 579px) {
   .app.is-playing { --hud-bar-height: 55px; }
-  .hud-command-inner { grid-template-columns: repeat(5,minmax(0,1fr)) minmax(78px,1.55fr); }
+  .hud-command-inner { grid-template-columns: repeat(4,minmax(0,1fr)) minmax(78px,1.55fr); }
   .hud-command-inner .hud-mail .hud-action-badge { position: absolute; top: 0; right: 0; }
   .hud-command-inner > button { padding-inline: 2px; font-size: 14px; white-space: nowrap; }
   .hud-selection-actions, .hud-selection-details { scrollbar-width: none; }

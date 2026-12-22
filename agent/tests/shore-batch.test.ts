@@ -18,6 +18,26 @@ function sameBatches(actual: Marks, expected: Marks) {
 }
 
 describe("coastal viewport reuse", () => {
+  it("dims known terrain details by half only when out of sight, independent of ownership", () => {
+    const game = battlefield();
+    const sea = 4 * game.options.size + 4, land = sea + 1;
+    game.tiles[sea].terrain = "shallow";
+    game.tiles[land].terrain = "forest";
+    game.tiles[sea].owner = game.tiles[land].owner = 1;
+    const ids = [sea,land], known = new Set(ids);
+    const normal = groundMarks(game,ids,known);
+    expect(normal.surf.getAttribute("light").getX(0)).toBe(1);
+    expect(normal.shadows.getAttribute("light").getX(0)).toBe(1);
+    const landOnly = groundMarks(game,ids,known,normal,new Set([land]));
+    expect(landOnly.surf.getAttribute("light").getX(0)).toBe(.5);
+    expect(landOnly.shadows).toBe(normal.shadows);
+    game.tiles[land].owner = 0;
+    const seaOnly = groundMarks(game,ids,known,landOnly,new Set([sea]));
+    expect(seaOnly.surf.getAttribute("light").getX(0)).toBe(1);
+    expect(seaOnly.shadows.getAttribute("light").getX(0)).toBe(.5);
+    sameBatches(groundMarks(game,ids,known,seaOnly),normal);
+  });
+
   it("keeps all buffers through a cloned action, and only changes contact shadows on resource discovery", () => {
     const game = battlefield();
     const water = 4 * game.options.size + 4, land = water+1;

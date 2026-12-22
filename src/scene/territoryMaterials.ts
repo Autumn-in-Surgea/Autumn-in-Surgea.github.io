@@ -19,15 +19,13 @@ export function roadOverlay(base: MeshStandardMaterial) {
   return material;
 }
 
-export const foreignTerritoryBrightness = 0.82;
-export const isForeignTerritory = (owner: number | null) => owner !== null && owner !== 0;
-export const ForeignTerritory = createContext(false);
 export const OutsideSight = createContext(false);
-export const outsideSightBrightness = 0.60;
+export const outsideSightBrightness = 0.5;
+export function sightBrightness(id: number, sight?: ReadonlySet<number>) {
+  return sight && !sight.has(id) ? outsideSightBrightness : 1;
+}
 const dimmedMaterial = miniatureMaterial.clone();
 dimmedMaterial.color.multiplyScalar(outsideSightBrightness);
-export const foreignTerritoryMaterial = miniatureMaterial.clone();
-foreignTerritoryMaterial.color.multiplyScalar(foreignTerritoryBrightness);
 export const CityUnderSiege = createContext(false);
 const besiegedCityMaterial = miniatureMaterial.clone();
 besiegedCityMaterial.color.multiplyScalar(0.48);
@@ -37,10 +35,9 @@ besiegedCityMaterial.color.multiplyScalar(0.48);
 export const StructureClipHeight = createContext<number | null>(null);
 const clippedMaterials = new Map<MeshStandardMaterial, Map<number, MeshStandardMaterial>>();
 export function useTerritoryMaterial() {
-  const foreign = useContext(ForeignTerritory);
   const besieged = useContext(CityUnderSiege);
   const dimmed = useContext(OutsideSight);
-  const base = dimmed ? dimmedMaterial : besieged ? besiegedCityMaterial : foreign ? foreignTerritoryMaterial : miniatureMaterial;
+  const base = dimmed ? dimmedMaterial : besieged ? besiegedCityMaterial : miniatureMaterial;
   const height = useContext(StructureClipHeight);
   if (height === null) return base;
   let byHeight = clippedMaterials.get(base);

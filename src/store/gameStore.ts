@@ -45,7 +45,6 @@ export interface Settings {
   reducedMotion: boolean;
   showHints: boolean;
   showResources: boolean;
-  showBorders: boolean;
   showVision: boolean;
   cityDetails: "map" | "panel";
 }
@@ -55,7 +54,6 @@ const defaultSettings: Settings = {
   reducedMotion: false,
   showHints: false,
   showResources: true,
-  showBorders: true,
   showVision: false,
   cityDetails: "map",
 };
@@ -70,7 +68,6 @@ function readSettings(): Settings {
       reducedMotion: saved.reducedMotion ?? defaultSettings.reducedMotion,
       showHints: saved.showHints ?? defaultSettings.showHints,
       showResources: typeof saved.showResources === "boolean" ? saved.showResources : defaultSettings.showResources,
-      showBorders: saved.showBorders !== false,
       showVision: saved.showVision === true,
       cityDetails: saved.cityDetails === "panel" ? "panel" : defaultSettings.cityDetails,
     };

@@ -1,7 +1,7 @@
 // These scenes run the actual board renderer without opening a match or writing a save.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Castle, Compass, Crosshair, Eye, Landmark, Map, Mountain, X } from "lucide-react";
+import { Castle, Compass, Crosshair, Eye, Landmark, Mountain, X } from "lucide-react";
 import {
   BUILDINGS, DEFAULT_OPTIONS, TECHNOLOGIES, UNITS, createGame, getReachableTiles, getUnitSightTiles,
   getVisibleResource, isUnitVisible, seededRandom, updateVisibility,
@@ -132,7 +132,6 @@ function Viewer() {
   const query = new URLSearchParams(location.search);
   const [scene, setScene] = useState<Scene>(() => scenes.find(s => s.id === query.get("scene"))?.id ?? "capital");
   const [vision, setVision] = useState(() => query.get("vision") === "1");
-  const [borders, setBorders] = useState(() => query.get("borders") !== "0");
   const [reset, setReset] = useState(0);
   const [tile, select] = useState<number | null>(null);
   const game = useMemo(() => compose(scene), [scene]);
@@ -171,10 +170,9 @@ function Viewer() {
     <main>
       <GameScene key={scene} game={game} selectedTile={tile} selectedUnit={active?.id ?? null}
         reachable={moves} attackTargets={[]} onTileClick={id => select(tile === id ? null : id)}
-        resetKey={reset} showResourceHints showCityDetails showVision={vision} showBorders={borders}
+        resetKey={reset} showResourceHints showCityDetails showVision={vision}
         reducedMotion={matchMedia("(prefers-reduced-motion: reduce)").matches} />
       <aside aria-label="地图工具">
-        <button title="显示国界" aria-pressed={borders} onClick={() => setBorders(b => !b)}><Map size={19} />国界</button>
         <button title="显示视野 (V)" aria-pressed={vision} onClick={() => setVision(v => !v)}><Eye size={19} />视野</button>
         <button title="重置视角 (R)" onClick={resetView}><Crosshair size={19} />复位</button>
       </aside>

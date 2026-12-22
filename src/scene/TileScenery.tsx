@@ -9,7 +9,7 @@ import { siteLandscape } from "./landscape";
 import { RoadInlay } from "./RoadInlay";
 import { Waterfront } from "./Waterfront";
 import { BridgeSpan } from "./BridgeSpan";
-import { ForeignTerritory, isForeignTerritory, StructureClipHeight } from "./territoryMaterials";
+import { StructureClipHeight } from "./territoryMaterials";
 import { usePlaybackClock } from "./playbackClock";
 import { exposedHeight, structureStretch } from "./structureMotion";
 import { pickUpPulse } from "./motion";
@@ -186,7 +186,6 @@ export function TileScenery(props: ModelProps & {
   }
   const continuingStock = sameGround && tile.building === "mine" &&
     (oldTile.building === "mine" || (!oldTile.building && getVisibleResource(previousGame, oldTile, 0) === "ore"));
-  const oldOwnership = isForeignTerritory(oldTile.owner);
   const start = issuedAt + change.delay * 1000;
   return <>
     {lighthouse}
@@ -194,17 +193,13 @@ export function TileScenery(props: ModelProps & {
     {continuingStock && <NativeStock simple={props.simple} tile={tile} section="remaining" />}
     {conversion && <WorksiteTerrain tile={tile} site={conversion} part="standing" simple={props.simple} />}
     {change.road ? <Exchange phase={change.road} issuedAt={start} surfaceY={surfaceY} playbackRate={roadPlaybackRate}
-      previous={<ForeignTerritory.Provider value={oldOwnership}>
-        <RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
-          explored={previousExplored} tier={previousTier} />
-      </ForeignTerritory.Provider>} next={road} /> : road}
+      previous={<RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
+        explored={previousExplored} tier={previousTier} />} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
       spring={animate && !!(tile.cityId || tile.building || tile.resource) && tile.building !== "bridge" && tile.building !== "port"}
-      previous={<ForeignTerritory.Provider value={oldOwnership}>
-        <Scenery game={previousGame} tile={oldTile} city={previousCity} tier={previousTier}
-          simple={props.simple} animate={animate} checkResourceAvailability={false} showResourceHints={false}
-          landscape={changingGround(!!previousSite)} standingStock={continuingStock} knownTiles={previousExplored} />
-      </ForeignTerritory.Provider>}
+      previous={<Scenery game={previousGame} tile={oldTile} city={previousCity} tier={previousTier}
+        simple={props.simple} animate={animate} checkResourceAvailability={false} showResourceHints={false}
+        landscape={changingGround(!!previousSite)} standingStock={continuingStock} knownTiles={previousExplored} />}
       next={<Scenery {...props} pressAt={undefined} animate={animate} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
   </>;
 }

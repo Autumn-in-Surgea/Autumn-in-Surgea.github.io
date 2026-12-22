@@ -4,6 +4,7 @@ import type { GameState } from "../game/types";
 import { getVisibleResource } from "../game/rules/engine";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 import { hasFieldSurface } from "./boardStyle";
+import { sightBrightness } from "./territoryMaterials";
 
 const noPick = () => {};
 // The folds follow world coordinates across instance boundaries. Fog has a
@@ -36,25 +37,29 @@ export const fogMaterial = new THREE.ShaderMaterial({
     }`,
 });
 
-type Marks = { position: number[]; uv: number[]; index: number[] };
-function patch(): Marks { return { position: [], uv: [], index: [] }; }
+type Marks = { position: number[]; uv: number[]; light: number[]; index: number[] };
+function patch(): Marks { return { position: [], uv: [], light: [], index: [] }; }
 function meshData(data: Marks, previous?: THREE.BufferGeometry) {
   // All bands have the same UVs and winding. Compare positions at the
   // storage precision before replacing an otherwise identical GPU buffer.
   const old = previous?.getAttribute("position").array;
+  const oldLight = previous?.getAttribute("light").array;
   if (previous && old?.length === data.position.length &&
+    data.light.every((value,i) => value === oldLight?.[i]) &&
     data.position.every((value,i) => Math.fround(value) === old[i])) return previous;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(data.position,3));
   geometry.setAttribute("uv",new THREE.Float32BufferAttribute(data.uv,2));
+  geometry.setAttribute("light",new THREE.Float32BufferAttribute(data.light,1));
   geometry.setIndex(data.index);
   return geometry;
 }
-function band(data: Marks, x: number, h: number, z: number, dx: number, dz: number, length: number, width: number) {
+function band(data: Marks, x: number, h: number, z: number, dx: number, dz: number, length: number, width: number, light: number) {
   const i = data.position.length / 3;
   for (const [a,b] of [[-1,0],[-1,1],[1,1],[1,0]]) {
     data.position.push(x+dz*length*a-dx*width*b,h,z-dx*length*a-dz*width*b);
     data.uv.push(a,b);
+    data.light.push(light);
   }
   data.index.push(i,i+1,i+2,i,i+2,i+3);
 }
@@ -63,21 +68,22 @@ interface GroundMarks {
   surf: THREE.BufferGeometry;
   shadows: THREE.BufferGeometry;
 }
-export function groundMarks(game: GameState, tileIds: readonly number[], visible: ReadonlySet<number>,
-  previous?: GroundMarks): GroundMarks {
+export function groundMarks(game: GameState, tileIds: readonly number[], explored: ReadonlySet<number>,
+  previous?: GroundMarks, sight?: ReadonlySet<number>): GroundMarks {
   const size = game.options.size, origin = (size-1)/2;
   const surf = patch(), shadows = patch();
   for (const id of tileIds) {
-    if (!visible.has(id)) continue;
+    if (!explored.has(id)) continue;
     const t = game.tiles[id];
+    const light = sightBrightness(id, sight);
     const x = t.x-origin, z = t.y-origin, h = terrainHeight(t)+terrainCapOffset+.0035;
     if (t.terrain === "shallow" || t.terrain === "deep") {
       for (const [dx,dz] of directions) {
         const tx = t.x+dx, tz = t.y+dz, next = tz*size+tx;
-        if (tx<0 || tx>=size || tz<0 || tz>=size || !visible.has(next)) continue;
+        if (tx<0 || tx>=size || tz<0 || tz>=size || !explored.has(next)) continue;
         const terrain = game.tiles[next].terrain;
         if (terrain === "shallow" || terrain === "deep") continue;
-        band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.085);
+        band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.085,light);
       }
     }
     // The distributed stalks and field-edge buildings leave the middle open.
@@ -87,7 +93,7 @@ export function groundMarks(game: GameState, tileIds: readonly number[], visible
       t.terrain === "forest" || t.terrain === "mountain" ? .426 :
         t.lighthouse || t.ruin || getVisibleResource(game,t,0) ? .30 : 0;
     if (sizeOfShadow) {
-      band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2);
+      band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2,light);
     }
   }
   return {
@@ -97,9 +103,12 @@ export function groundMarks(game: GameState, tileIds: readonly number[], visible
 }
 
 const vertexShader = `
+  attribute float light;
+  varying float brightness;
   varying vec2 st;
   varying vec2 world;
   void main(){
+    brightness=light;
     st=uv;
     world=position.xz;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -108,10 +117,11 @@ const vertexShader = `
 const shadow = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexShader,
   fragmentShader: `
+    varying float brightness;
     varying vec2 st;
     void main(){
       float d = length(vec2(st.x, st.y*2.-1.));
-      gl_FragColor=vec4(.018,.046,.093,(1.-smoothstep(.34,1.,d))*.265);
+      gl_FragColor=vec4(vec3(.018,.046,.093)*brightness,(1.-smoothstep(.34,1.,d))*.265);
       #include <colorspace_fragment>
     }
   `,
@@ -120,6 +130,7 @@ const shadow = new THREE.ShaderMaterial({
 const foam = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexShader,
   fragmentShader: `
+    varying float brightness;
     varying vec2 st;
     varying vec2 world;
     void main() {
@@ -128,7 +139,7 @@ const foam = new THREE.ShaderMaterial({
       float wash = 1.-smoothstep(.07,.76,y);
       float lip = 1.-smoothstep(.02,.125,abs(.54-y));
       float alpha = (.54*wash + lip*.49) * (1.-smoothstep(.78,1.,abs(st.x)));
-      gl_FragColor = vec4(.75,1.,.98,alpha);
+      gl_FragColor = vec4(vec3(.75,1.,.98)*brightness,alpha);
       #include <colorspace_fragment>
     }
   `,
@@ -136,11 +147,11 @@ const foam = new THREE.ShaderMaterial({
 
 /** Two transparent draws for the current viewport. Keeps objects grounded
  * even on devices where the actual directional shadow map is disabled. */
-export function BoardWeather({ game, tileIds, visible }: {
-  game: GameState; tileIds: readonly number[]; visible: ReadonlySet<number>;
+export function BoardWeather({ game, tileIds, explored, sight }: {
+  game: GameState; tileIds: readonly number[]; explored: ReadonlySet<number>; sight?: ReadonlySet<number>;
 }) {
   const previous = useRef<GroundMarks | undefined>(undefined);
-  const marks = useMemo(() => groundMarks(game,tileIds,visible,previous.current),[game,tileIds,visible]);
+  const marks = useMemo(() => groundMarks(game,tileIds,explored,previous.current,sight),[game,tileIds,explored,sight]);
   useLayoutEffect(() => { previous.current = marks; },[marks]);
   const { surf, shadows } = marks;
   useEffect(() => () => surf.dispose(),[surf]);

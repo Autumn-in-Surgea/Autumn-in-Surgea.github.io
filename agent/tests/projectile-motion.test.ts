@@ -266,15 +266,20 @@ describe("visible AI journeys", () => {
     const before = battlefield();
     const ship = addUnit(before, 0, "juggernaut", 3, 3);
     ship.carried = { type: "giant", maxHp: 40, veteran: false, kills: 0 };
-    before.tiles[3 * before.options.size + 3].terrain = "shallow";
+    const origin = ship.y * before.options.size + ship.x;
+    before.tiles[origin].terrain = "shallow";
     const target = addUnit(before, 1, "warrior", 4, 3);
     target.hp = 1;
     const adjacent = addUnit(before, 1, "warrior", 5, 3);
     updateVisibility(before);
+    const stompTile = adjacent.y * before.options.size + adjacent.x;
+    expect(before.players[0].visible).not.toContain(stompTile);
     const command = { type: "ATTACK", unitId: ship.id, targetId: target.id } as const;
     const hit = applyAction(before, command);
     expect(hit.ok).toBe(true);
-    expect(hit.state.players[0].visible).not.toContain(3 * before.options.size + 3);
+    expect(hit.state.units.find(u => u.id === ship.id)).toMatchObject({ x: 4, y: 3, type: "giant" });
+    // The landed unit still surveys the adjacent water and now spots the second defender.
+    expect(hit.state.players[0].visible).toEqual(expect.arrayContaining([origin, stompTile]));
     rememberCombatEvents(hit.state, hit.state.events, observeMoves(before, hit.state, command));
     const { strikes, journeys } = planEncounter(before, hit.state);
     const [contact, stomp] = strikes;

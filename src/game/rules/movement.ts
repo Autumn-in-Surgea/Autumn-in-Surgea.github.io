@@ -118,12 +118,6 @@ export function friendlyRoadClaims(s: GameState, owner: number): Map<number, Uni
   return claims;
 }
 
-/** A sight projection spends a fresh movement allowance on the same terrain
- * as a move. It ignores fog, action flags, blockers and zones of control. */
-export function getUnitSightTiles(s: GameState, unit: Unit, occupancy: ReadonlyMap<number, Unit> = friendlyRoadClaims(s, unit.owner)): number[] {
-  return searchMovement(s, unit, false, false, { occupancy, known: undefined, sight: true }).reachable;
-}
-
 /** Shared weighted search for movement highlighting, sight and animation routes. */
 export function searchMovement(
   s: GameState,

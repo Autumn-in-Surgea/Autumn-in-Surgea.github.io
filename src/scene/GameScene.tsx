@@ -60,7 +60,7 @@ import type { PresentedUnit } from "./motion";
 import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { BOARD_UNIT_RENDER_ORDER, heroLabelShift, unitHealthAnchor } from "./unitModels";
 import { SelectionHalo, SquareOutline } from "./boardHighlights";
-import { ForeignTerritory, foreignTerritoryBrightness, isForeignTerritory, OutsideSight, outsideSightBrightness } from "./territoryMaterials";
+import { OutsideSight, sightBrightness } from "./territoryMaterials";
 import type { PlaybackStep } from "../store/actionPlayback";
 import {
   boardNumberFontSize, cityNameplateAnchor, cityNameplateDetails, drawCityDetails, measureCityDetails,
@@ -97,7 +97,6 @@ export interface GameSceneProps {
   reducedMotion?: boolean;
   showCityDetails?: boolean;
   showResourceHints?: boolean;
-  showBorders?: boolean;
   showVision?: boolean;
   preview?: boolean;
   editor?: {
@@ -762,17 +761,14 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
         top.setMatrixAt(i, matrix);
         moved = true;
       }
-      const dark = known && isForeignTerritory(tile.owner);
-      const wasDark = wasKnown && isForeignTerritory(old.owner);
-      const dimmed = known && !!sight && !sight.has(tile.id);
-      const wasDimmed = wasKnown && !!previous?.sight && !previous.sight.has(old.id);
+      const light = known ? sightBrightness(tile.id, sight) : 1;
+      const wasLight = wasKnown ? sightBrightness(old.id, previous?.sight) : 1;
       const field = !!fields?.has(tile.id);
       if (!old || old.id !== tile.id || field !== !!previous?.fields?.has(old.id) ||
-        known !== wasKnown || dark !== wasDark || dimmed !== wasDimmed ||
+        known !== wasKnown || light !== wasLight ||
         (known && (old.terrain !== tile.terrain || old.terrainVariant !== tile.terrainVariant))) {
         const fleck = ((tile.x * 73 + tile.y * 129 + tile.x * tile.y * 17) % 19) - 9;
-        const brightness = (dimmed ? outsideSightBrightness : dark ? foreignTerritoryBrightness : 1) *
-          (known ? 1 + fleck * .0015 : 1);
+        const brightness = light * (known ? 1 + fleck * .0015 : 1);
         const shell = boardShell(tile, known);
         base.setColorAt(i, color.set(shell.plinthColor).multiplyScalar(brightness));
         top.setColorAt(i, color.set(known && field ? quietSurface(tile, true) : shell.color).multiplyScalar(brightness));
@@ -934,13 +930,11 @@ const TileView = memo(function TileView({
     >
       {explored && (
         <group position={[0, surface + terrainCapOffset, 0]}>
-          <ForeignTerritory.Provider value={isForeignTerritory(tile.owner)}>
-            <OutsideSight.Provider value={dimmed}>
-              {city ? <CitySiegeScenery startsAt={siegeStart} tileId={tile.id} reducedMotion={reducedMotion}>
-                {scenery}
-              </CitySiegeScenery> : scenery}
-            </OutsideSight.Provider>
-          </ForeignTerritory.Provider>
+          <OutsideSight.Provider value={dimmed}>
+            {city ? <CitySiegeScenery startsAt={siegeStart} tileId={tile.id} reducedMotion={reducedMotion}>
+              {scenery}
+            </CitySiegeScenery> : scenery}
+          </OutsideSight.Provider>
           {showCityNames && city?.name && (
             <Label
               kind="city"
@@ -1088,7 +1082,6 @@ function AnimatedUnit({
           color={color}
           playerOwned={unit.owner === 0}
           actionsSpent={actionsSpent}
-          foreignTerritory={isForeignTerritory(tile.owner)}
         />
       </group>
       <group ref={label}>
@@ -1421,7 +1414,6 @@ function World({
   reducedMotion = false,
   showCityDetails = false,
   showResourceHints = true,
-  showBorders = true,
   showVision = false,
   preview: previewMode = false,
   editor,
@@ -1449,6 +1441,7 @@ function World({
       new Set(preview ? game.tiles.map((t) => t.id) : game.players[0].visible),
     [game.tiles, game.players, preview],
   );
+  const sight = showVision && !preview ? visible : undefined;
   const previewingSwap = swapTargetTile !== null;
   const movable = useMemo(() => new Set(previewingSwap ? [] : reachable), [previewingSwap, reachable]);
   const availableUnits = useMemo(
@@ -1684,16 +1677,16 @@ function World({
           <BoardTiles
             game={game}
             explored={explored}
-            sight={showVision && !preview ? visible : undefined}
+            sight={sight}
             offset={offset}
             onClick={onTileClick}
             onHover={setHoveredTile}
           />
         </group>
-        {!view.simple && <BoardWeather game={game} tileIds={view.ids} visible={explored} />}
-        {!view.simple && <TerrainInlays game={game} tileIds={view.ids} visible={explored} />}
+        {!view.simple && <BoardWeather game={game} tileIds={view.ids} explored={explored} sight={sight} />}
+        {!view.simple && <TerrainInlays game={game} tileIds={view.ids} explored={explored} sight={sight} />}
         {!preview && <ShippingLanes game={game} explored={explored} />}
-        {showBorders && <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />}
+        <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />
         {editor?.outline && <CityTerritoryOutline territory={editor.outline} explored={explored} size={game.options.size} />}
         {selectedCity && <CityTerritoryOutline territory={selectedCity.territory} explored={explored} size={game.options.size} />}
         {displayTiles.map((tile) => (
@@ -1718,7 +1711,7 @@ function World({
             editor={!!editor}
             checkResourceAvailability={!preview && game.status === "playing" && game.currentPlayer === 0}
             showResourceHints={showResourceHints}
-            dimmed={showVision && !preview && !visible.has(tile.id)}
+            dimmed={sightBrightness(tile.id, sight) < 1}
             city={tile.cityId ? cityById.get(tile.cityId) : undefined}
             cuts={tile.cityId ? cuts : undefined}
             siegeStart={tile.cityId ? siegeStarts.get(tile.cityId) : undefined}

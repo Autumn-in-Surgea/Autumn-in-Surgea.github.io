@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { applyAction, getAvailableActions, getPendingUpgradeCity, getUpgradeRewards, runAiTurnDetailed } from "../../src/game";
+import { applyAction, getActiveUpkeep, getAvailableActions, getPendingUpgradeCity, getUpgradeRewards, runAiTurnDetailed } from "../../src/game";
 import type { City, Reward } from "../../src/game/types";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { SelectionControls } from "../../src/ui/SelectionControls";
@@ -55,10 +55,28 @@ describe("mandatory city upgrade choices", () => {
       game, city, tileId: city.y * game.options.size + city.x, hasDestinations: false,
       onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
     }));
-    for (const name of ["探索者", "城墙", "边界扩张", "公园", "装甲汽车"])
+    for (const name of ["探索者", "城墙", "边界扩张", "公园", "近卫装甲师"])
       expect(html).toContain(`aria-label="${name}，`);
+    expect(html).toContain('aria-label="近卫装甲师，维护 3 星/回合"');
     expect(html).not.toContain('aria-label="工坊，');
     expect(html).not.toContain("可重复");
+  });
+
+  it("shows the time and rate of each order and charges for deployed armor immediately", () => {
+    const game = battlefield(), city = game.cities[0];
+    game.options.quickMode = false;
+    const html = renderToStaticMarkup(createElement(SelectionControls, {
+      game, city, tileId: city.y * game.options.size + city.x, hasDestinations: false,
+      onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
+    }));
+    expect(html).toContain("国民步兵，2 星，即时出场，交付后维护费每回合 1 星");
+    expect(html).toContain("工兵，3 星，即时出场，交付后维护费每回合 2 星");
+    expect(html).toContain("炮兵，8 星，需 3 回合，交付后维护费每回合 2 星");
+    queueLevels(city, 5);
+    const deployed = applyAction(game, { type: "CITY_REWARD", cityId: city.id, reward: "giant" }).state;
+    expect(getActiveUpkeep(deployed, 0)).toBe(3);
+    const ended = applyAction(deployed, { type: "END_TURN" }).state;
+    expect(ended.players[0].resources).toBe(game.players[0].resources - 3);
   });
 
   it("keeps one-time choices with the city when it changes hands", () => {

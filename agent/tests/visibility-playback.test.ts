@@ -140,7 +140,7 @@ describe("可见行动与跨回合事件", () => {
     s.options.quickMode = false;
     if (observed) addUnit(s, 0, "warrior", 9, 10);
     updateVisibility(s);
-    let { after } = play(s, { type: "TRAIN", cityId: s.cities[1].id, unitType: "defender" });
+    let { after } = play(s, { type: "TRAIN", cityId: s.cities[1].id, unitType: "archer" });
     for (let i = 0; i < 6; i++) {
       const step = play(after, { type: "END_TURN" }, true);
       if (step.after.units.some(unit => unit.owner === 1)) {

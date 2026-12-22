@@ -50,13 +50,9 @@ describe("占村后的驻属名额", () => {
     expect(getCityStats(captured, captured.cities[2])).toMatchObject({ units: 1, capacity: 2 });
     const ordered = act(captured, train);
     expect(ordered.round).toBe(full.round);
-    if (!quickMode) {
-      expect(unitAt(ordered, home)).toBeUndefined();
-      expect(ordered.cities[0].training?.readyRound).toBe(full.round + 1);
-    }
-    const reinforced = quickMode ? ordered : nextRound(ordered);
-    expect(unitAt(reinforced, home)?.homeCityId).toBe(home.id);
-    expect(getCityStats(reinforced, reinforced.cities[0]).units).toBe(2);
+    expect(ordered.cities[0].training).toBeUndefined();
+    expect(unitAt(ordered, home)?.homeCityId).toBe(home.id);
+    expect(getCityStats(ordered, ordered.cities[0]).units).toBe(2);
     expect(unitAt(full, village)?.homeCityId).toBe(home.id);
   });
 

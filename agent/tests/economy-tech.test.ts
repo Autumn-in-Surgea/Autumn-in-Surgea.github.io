@@ -81,13 +81,8 @@ describe("standard economy and city reward levels", () => {
     });
     expect(result.ok).toBe(true);
     expect(result.state.players[0].resources).toBe(98);
-    if (!quickMode) {
-      expect(result.state.units).toHaveLength(0);
-      expect(result.state.cities[0].training).toMatchObject({ unitType: "warrior", readyRound: game.round + 1 });
-    }
-    const ready = quickMode ? result.state :
-      applyAction(applyAction(result.state, { type: "END_TURN" }).state, { type: "END_TURN" }).state;
-    expect(ready.units[0]).toMatchObject({ type: "warrior", hp: 10, moved: quickMode, attacked: quickMode });
+    expect(result.state.cities[0].training).toBeUndefined();
+    expect(result.state.units[0]).toMatchObject({ type: "warrior", hp: 10, moved: true, attacked: true });
     expect(
       applyAction(result.state, {
         type: "TRAIN",

@@ -89,7 +89,7 @@ describe("永久地图与实时视野", () => {
     expect(isUnitVisible(attacked, corner, 0)).toBe(false);
   });
 
-  it("山地扩大探索半径，实时视野取决于可达范围，地图边缘不会绕到另一侧", () => {
+  it("登山扩大探索和实时视野，地图边缘不会绕到另一侧", () => {
     const s = battlefield();
     s.players[0].explored = [];
     const regular = addUnit(s, 0, "warrior", 5, 5);
@@ -108,8 +108,14 @@ describe("永久地图与实时视野", () => {
     expect(getUnitVision(s, regular)).toBe(2);
     expect(getUnitVision(s, lookout)).toBe(2);
     expect(s.players[0].explored).toContain(at(7, 7));
+    expect(isUnitVisible(s, target, 0)).toBe(true);
+    expect(s.players[0].visible).toHaveLength(9 + 25 + 9);
+    expect(getUnitSightTiles(s, regular)).toHaveLength(25);
+    expect(getUnitSightTiles(s, lookout)).toHaveLength(9);
+    tileAt(s, regular).terrain = "plain";
+    updateVisibility(s);
     expect(isUnitVisible(s, target, 0)).toBe(false);
-    expect(s.players[0].visible).toHaveLength(9 + 9 + 9);
+    expect(s.players[0].explored).toContain(at(7, 7));
   });
 
   it("侦察重叠时最后一人离开才失去目标，攻击预览、执行和 AI 采用相同判定", () => {

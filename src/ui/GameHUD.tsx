@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, Map, ScanEye, Settings2, Trophy, Undo2, UsersRound, X } from "lucide-react";
+import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, ScanEye, Settings2, Trophy, Undo2, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
 import type { Action, GameState, HeroId, Unit } from "../game/types";
 import { getNation } from "../nations/registry";
@@ -34,7 +34,7 @@ export function GameHUD({
 }: Props) {
   const {
     selectedTile, busy, playbackStep, eventNotice, aiError,
-    advanceAI, select, showHints, showBorders, showVision, updateSettings, notice, setNotice, canUndo, undo,
+    advanceAI, select, showHints, showVision, updateSettings, notice, setNotice, canUndo, undo,
   } = useGameStore(useShallow(state => ({
     selectedTile: state.selectedTile,
     busy: state.busy,
@@ -44,7 +44,6 @@ export function GameHUD({
     advanceAI: state.advanceAI,
     select: state.select,
     showHints: state.settings.showHints,
-    showBorders: state.settings.showBorders,
     showVision: state.settings.showVision,
     canUndo: state.canUndo,
     undo: state.undo,
@@ -168,8 +167,6 @@ export function GameHUD({
           </section>
         </div>
         <nav className="hud-command-inner" aria-label="对局菜单">
-          <HudAction icon={Map} label="国界" ariaLabel="国家边界" title="国家边界"
-            pressed={showBorders} onClick={() => updateSettings({ showBorders: !showBorders })} />
           <HudAction icon={ScanEye} label="视野" ariaLabel="单位视野" title="压暗视野外的地块"
             pressed={showVision} onClick={() => updateSettings({ showVision: !showVision })} />
           <HudAction icon={Handshake} label="外交" onClick={onDiplomacy}

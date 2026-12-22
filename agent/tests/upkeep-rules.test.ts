@@ -35,24 +35,24 @@ function upkeepBattlefield(): GameState {
 }
 
 describe("unit upkeep", () => {
-  it("charges one per regular unit regardless of tier, and nothing in quick mode and legacy games", () => {
+  it("charges each unit's rate, and nothing in quick mode and legacy games", () => {
     const game = upkeepBattlefield();
     const fees: Record<UnitType, number> = {
       warrior: 1,
       rider: 1,
-      defender: 1,
+      defender: 2,
       archer: 1,
-      swordsman: 1,
-      catapult: 1,
+      swordsman: 3,
+      catapult: 2,
       knight: 1,
       mindBender: 1,
       cloak: 1,
       dagger: 0,
-      giant: 0,
+      giant: 3,
       raft: 0,
-      scout: 1,
-      rammer: 1,
-      bomber: 1,
+      scout: 2,
+      rammer: 2,
+      bomber: 3,
       juggernaut: 0,
       dinghy: 0,
       pirate: 0,
@@ -77,23 +77,23 @@ describe("unit upkeep", () => {
     const raft = addUnit(game, 0, "raft", 2, 2);
     Object.assign(tileAt(game, raft), { terrain: "shallow", building: "port" });
     raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
-    expect(getUnitTrainingRounds(game, "knight")).toBe(1);
-    const training = apply(game, { type: "TRAIN", cityId: city.id, unitType: "knight" });
-    const planned = apply(training, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" });
+    expect(getUnitTrainingRounds(game, "swordsman")).toBe(1);
+    const training = apply(game, { type: "TRAIN", cityId: city.id, unitType: "swordsman" });
+    const planned = apply(training, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "rammer" });
     const balance = planned.players[0].resources;
-    expect(getPendingUpkeep(planned, 0)).toBe(2);
+    expect(getPendingUpkeep(planned, 0)).toBe(5);
     expect(getPendingUpkeep(planned, 1)).toBe(0);
     expect(getActiveUpkeep(planned, 0)).toBe(0);
     expect(getSpendableStars(planned, 0)).toBe(balance);
-    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_TRAINING", cityId: city.id }), 0)).toBe(1);
-    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id }), 0)).toBe(1);
+    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_TRAINING", cityId: city.id }), 0)).toBe(2);
+    expect(getPendingUpkeep(apply(planned, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id }), 0)).toBe(3);
     const opponentTurn = apply(planned, END);
     expect(opponentTurn.players[0].resources).toBe(balance);
     const delivered = apply(opponentTurn, END);
     expect(getPendingUpkeep(delivered, 0)).toBe(0);
-    expect(getActiveUpkeep(delivered, 0)).toBe(2);
+    expect(getActiveUpkeep(delivered, 0)).toBe(5);
     expect(delivered.players[0].resources).toBe(balance + 4);
-    expect(apply(delivered, END).players[0].resources).toBe(balance + 4 - 2);
+    expect(apply(delivered, END).players[0].resources).toBe(balance + 4 - 5);
   });
 
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {
@@ -118,7 +118,7 @@ describe("unit upkeep", () => {
       expect(next.units.find((candidate) => candidate.id === unit.id)?.upkeep).toBeUndefined();
     }
     expect(getActiveUpkeep(next, 0)).toBe(2);
-    expect(getActiveUpkeep(next, 1)).toBe(1);
+    expect(getActiveUpkeep(next, 1)).toBe(3);
   });
 
   it("keeps the original recruitment priority after a unit changes owner", () => {

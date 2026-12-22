@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import {
   ArrowLeftRight, ArrowUpRight, Award, Building2, Binoculars, BriefcaseMedical, ChartNoAxesColumnIncreasing, Compass, Crosshair, Eye, Feather, Flag,
   Footprints, Hammer, Heart, PersonStanding, RotateCcw, Route, Shield, Shovel, Sprout, Swords,
-  Target, Trash2, Trees, Truck, UsersRound, Waves, Zap,
+  Target, Trash2, Trees, UsersRound, Waves, Zap, createLucideIcon,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -81,6 +81,11 @@ const resourceNames: Record<Resource, string> = {
   fish: "鱼",
   starfish: "海星",
 };
+const InfantryTank = createLucideIcon("InfantryTank", [
+  ["path", { d: "M6 11V8a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3M16 8h6M10 5V3", key: "turret" }],
+  ["rect", { x: "2", y: "11", width: "20", height: "9", rx: "4.5", key: "tracks" }],
+  ["path", { d: "M7 15.5h.01M12 15.5h.01M17 15.5h.01", strokeWidth: "3", key: "wheels" }],
+]);
 const unitIcons: Record<UnitType, LucideIcon> = {
   warrior: PersonStanding,
   rider: Zap,
@@ -92,7 +97,7 @@ const unitIcons: Record<UnitType, LucideIcon> = {
   mindBender: BriefcaseMedical,
   cloak: Binoculars,
   dagger: Footprints,
-  giant: Truck,
+  giant: InfantryTank,
   raft: Waves,
   scout: Compass,
   rammer: Waves,
@@ -109,7 +114,7 @@ const rewards: Record<Reward, { title: string; note: string; icon: LucideIcon }>
   population: { title: "城市发展度", note: "+3", icon: ChartNoAxesColumnIncreasing },
   territory: { title: "边界扩张", note: "领土扩大 1 格", icon: Flag },
   park: { title: "公园", note: "+250 分", icon: Trees },
-  giant: { title: UNITS.giant.name, note: "部署 1 辆", icon: unitIcons.giant },
+  giant: { title: UNITS.giant.name, note: "立即部署", icon: unitIcons.giant },
 };
 
 interface Command {
@@ -220,10 +225,10 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
 }
 
 function orderTerms(game: GameState, type: UnitType, rounds: number, cost: number) {
-  if (game.options.quickMode !== false) return {};
-  const timing = rounds === 0 ? "即时出场" : `需 ${rounds} 回合`;
+  if (game.options.quickMode !== false) return { cost };
   return {
-    secondaryText: cost < 0 ? `${timing} · 返还 ${-cost} 星` : timing,
+    cost,
+    secondaryText: rounds === 0 ? "即时出场" : `需 ${rounds} 回合`,
     upkeep: getUnitUpkeep(game, { type }),
   };
 }
@@ -244,7 +249,6 @@ function navalCommands(game: GameState, unit: Unit): Command[] {
       action: { type: "UPGRADE_NAVAL", unitId, unitType },
       label: def.name,
       icon: unitIcons[unitType],
-      cost: cost > 0 ? cost : undefined,
       ...orderTerms(game, unitType, getUnitTrainingRounds(game, unitType), cost),
     });
   }
@@ -272,7 +276,6 @@ function cityCommands(game: GameState, city: City) {
       action: { type: "TRAIN", cityId: city.id, unitType: def.id },
       label: training ? `改训${def.name}` : def.name,
       icon: unitIcons[def.id],
-      cost: cost > 0 ? cost : undefined,
       note: def.description,
       ...orderTerms(game, def.id, rounds, cost),
     });
@@ -408,7 +411,8 @@ export function SelectionControls({
     const reason = game.status !== "playing" ? "对局已结束。"
       : !canAct ? "等待己方回合。" : validateAction(observed, action);
     const fee = upkeep !== undefined ? `交付后维护费每回合 ${upkeep} 星` : undefined;
-    const ariaLabel = [label, cost ? `${cost} 星` : undefined, secondaryText, fee]
+    const price = cost ? (cost < 0 ? `返还 ${-cost} 星` : `${cost} 星`) : undefined;
+    const ariaLabel = [label, price, secondaryText, fee]
       .filter(Boolean).join("，");
     const tooltip = selectedCity && fee ? [reason ?? note, fee].filter(Boolean).join("\n") : reason ?? note;
     return (
@@ -416,12 +420,12 @@ export function SelectionControls({
         key={JSON.stringify(action)}
         icon={icon}
         label={label}
-        badge={cost ? <Cost value={cost} /> : undefined}
+        badge={cost ? <>{cost < 0 && "退"}<Cost value={Math.abs(cost)} /></> : undefined}
         ariaLabel={ariaLabel}
         title={tooltip}
         variant={variant}
         secondaryText={secondaryText}
-        upkeep={commonUpkeep === undefined ? upkeep : undefined}
+        upkeep={upkeep}
         disabled={reason !== null}
         onClick={() => onCommand(action)}
       />
@@ -460,12 +464,9 @@ export function SelectionControls({
     : unitVisible?.owner === 0 && unitVisible.upkeep === "reactivation"
       ? "本回合未激活将解散" : undefined;
   const refit = unitVisible?.owner === 0 ? unitVisible.navalTraining : undefined;
-  const refitStatus = refit ? <>改装{UNITS[refit.unitType].name} · 剩余 <AnimatedNumber value={refit.readyRound - game.round} /> 回合</> : undefined;
-  const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus ?? refitStatus;
+  const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus;
   const choices = selectedCity?.owner === 0 ? getUpgradeRewards(selectedCity) : [];
-  // Show each rate on its own order when the available types differ.
-  const rates = commands.flatMap(order => order.upkeep === undefined ? [] : [order.upkeep]);
-  const commonUpkeep = rates.every(rate => rate === rates[0]) ? rates[0] : undefined;
+  const armorUpkeep = getUnitUpkeep(game, { type: "giant" });
 
   return (
     <>
@@ -479,7 +480,7 @@ export function SelectionControls({
               action: { type: "CITY_REWARD", cityId: selectedCity.id, reward },
               label: rewards[reward].title,
               icon: rewards[reward].icon,
-              secondaryText: rewards[reward].note,
+              secondaryText: reward === "giant" && armorUpkeep ? `维护 ${armorUpkeep} 星/回合` : rewards[reward].note,
               variant: "accent",
             }))}
           </div>
@@ -495,10 +496,10 @@ export function SelectionControls({
           <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "点选其他地块")}</span>
         )}
       </div>}
-      {!selectedCity && commonUpkeep ? (
-        <div className="hud-order-fee">
-          <span>交付后维护费 / 单位</span>
-          <strong><AnimatedNumber value={commonUpkeep} /> 星/回合</strong>
+      {refit ? (
+        <div className="hud-order-fee" aria-label="当前改装计划">
+          <span>改装{UNITS[refit.unitType].name} · 剩余 <AnimatedNumber value={refit.readyRound - game.round} /> 回合</span>
+          <strong>交付后维护 <AnimatedNumber value={getUnitUpkeep(game, { type: refit.unitType })} /> 星/回合</strong>
         </div>
       ) : !selectedCity && occupier !== null && (
         <div className="hud-order-fee story-occupation">

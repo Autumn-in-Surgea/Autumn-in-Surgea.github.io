@@ -18,7 +18,7 @@ function ally(game: GameState) {
   game.players[1].peaceWith = [0];
 }
 
-describe("按整回合可达范围提供单位视野", () => {
+describe("单位视野合并探雾范围和整回合可达格", () => {
   it.each(["free", "fair", "story"] as const)("%s 骑兵看穿封锁和控制区，移动、攻击和换回合不缩小视野", scenario => {
     const s = battlefield();
     s.options.scenario = scenario;
@@ -44,17 +44,22 @@ describe("按整回合可达范围提供单位视野", () => {
     expect(s.players[0].explored).toContain(at(7, 5));
   });
 
-  it("无单位干扰时，森林、山地、桥梁和道路与移动共用消耗和通行限制", () => {
+  it("邻格不可通行也能看见，视野向外延伸时仍受地形、科技和道路影响", () => {
     const s = battlefield();
     const rider = addUnit(s, 0, "rider", 4, 5);
     const origin = at(4, 5), middle = at(5, 5), far = at(6, 5);
     s.players[0].technologies = [];
     for (const t of s.tiles) if (t.x === 5) t.terrain = "mountain";
-    const verify = (seesMiddle: boolean, seesFar: boolean) => {
-      const sight = new Set(getUnitSightTiles(s, rider));
-      expect(sight).toEqual(new Set([origin, ...getReachableTiles(s, rider.id)]));
-      expect(sight.has(middle)).toBe(seesMiddle);
-      expect(sight.has(far)).toBe(seesFar);
+    const adjacent = s.tiles.filter(t => Math.abs(t.x - rider.x) <= 1 && Math.abs(t.y - rider.y) <= 1);
+    const verify = (canCross: boolean, seesFar: boolean) => {
+      const sight = getUnitSightTiles(s, rider);
+      const reachable = getReachableTiles(s, rider.id);
+      const expected = new Set([...adjacent.map(t => t.id), ...reachable]);
+      expect(new Set(sight)).toEqual(expected);
+      expect(sight.length).toBe(expected.size);
+      expect(sight).toContain(middle);
+      expect(reachable.includes(middle)).toBe(canCross);
+      expect(sight.includes(far)).toBe(seesFar);
     };
     verify(false, false);
     s.players[0].technologies = ["climbing"];
@@ -73,7 +78,8 @@ describe("按整回合可达范围提供单位视野", () => {
     const s = battlefield();
     s.players[0].technologies = [];
     const rider = addUnit(s, 0, "rider", 3, 5);
-    const guard = addUnit(s, 1, terrain === "mountain" ? "warrior" : "raft", 4, 4);
+    const guard = addUnit(s, 1, terrain === "mountain" ? "warrior" : "raft", 5, 4);
+    s.tiles[at(5, 4)].terrain = terrain;
     s.tiles[at(4, 4)].terrain = terrain;
     s.tiles[at(4, 6)].terrain = "mountain";
     updateVisibility(s);
@@ -84,10 +90,12 @@ describe("按整回合可达范围提供单位视野", () => {
     const result = applyAction(s, action);
     expect(result.ok).toBe(true);
     expect(observeMoves(s, result.state, action)[0].path).toEqual([at(3, 5), at(4, 5), at(5, 5)]);
-    // A new watch post spots the enemy, who now exerts control.
-    addCity(s, 3, 3, 0);
+    // The guard enters the rider's exploration square on impassable terrain.
+    guard.x = 4;
     updateVisibility(s);
     expect(isUnitVisible(s, guard, 0)).toBe(true);
+    expect(observe(s).enemies).toContain(guard);
+    expect(getUnitSightTiles(s, rider)).toContain(action.to);
     expect(getReachableTiles(s, rider.id)).not.toContain(action.to);
     expect(canApplyAction(s, action)).toBe(false);
   });
@@ -240,16 +248,26 @@ describe.each(["scout", "bomber"] as const)("%s 水上限定", type => {
     expect([...field.keys()].every(id => isWater(s.tiles[id]))).toBe(true);
   });
 
-  it("岸上目标需要友军观察，获得视野后可正常炮击，射击后保留舰型和位置", () => {
+  it("战舰可自行发现探雾范围内的岸上目标，射击后保留舰型和位置", () => {
     const { s, ship } = atSea();
-    const target = addUnit(s, 1, "warrior", 5, 6);
+    const target = addUnit(s, 1, "warrior", 5, type === "scout" ? 7 : 6);
     updateVisibility(s);
-    expect(getAttackTargets(s, ship.id)).toEqual([]);
-    addUnit(s, 0, "warrior", 5, 7);
-    updateVisibility(s);
+    expect(getReachableTiles(s, ship.id)).not.toContain(at(target.x, target.y));
     expect(getAttackTargets(s, ship.id)).toContain(target);
     const shot = applyAction(s, { type: "ATTACK", unitId: ship.id, targetId: target.id });
     expect(shot.ok, shot.error).toBe(true);
     expect(shot.state.units.find(u => u.id === ship.id)).toMatchObject({ x: 5, y: 5, type });
   });
+});
+
+it("炮舰射程内超出探雾和通航范围的岸上目标仍须友军观察", () => {
+  const s = battlefield();
+  const ship = addUnit(s, 0, "bomber", 5, 5);
+  s.tiles[at(5, 5)].terrain = "shallow";
+  const target = addUnit(s, 1, "warrior", 5, 8);
+  updateVisibility(s);
+  expect(getAttackTargets(s, ship.id)).toEqual([]);
+  addUnit(s, 0, "warrior", 5, 9);
+  updateVisibility(s);
+  expect(getAttackTargets(s, ship.id)).toContain(target);
 });

@@ -208,7 +208,8 @@ describe("通路与城市发展度", () => {
   it("常规模式的高阶训练在断路期间照常交付", () => {
     const initial = newGame({ scenario: "story", civilization: "imperia", quickMode: false });
     const c = town(initial, "柳梁");
-    const result = applyAction(initial, { type: "TRAIN", cityId: c.id, unitType: "defender" });
+    initial.players[0].technologies.push("mathematics");
+    const result = applyAction(initial, { type: "TRAIN", cityId: c.id, unitType: "catapult" });
     expect(result.ok, result.error).toBe(true);
     let s = result.state;
     const order = town(s, c.name).training!;
@@ -216,7 +217,7 @@ describe("通路与城市发展度", () => {
     while (s.round < order.readyRound) s = nextRound(s);
     expect(view(s, c.name)).toMatchObject(blocked);
     expect(town(s, c.name).training).toBeUndefined();
-    expect(unitAt(s, c)).toMatchObject({ owner: 0, type: "defender" });
+    expect(unitAt(s, c)).toMatchObject({ owner: 0, type: "catapult" });
   });
 
   it("城中心被围停征，解围后按原等级收税", () => {

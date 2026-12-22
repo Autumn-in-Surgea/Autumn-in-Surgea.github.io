@@ -16,14 +16,14 @@ import { distance, generateMap, isWater, neighbors } from "../map/generate";
 import { openingNations, openingProfile } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
-import { getUnitVision, isUnitVisible, sightByPlayer } from "./sight";
+import { isUnitVisible, sightByPlayer } from "./sight";
 import {
   advanceRelations, initializeContacts, recordHostility, remember, revokeVisionSharing,
   setVisionSharing, sharesVisionWith, visionSharingError,
 } from "./relations";
-export { getUnitVision, isUnitVisible } from "./sight";
+export { getUnitSightTiles, getUnitVision, isUnitVisible } from "./sight";
 import { getReachableTiles, hasMovementAllowance, movementCost, movementIndex, searchMovement, travelsByWater } from "./movement";
-export { getMovement, getMovementPath, getReachableTiles, getUnitSightTiles, hasMovementAllowance, movementCost } from "./movement";
+export { getMovement, getMovementPath, getReachableTiles, hasMovementAllowance, movementCost } from "./movement";
 import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
 import { cityRates } from "./cityRates";
 import { getUpgradeRewards, oneTimeReward } from "./cityRewards";
@@ -346,8 +346,6 @@ export function updateVisibility(s: GameState): void {
     }
     const explored = new Set(p.explored);
     for (const id of p.visible) explored.add(id);
-    for (const unit of s.units)
-      if (unit.owner === p.id) reveal(s, explored, unit, getUnitVision(s, unit));
     // Expansion and diplomatic contact chart extra terrain only.
     for (const c of s.cities)
       if (c.owner === p.id && c.borderExpanded) reveal(s, explored, c, 2);

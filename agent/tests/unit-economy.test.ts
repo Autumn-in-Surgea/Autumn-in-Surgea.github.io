@@ -76,7 +76,7 @@ it("陆军训练与舰船改装独立排期，交付、存档、退款与 AI 预
 
 it("改成免维护的舰种时，预估节省原舰费用，交付后取消欠费状态", () => {
   UNITS.raft = { ...UNITS.raft, upkeep: 2 };
-  UNITS.scout = { ...UNITS.scout, upkeep: 0 };
+  UNITS.scout = { ...UNITS.scout, trainingRounds: 1, upkeep: 0 };
   const { game, unitId } = dockyard();
   game.players[0].allowOverspend = true;
   game.players[0].resources = UNITS.scout.cost;
@@ -96,7 +96,7 @@ it("改成即时交付的舰种时预留当回合维护差额并清除旧订单"
   UNITS.raft = { ...UNITS.raft, upkeep: 1 };
   const { game, unitId } = dockyard();
   game.players[0].resources = UNITS.bomber.cost + 2;
-  const ordered = apply(game, { type: "UPGRADE_NAVAL", unitId, unitType: "scout" });
+  const ordered = apply(game, { type: "UPGRADE_NAVAL", unitId, unitType: "rammer" });
   const change = { type: "UPGRADE_NAVAL", unitId, unitType: "bomber" } as const;
   expect(validateAction(ordered, change)).toContain("预留维护费");
   ordered.players[0].resources++;

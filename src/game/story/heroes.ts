@@ -43,7 +43,7 @@ export const HEROES = {
   },
   tangxu: {
     name: "唐栩", nation: "imperia", role: "先进技术研究所研究生", city: "中京", type: "rider",
-    skill: "巡回检修", description: "回合开始时，2 格内己方舰船和装甲汽车生命 +4。",
+    skill: "巡回检修", description: "回合开始时，2 格内己方舰船和近卫装甲师生命 +4。",
   },
   eirin: {
     name: "艾琳·维恩", nation: "nosta", role: "北江法政学院学生 · 档案志愿者", city: "丰化", type: "defender",

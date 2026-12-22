@@ -24,7 +24,7 @@
 | --- | --- |
 | 兵人 | [\_shared/pawns/](./_shared/pawns/) 缓存主体与阵营色两个网格。`sculpt.ts` 定义配色和几何，`body.ts` 装配身体，`arms.ts` 按手部位置调整肘和衣袖。 |
 | 头部 | `head.ts` 组合统一脸模、`hair.ts` 发型和各国 `headwear.ts` 帽饰。`serviceHats.ts` 提供工兵头灯帽、突击步兵钢盔和军官大檐帽。`face.ts` 绘制表情。 |
-| 陆军 | `land.ts` 按 `SOLE_Y` 对齐地面，组装野战炮队。`equipment.ts` 定义步兵持物、握点和弹道起点。`cavalry.ts` 装配轻骑兵的马刀及翼骑兵（`knight`）的羽翼与骑枪。`armoredCar.ts` 装配装甲汽车（`giant`）和随车军官。 |
+| 陆军 | `land.ts` 按 `SOLE_Y` 对齐地面，组装炮兵。`equipment.ts` 定义步兵持物、握点和弹道起点。`cavalry.ts` 装配轻骑兵的马刀及翼骑兵（`knight`）的羽翼与骑枪。`infantryTank.ts` 装配近卫装甲师（`giant`）的步兵坦克和车长。 |
 | 棋盘显示 | [unitMetrics.ts](../scene/unitMetrics.ts) 统一尺寸，[unitModels.tsx](../scene/unitModels.tsx) 将兵人和舰船缩至 0.9 倍。[UnitShadow.tsx](../scene/UnitShadow.tsx) 批量绘制陆地单位的贴地软阴影。 |
 | 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
 | 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityPlan.ts` 根据地图种子、城址与等级分配地块和楼型，`cityBlocks.ts` 搭建街区，`cityMasonry.ts` 提供共用构件与配色。[狄忒弥亚街楼](determia/blocks.ts)另含仓库、门楼和角楼。七级起沿用六级外观。 |

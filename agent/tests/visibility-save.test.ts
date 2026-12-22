@@ -134,19 +134,25 @@ describe("version-two snapshot validation", () => {
     Object.assign(snapshot.game.units[0], { type, upkeep });
     expect(() => deserializeGame(JSON.stringify(snapshot))).toThrow(/部队维护状态/);
   });
-  it("preserves unpaid warriors and releases exempt units from former upkeep in old saves", () => {
+  it("preserves unpaid warriors and tanks and releases exempt units from former upkeep in old saves", () => {
     const game = battlefield();
     game.options.quickMode = false;
     const warrior = addUnit(game, 0, "warrior", 3, 3);
     const giant = addUnit(game, 0, "giant", 4, 4);
+    game.tiles[5 * game.options.size + 5].terrain = "shallow";
+    const raft = addUnit(game, 0, "raft", 5, 5);
     warrior.upkeep = "suspended";
     giant.upkeep = "suspended";
     giant.upkeepTransferRound = game.round;
+    raft.upkeep = "suspended";
+    raft.upkeepTransferRound = game.round;
     const restored = deserializeGame(serializeGame(game));
     expect(restored.units.find(unit => unit.id === warrior.id)?.upkeep).toBe("suspended");
     const restoredGiant = restored.units.find(unit => unit.id === giant.id)!;
-    expect(restoredGiant.upkeep).toBeUndefined();
-    expect(restoredGiant.upkeepTransferRound).toBeUndefined();
+    expect(restoredGiant).toMatchObject({ upkeep: "suspended", upkeepTransferRound: game.round });
+    const restoredRaft = restored.units.find(unit => unit.id === raft.id)!;
+    expect(restoredRaft.upkeep).toBeUndefined();
+    expect(restoredRaft.upkeepTransferRound).toBeUndefined();
   });
   it("migrates missing terrain variants to the imperial pack regardless of tile owner", () => {
     const game = newGame({ civilization: "rina" });

@@ -285,12 +285,13 @@ describe('naval logistics and economic prerequisites', () => {
     expect(upgrade.actions.some(action => action.type === 'UPGRADE_NAVAL' && action.unitType === 'scout')).toBe(true);
     replay(state, upgrade);
   });
-  it('funds a one-turn refit and budgets its future upkeep before scheduling a second one', () => {
+  it.each([['sailing', 'scout'], ['ramming', 'rammer']] as const)('budgets two stars per ship when refitting with %s', (tech, type) => {
     const state = tactical();
     state.options.quickMode = false;
-    state.players[0].resources = 10;
-    state.players[0].technologies = ['fishing', 'sailing'];
-    state.cities[0].capitalOf = null; // Two stars per turn leave room for one refit and the reserve.
+    state.players[0].resources = 14;
+    state.players[0].technologies = ['fishing', tech];
+    state.cities[0].capitalOf = null;
+    expect(getIncome(state, 0)).toBe(2);
     for (const [x, y] of [[2,1], [2,2]]) {
       const tile = state.tiles[y * 12 + x];
       tile.terrain = 'shallow'; tile.building = 'port';
@@ -300,9 +301,14 @@ describe('naval logistics and economic prerequisites', () => {
     const result = runAiTurnDetailed(state);
     const orders = result.actions.filter(action => action.type === 'UPGRADE_NAVAL');
     expect(orders).toHaveLength(1);
-    expect(result.state.units.find(unit => unit.id === orders[0].unitId)).toMatchObject({
-      type: 'raft', navalTraining: { unitType: 'scout', readyRound: state.round + 1 },
-    });
+    const refit = result.state.units.find(unit => unit.id === orders[0].unitId);
+    expect(orders[0].unitType).toBe(type);
+    if (type === 'scout') {
+      expect(refit).toMatchObject({ type: 'scout', moved: true, attacked: true });
+      expect(refit?.navalTraining).toBeUndefined();
+    } else {
+      expect(refit).toMatchObject({ type: 'raft', navalTraining: { unitType: type, readyRound: state.round + 1 } });
+    }
     replay(state, result);
   });
   it('deliberately embarks at a port to approach a known city beyond an ocean barrier', () => {
@@ -408,7 +414,7 @@ describe('slow-mode maintenance decisions', () => {
     replay(state, result);
   });
 
-  it('queues a warrior only when recurring income has room for its upkeep', () => {
+  it('fields a warrior only when recurring income has room for its upkeep', () => {
     const state = tactical();
     state.options.quickMode = false;
     state.players[0].resources = 10;
@@ -424,7 +430,7 @@ describe('slow-mode maintenance decisions', () => {
     state.cities[0].incomeBonus = 1;
     const result = runAiTurnDetailed(state);
     expect(result.actions).toContainEqual({ type: 'TRAIN', cityId: state.cities[0].id, unitType: 'warrior' });
-    expect(result.state.cities[0].training).toMatchObject({ unitType: 'warrior', readyRound: state.round + 1 });
+    expect(result.state.units).toContainEqual(expect.objectContaining({ owner: 0, type: 'warrior', moved: true, attacked: true }));
     const delivered = applyAction(result.state, { type: 'END_TURN' }).state;
     expect(delivered.units).toContainEqual(expect.objectContaining({ owner: 0, type: 'warrior', moved: false, attacked: false }));
     replay(state, result);

@@ -1,7 +1,7 @@
 import type { UnitType } from "../../../game/types";
 import { pairedCrew, soldier, type Hands } from "./body";
 import { cavalry } from "./cavalry";
-import { armoredCar } from "./armoredCar";
+import { infantryTank } from "./infantryTank";
 import { fieldKit, carriage } from "./equipment";
 import { SOLE_Y, ellipse, enamel, gilt, glint, ink, iron, sides, silver, wood, type Figure } from "./sculpt";
 
@@ -53,7 +53,7 @@ function drawLand(f: Figure, type: UnitType) {
     return soldier(f,type,handles);
   }
   switch (type) {
-    case "giant": return armoredCar(f);
+    case "giant": return infantryTank(f);
     case "rider":
     case "knight":
       return cavalry(f,type);

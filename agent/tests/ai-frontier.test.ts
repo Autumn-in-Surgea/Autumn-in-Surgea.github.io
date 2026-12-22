@@ -63,12 +63,7 @@ describe.each(["easy", "normal", "hard"] as const)("%s city defence", difficulty
     const exposed = { type: "catapult" as const, owner: 0, hp: 10, maxHp: 10 };
     expect(incomingDamage(s, k, threats, exposed, 13)).toBeGreaterThanOrEqual(10);
     const order = chooseAiAction(s);
-    if (!quickMode) {
-      // A rammer can land in the empty city before any recruit arrives.
-      expect(threats.canOccupy.get(13)).toContain(ship.id);
-      expect(order.type).not.toBe("TRAIN");
-      return;
-    }
+    expect(threats.canOccupy.get(13)).toContain(ship.id);
     expect(order.type).toBe("TRAIN");
     const after = applyAction(s, order).state;
     const defender = after.units.find(u => u.x === 1 && u.y === 1)!;
@@ -128,10 +123,7 @@ describe("early expansion", () => {
     expect(chooseAiAction(s)).toEqual({ type: "TRAIN", cityId: s.cities[0].id, unitType: "warrior" });
     const result = turn(s);
     expect(result.state.units.some(u => u.capturedTurn === 1 && u.x === 4 && u.y === 1)).toBe(true);
-    if (!quickMode) {
-      expect(result.state.cities[0].training).toMatchObject({ unitType: "warrior", readyRound: 2 });
-      expect(result.state.units.some(u => u.x === 1 && u.y === 1)).toBe(false);
-    }
+    expect(result.state.units.find(u => u.x === 1 && u.y === 1)).toMatchObject({ type: "warrior", moved: true });
     const next = applyAction(result.state, { type: "END_TURN" }).state;
     expect(next.units.some(u => u.type === "warrior" && u.x === 1 && u.y === 1)).toBe(true);
     expect(getIncome(next, 0)).toBeGreaterThan(getActiveUpkeep(next, 0));

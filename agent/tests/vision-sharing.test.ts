@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  applyAction, canApplyAction, chooseAiAction, getAvailableActions, isUnitVisible,
+  applyAction, canApplyAction, chooseAiAction, getAvailableActions, getUnitSightTiles, isUnitVisible,
   runAiTurnDetailed, updateVisibility, type Action, type GameState,
 } from "../../src/game";
 import { observe } from "../../src/game/ai/knowledge";
@@ -69,6 +69,32 @@ describe("bilateral control of unit sight", () => {
     const closed = apply(loaded, share(1, false));
     expect(closed.players[1].visible).not.toContain(next);
     expect(closed.players[1].explored).toEqual(expect.arrayContaining([old, next]));
+  });
+
+  it("shares the exploration square and road projection without extending sight around road endpoints", () => {
+    const s = battlefield();
+    treaty(s, 0, 1);
+    const at = (x: number, y: number) => y * s.options.size + x;
+    const rider = addUnit(s, 0, "rider", 3, 5);
+    const coast = at(2, 6), end = at(7, 5), beyond = at(7, 6);
+    s.tiles[coast].terrain = "shallow";
+    for (let x = 3; x <= 7; x++) s.tiles[at(x, 5)].road = true;
+    s.players[1].explored = [];
+    updateVisibility(s);
+    const before = s.players[1].visible;
+    const sight = getUnitSightTiles(s, rider);
+    expect(sight).toEqual(expect.arrayContaining([coast, end]));
+    expect(sight).not.toContain(beyond);
+    const opened = apply(s, share(1));
+    const expected = new Set([...before, ...sight]);
+    expect(new Set(opened.players[1].visible)).toEqual(expected);
+    opened.players[1].visible = [...before]; // A stale snapshot must recompute both sources.
+    const restored = deserializeGame(serializeGame(opened));
+    expect(new Set(restored.players[1].visible)).toEqual(expected);
+    const closed = apply(restored, share(1, false));
+    expect(closed.players[1].visible).toEqual(before);
+    expect(closed.players[1].explored).toEqual(expect.arrayContaining([coast, end]));
+    expect(closed.players[1].explored).not.toContain(beyond);
   });
 
   it("does not forward inherited or embassy sight, or expose a hidden enemy", () => {

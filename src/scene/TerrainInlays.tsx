@@ -4,7 +4,7 @@ import type { GameState, Tile } from "../game/types";
 import { getVisibleResource } from "../game/rules/engine";
 import { getTerrainAssets } from "../nations/models";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
-import { foreignTerritoryBrightness, isForeignTerritory } from "./territoryMaterials";
+import { sightBrightness } from "./territoryMaterials";
 
 const ignoreRaycast = () => {};
 const material = new THREE.MeshStandardMaterial({
@@ -29,8 +29,8 @@ export function terrainInlay(game: GameState, tile: Tile) {
 
 type Placement = NonNullable<ReturnType<typeof terrainInlay>> & { tile: Tile; color: string };
 
-function InlayBatch({ geometry, placements, offset }: {
-  geometry: THREE.BufferGeometry; placements: Placement[]; offset: number;
+function InlayBatch({ geometry, placements, offset, sight }: {
+  geometry: THREE.BufferGeometry; placements: Placement[]; offset: number; sight?: ReadonlySet<number>;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const capacity = 2 ** Math.ceil(Math.log2(placements.length));
@@ -49,26 +49,24 @@ function InlayBatch({ geometry, placements, offset }: {
       transform.scale.setScalar(tile.building ? .71 : 1 + d * .20);
       transform.updateMatrix();
       batch.setMatrixAt(i, transform.matrix);
-      color.set(ink);
-      if (isForeignTerritory(tile.owner)) color.multiplyScalar(foreignTerritoryBrightness);
-      batch.setColorAt(i, color);
+      batch.setColorAt(i, color.set(ink).multiplyScalar(sightBrightness(tile.id, sight)));
     });
     batch.instanceMatrix.needsUpdate = true;
     if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
     batch.computeBoundingSphere();
-  }, [placements, offset]);
+  }, [placements, offset, sight]);
   const name = placements[0].terrain === "plain" ? "plain-grass-inlays" : "water-ripple-inlays";
   return <instancedMesh name={name} ref={ref} args={[geometry, material, capacity]} raycast={ignoreRaycast} receiveShadow />;
 }
 
 /** One near-field mesh per distinct inlay geometry. */
-export function TerrainInlays({ game, tileIds, visible }: {
-  game: GameState; tileIds: readonly number[]; visible: ReadonlySet<number>;
+export function TerrainInlays({ game, tileIds, explored, sight }: {
+  game: GameState; tileIds: readonly number[]; explored: ReadonlySet<number>; sight?: ReadonlySet<number>;
 }) {
   const batches = useMemo(() => {
     const byGeometry = new Map<THREE.BufferGeometry, Placement[]>();
     for (const id of tileIds) {
-      if (!visible.has(id)) continue;
+      if (!explored.has(id)) continue;
       const tile = game.tiles[id], mark = terrainInlay(game, tile);
       if (!mark) continue;
       if (tile.building || tile.road || ((tile.x * 13 + tile.y * 7 + tile.x * tile.y) % 5 !== 0)) continue;
@@ -80,9 +78,9 @@ export function TerrainInlays({ game, tileIds, visible }: {
       else byGeometry.set(asset.geometry, [placement]);
     }
     return [...byGeometry];
-  }, [game, tileIds, visible]);
+  }, [game, tileIds, explored]);
   const offset = (game.options.size - 1) / 2;
   return <>{batches.map(([geometry, placements]) => (
-    <InlayBatch key={geometry.id} geometry={geometry} placements={placements} offset={offset} />
+    <InlayBatch key={geometry.id} geometry={geometry} placements={placements} offset={offset} sight={sight} />
   ))}</>;
 }

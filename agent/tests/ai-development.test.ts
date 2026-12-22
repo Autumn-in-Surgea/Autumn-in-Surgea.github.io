@@ -29,7 +29,8 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     const capital = game.cities.find(c => c.capitalOf === 0)!;
     const expansion = runAiTurnDetailed(game);
     expect(expansion.actions).toContainEqual({ type: "TRAIN", unitType: "warrior", cityId: capital.id });
-    expect(getPendingUpkeep(expansion.state, 0)).toBe(1);
+    expect(getPendingUpkeep(expansion.state, 0)).toBe(0);
+    expect(getActiveUpkeep(expansion.state, 0)).toBe(2);
     expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0)).toBe(1);
   });
 
@@ -65,13 +66,12 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     expect(second.state.cities[0].level).toBe(2);
   });
 
-  it("avoids spending on reinforcements that would arrive after the enemy", () => {
+  it.each([false, true])("fields a garrison before the enemy arrives, quick=%s", quickMode => {
     const state = surveyed(["riding", "strategy", "archery", "smithery"], 12);
     state.options.difficulty = difficulty;
     state.cities[0].level = 4;
     addUnit(state, 1, "rider", 3, 1);
-    expect(chooseAiAction(state).type).toBe("END_TURN");
-    state.options.quickMode = true;
+    state.options.quickMode = quickMode;
     const { action, state: after } = purchase(state);
     expect(action).toMatchObject({ type: "TRAIN", cityId: state.cities[0].id });
     expect(after.units.find(u => u.owner === 0)).toMatchObject({ x: 1, y: 1, moved: true });
@@ -86,12 +86,12 @@ describe("production and local objectives", () => {
     addUnit(game, 0, "rider", 2, 1).homeCityId = second.id;
     for (const x of [3, 4]) addUnit(game, 0, "warrior", x, 3).independent = true;
     expect(getMaintenanceBudget(game, observe(game)).recurringRoom).toBe(1);
-    second.training = { unitType: "defender", readyRound: game.round + 1 };
+    second.training = { unitType: "rider", readyRound: game.round + 1 };
     expect(getMaintenanceBudget(game, observe(game)).recurringRoom).toBe(0);
     expect(chooseAiAction(game).type).not.toBe("TRAIN");
   });
 
-  it("fields durable infantry for the same recurring cost as a third cheap recruit", () => {
+  it("reserves three stars per round for assault infantry before delivery", () => {
     const game = surveyed(["mining", "smithery", "riding"], 7);
     game.cities[0].level = 4;
     addUnit(game, 0, "warrior", 3, 2);
@@ -100,15 +100,18 @@ describe("production and local objectives", () => {
     const order = purchase(game);
     expect(order.action).toMatchObject({ type: "TRAIN", unitType: "swordsman" });
     expect(order.state.cities[0].training).toMatchObject({ readyRound: game.round + 1 });
-    expect(getMaintenanceBudget(order.state, observe(order.state)).recurringRoom).toBe(3);
+    expect(getPendingUpkeep(order.state, 0)).toBe(3);
+    expect(getMaintenanceBudget(order.state, observe(order.state)).recurringRoom).toBe(1);
   });
 
-  it("sends artillery against armored enemies when infantry can screen it", () => {
-    const game = surveyed(["archery", "smithery", "mathematics"], 10);
+  it("supports the infantry screen with artillery when affordable, otherwise with a cheaper ranged unit", () => {
+    const game = surveyed(["archery", "smithery", "mathematics"], 12);
     game.cities[0].level = 4;
     addUnit(game, 0, "warrior", 3, 2);
     addUnit(game, 0, "swordsman", 2, 2);
     addUnit(game, 1, "giant", 6, 1);
+    expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "archer" });
+    game.cities[0].incomeBonus = 1;
     expect(purchase(game).action).toMatchObject({ type: "TRAIN", unitType: "catapult" });
   });
 

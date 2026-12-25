@@ -43,7 +43,7 @@ function peaceInterest(k: Knowledge, id: number, opinion: RelationReport, replyi
   const threatened = k.enemies.filter(e => e.owner === id && k.ownCities.some(c => distance(c, e) <= 3)).length;
   const secondFront = fighting.length > 0 && (close || threatened >= 2);
   const dispute = allyConflict(s, p.id, id);
-  // Treat the fall of a partner's town as an immediate strategic change,
+  // Treat the fall of a partner's city as an immediate strategic change,
   // even though the long-term relationship is still cooling gradually.
   if (dispute === "annexation" || (dispute === "capture" && !secondFront)) return -Infinity;
   const alignedAgainstUs = fighting.some(o => q.peaceWith.includes(o));

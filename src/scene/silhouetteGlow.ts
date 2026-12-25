@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 export const unitSilhouetteMask = 1;
-export const resourceSilhouetteMask = 2;
 
 const viewport = new THREE.Vector2(1, 1);
 const viewportFrames = new WeakMap<THREE.WebGLRenderer, number>();
@@ -45,7 +44,7 @@ export function silhouetteGlowProps(mask: number, renderOrder: number) {
     uniforms: {
       viewport: { value: viewport },
       edgeColor: { value: edgeColor },
-      glowScale: { value: mask === resourceSilhouetteMask ? 1.45 : 1 },
+      glowScale: { value: 1 },
     },
     vertexShader: `
       uniform vec2 viewport;

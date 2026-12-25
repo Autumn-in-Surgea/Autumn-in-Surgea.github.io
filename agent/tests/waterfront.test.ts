@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from "three";
 import type { BufferGeometry } from "three";
+import { MODEL_SETS } from "../../src/nations/models";
 import { BUILDINGS } from "../../src/game/data/config";
 import type { MonumentId } from "../../src/game/types";
 import { terrainHeight } from "../../src/scene/terrainElevation";
@@ -68,31 +69,23 @@ describe("waterfront fittings", () => {
     expect(outlines.size).toBe(types.length);
   });
 
-  it("grounds the outlying wings and paths of each third-stage waterfront monument", () => {
-    const landings: Record<MonumentId, [number, number][]> = {
-      altarOfPeace: [[-.235,-.215],[.235,-.215]],
-      emperorTomb: [[-.221,-.313],[.163,.284]],
-      eyeOfGod: [[-.314,-.261],[.188,.106]],
-      gateOfPower: [[-.327,-.135],[.329,-.135]],
-      grandBazaar: [[.232,-.348],[-.333,.130]],
-      parkOfFortune: [[-.218,-.303],[.184,-.303]],
-      towerOfWisdom: [[-.313,-.234],[.238,-.176]],
-    };
-    for (const [type, points] of Object.entries(landings)) {
-      const bed = waterMonument(type as MonumentId, 3);
-      for (const [x,z] of points) expect(topAt(bed,x,z), type).toBeGreaterThan(.02);
-      bed.dispose();
+  it("supports the entire plinth without covering the surrounding water", () => {
+    for (const { id, monument } of Object.values(BUILDINGS)) if (monument) {
+      for (const tier of [1,2,3] as const) {
+        const bed = waterMonument(id as MonumentId,tier);
+        const model = MODEL_SETS.imperia.building(id, "#794300", tier);
+        const p = model.getAttribute("position");
+        const contacts = new Set<number>();
+        for (let i=0; i<p.count; i++) if (p.getY(i) < .0001) {
+          const x = p.getX(i), z = p.getZ(i);
+          contacts.add(Math.atan2(z,x));
+          expect(topAt(bed,x,z), id).toBeGreaterThan(.02);
+        }
+        expect(contacts.size).toBeGreaterThanOrEqual(8);
+        for (const side of [-1,1]) expect(topAt(bed,side*.34,0)).toBeUndefined();
+        model.dispose();
+        bed.dispose();
+      }
     }
-  });
-
-  it("supports the park's trees, bench and fountain but leaves water between the monumental gate piers", () => {
-    const park = waterMonument("parkOfFortune",3);
-    for (const [x,z] of [[-.080,-.074],[.117,-.097],[-.145,.099],[.053,.072]])
-      expect(topAt(park,x,z)).toBeCloseTo(.031);
-    const gate = waterMonument("gateOfPower",3);
-    expect(topAt(gate,0,0)).toBeUndefined();
-    expect(topAt(gate,.188,0)).toBeGreaterThan(0);
-    park.dispose();
-    gate.dispose();
   });
 });

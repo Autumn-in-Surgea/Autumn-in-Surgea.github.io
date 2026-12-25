@@ -4,7 +4,7 @@ import { Box3, Group, Vector3 } from "three";
 import type { City, GameState, Tile } from "../game/types";
 import { getVisibleResource, isTerritoryResourceAvailable } from "../game/rules/engine";
 import type { BuildingVisualTier } from "./buildingVisualTier";
-import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock, WheatPlot } from "./worldModels";
+import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
 import { siteLandscape } from "./landscape";
 import { RoadInlay } from "./RoadInlay";
 import { Waterfront } from "./Waterfront";
@@ -82,16 +82,10 @@ function Scenery({
       return <Waterfront tile={tile} tiles={game.tiles} size={game.options.size} explored={knownTiles} tier={stage}>
         {pressed(building,.075)}
       </Waterfront>;
-    if (tile.building === "farm")
-      return arrange(<><WheatPlot tile={tile} simple={simple} farm />{pressed(building,.107)}</>);
     return arrange(<>{ground}{stock && <NativeStock tile={tile} section="remaining" simple={simple} />}{pressed(building,.107)}</>);
   }
   const resource = getVisibleResource(game, tile, 0);
   const available = checkResourceAvailability && !!resource && isTerritoryResourceAvailable(game, tile, 0);
-  if (resource === "crop") {
-    return <>{ground}{pressed(<Resources simple={simple} tile={tile}
-      highlight={available && showResourceHints} />,.065)}</>;
-  }
   const detail = <>
     {resource || tile.ruin ? ground : pressed(ground,.068)}
     {standingStock ? <NativeStock simple={simple} tile={tile} section="extracted" /> :

@@ -13,12 +13,12 @@
 ## 国家资料和归属
 
 - 各国的 `index.ts` 维护名称、首都、配色、`modelSet`、`terrainVariant` 和图片路径。`opening` 记录开局科技、单位、星星、首都等级及公平模式资源保底。`notices` 保存开局与初次接触提示。调整造型时保留这些开局配置。
-- 城市、设施和单位随当前所有者换装。城市屋面与界面使用 `color`，边界、设施和棋子的阵营色使用 `boardColor`。旧档中的五国按国家 ID 取当前模型色，自定义势力通过 `danubian` 使用帝国造型和自己的颜色。
+- 城市、设施徽饰和单位随当前所有者换装。城市屋面与界面使用 `color`，边界、设施和棋子的阵营色使用 `boardColor`。旧档中的五国按国家 ID 取当前模型色，自定义势力通过 `danubian` 使用帝国造型和自己的颜色。
 - 地貌与中立村落随地块。新地图按最近的初始据点分配 `terrainVariant`，自定义势力采用帝国地貌。易主不改变地块变体。旧档保留原有 ID，缺少该字段时补为 `imperia`。
 
 ## 修改模型
 
-各国的 `models.ts` 导出 `models` 和 `terrain`。前者组合 `nationalUnits(id)`、`nationalCity(id)` 和 `nationalBuilding(id)`，后者提供地区地貌。
+各国的 `models.ts` 仍导出 `models` 和 `terrain` 供模型接口使用。对局中城市、新城和单位使用立体模型，地貌、物产及其余设施由 [atlas](../scene/atlas/plates.ts) 绘制，图集预览与棋盘共用原画。
 
 | 目标 | 文件与入口 |
 | --- | --- |
@@ -28,8 +28,9 @@
 | 棋盘显示 | [unitMetrics.ts](../scene/unitMetrics.ts) 统一尺寸，[unitModels.tsx](../scene/unitModels.tsx) 将兵人和舰船缩至 0.9 倍。[UnitShadow.tsx](../scene/UnitShadow.tsx) 批量绘制陆地单位的贴地软阴影。 |
 | 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
 | 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityPlan.ts` 根据地图种子、城址与等级分配地块和楼型，`cityBlocks.ts` 搭建街区，`cityMasonry.ts` 提供共用构件与配色。[狄忒弥亚街楼](determia/blocks.ts)另含仓库、门楼和角楼。七级起沿用六级外观。 |
-| 设施 | `_shared/danubian/buildings.ts` 的 `nationalBuilding(id)` 分派 20 类设施。`workRoof.ts` 共用工场坡面并按国家造屋脊，`ruralKit.ts` 处理厂房、门窗与仪式屋顶，[狄忒弥亚构件](./_shared/danubian/determiaWorks.ts)提供采光顶和混凝土门廊。`workyards.ts`、`civicGrounds.ts`、`waterworks.ts` 分管工场、公共设施与水工。设施和道路随所属城市在 1、3、5 级换档。 |
-| 地貌 | [imperia/terrain.ts](imperia/terrain.ts) 集中定义五国格面和地貌入口。[landscape.ts](../scene/landscape.ts) 根据地区和坐标选择树种、山脊与配色。施工前后使用同一布局，保留的树木和岩层原地不动。水面、资源、遗迹与灯塔共用造型。 |
+| 设施 | [works.ts](../scene/atlas/works.ts) 绘制工场、农场、采掘与水工设施，风叶独立旋转。[civic.ts](../scene/atlas/civic.ts) 绘制神庙和公共台座。[wonders.ts](../scene/atlas/wonders.ts) 根据所有者绘制七类任务奇观。设施沿用城市 1、3、5 级三档。 |
+| 新城 | [satellite.ts](./_shared/danubian/satellite.ts) 复用城市的 `streetHouse` 和国别釉色，沿着广场逐栋扩建。 |
+| 地貌 | [terrainColors.ts](terrainColors.ts) 管理格面颜色。[land.ts](../scene/atlas/land.ts) 根据原生地区、布局和施工状态绘制树木及山脊。[goods.ts](../scene/atlas/goods.ts) 负责六种物产及采集图层。 |
 
 ## 徽记、肖像与图集
 
@@ -45,5 +46,5 @@
 ## 添加国家与验证
 
 1. 在 [types.ts](types.ts) 扩充 `NationId`，保留已发布 ID 供读档使用。复制国家目录，更新资料、徽记和肖像，并在 `registry.ts` 的 `registered` 登记。加入故事模式还需在 [storyGeography.ts](../game/map/storyGeography.ts) 指定首都。
-2. 在 `models.ts` 的 `MODEL_SETS` 和 `TERRAIN_ASSETS` 注册新入口。为兵人登记 `uniforms`、`milliners`、`ports`，为建筑补齐 `finishes`、`landmarks`、旗面、街屋和设施屋顶。新增地貌时同步配置格面、林木、山岩及施工变体。
+2. 在 `models.ts` 的 `MODEL_SETS` 和 `TERRAIN_ASSETS` 注册新入口。为兵人登记 `uniforms`、`milliners`、`ports`，为建筑补齐 `finishes`、`landmarks`、旗面、街屋和设施徽饰。新增地貌时同步配置格面、林木、山岩及施工变体。
 3. 运行 `npm test`、`npm run build` 和 `npm run verify:pwa`。[回归测试](../../agent/tests/) 中的 `national-units`、`national-cities`、`national-improvements` 检查五国模型差异与棋格边界，`terrain-sculptures` 和 `faction-assets` 覆盖地貌、归属与读档。最后用[五国沙盘](http://127.0.0.1:5173/agent/scripts/board-atlas.html)和各类图集检查小尺寸下的轮廓和配色。

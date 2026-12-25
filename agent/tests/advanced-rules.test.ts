@@ -108,7 +108,7 @@ describe("real development, transport and support actions", () => {
     game = act(game, { type: "DESTROY", tileId: at(2, 1) });
     expect(game.cities[0].population).toBe(0);
   });
-  it("allows the current forest forge and gives two population per adjacent mine", () => {
+  it("allows the current forest factory and gives two population per adjacent mine", () => {
     let game = battlefield();
     own(game, at(3, 1));
     game.cities[0].level = 10;
@@ -118,11 +118,11 @@ describe("real development, transport and support actions", () => {
     });
     game.tiles[at(3, 1)].terrain = "forest";
     game = act(game, { type: "BUILD", tileId: at(2, 1), building: "mine" });
-    game = act(game, { type: "BUILD", tileId: at(3, 1), building: "forge" });
+    game = act(game, { type: "BUILD", tileId: at(3, 1), building: "factory" });
     expect(game.cities[0].population).toBe(4);
     expect(getBuildingLevel(game, game.tiles[at(3, 1)])).toBe(1);
   });
-  it("caps market income at eight and permits only one market per city", () => {
+  it("caps town income at eight and permits only one town per city", () => {
     let game = battlefield();
     game.cities[0].level = 10;
     for (let y = 2; y <= 6; y++)
@@ -157,11 +157,11 @@ describe("real development, transport and support actions", () => {
       [6, 6],
     ])
       game.tiles[at(x, y)].building = "farm";
-    game = act(game, { type: "BUILD", tileId: at(4, 4), building: "market" });
+    game = act(game, { type: "BUILD", tileId: at(4, 4), building: "town" });
     expect(getBuildingLevel(game, game.tiles[at(4, 4)])).toBe(8);
     expect(getCityIncome(game, game.cities[0].id)).toBe(20);
     expect(
-      applyAction(game, { type: "BUILD", tileId: at(2, 1), building: "market" })
+      applyAction(game, { type: "BUILD", tileId: at(2, 1), building: "town" })
         .ok,
     ).toBe(false);
   });

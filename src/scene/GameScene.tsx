@@ -1,3 +1,4 @@
+import scrollBackground from "../assets/scroll.svg";
 import {
   Component,
   createContext,
@@ -39,6 +40,7 @@ import { CitySiegeScenery } from "./CitySiegeScenery";
 import { siegeStartsAt, visibleCitySieges } from "./citySiege";
 import { buildTileTiers, type StructureChange } from "../store/structurePlayback";
 import { BoardWeather, fogTile, fogMaterial } from "./BoardWeather";
+import { paperSurface, paperSides } from "./atlas/paper";
 import { BoardFrame, tilePlinth } from "./BoardFrame";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { bindBoardGestures, canHoverBoard, takeBoardTap } from "./boardGestures";
@@ -72,7 +74,6 @@ import { roadCuts, type RoadCuts } from "../game/story/roadCuts";
 
 import {
   geometry,
-  material,
   Piece,
   WorldModelLibrary,
   terrainHeight,
@@ -681,7 +682,7 @@ function Label({
   );
 }
 
-const fogShell = { cap: fogTile, plinth: tilePlinth, color: "#9db0ca", plinthColor: "#7d91ae" };
+const fogShell = { cap: fogTile, plinth: tilePlinth, color: "#9db0ca", plinthColor: "#c4caba" };
 const boardShell = (tile: Tile, known: boolean) =>
   known ? getTerrainAssets(tile.terrainVariant).shells[tile.terrain] : fogShell;
 
@@ -798,7 +799,7 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
     <>
       <instancedMesh
         ref={baseRef}
-        args={[plinth, material("#ffffff"), tiles.length]}
+        args={[plinth, paperSides, tiles.length]}
         userData={pickData}
         receiveShadow
         onClick={click}
@@ -807,7 +808,7 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
       />
       <instancedMesh
         ref={topRef}
-        args={[cap, cap === fogTile ? fogMaterial : material("#ffffff"), tiles.length]}
+        args={[cap, cap === fogTile ? fogMaterial : paperSurface, tiles.length]}
         userData={pickData}
         receiveShadow
         onClick={click}
@@ -1867,7 +1868,7 @@ export default function GameScene(props: GameSceneProps) {
   return (
     <div
       className={`game-scene${props.preview ? " game-scene-preview" : ""}`}
-      style={{ width: "100%", height: "100%", touchAction: "none" }}
+      style={{ width: "100%", height: "100%", touchAction: "none", background: `#f5efda url("${scrollBackground}") center / cover no-repeat` }}
       aria-label={
         props.preview ? "文明地图" : "三维战略地图，拖动平移，滚轮缩放"
       }

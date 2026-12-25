@@ -9,8 +9,8 @@ describe("board relief", () => {
     const h = (terrain: Parameters<typeof terrainHeight>[0]["terrain"]) => terrainHeight({ terrain });
     expect(h("shallow")).toBe(h("deep"));
     expect(h("plain")).toBe(h("forest"));
-    expect(h("mountain") - h("plain")).toBeCloseTo(0.12);
-    expect(h("plain") - h("deep")).toBeCloseTo(0.105);
+    expect(h("mountain") - h("plain")).toBeCloseTo(0.026);
+    expect(h("plain") - h("deep")).toBeCloseTo(0.042);
     expect(knownTerrainHeight({ terrain: "mountain" }, false)).toBe(knownTerrainHeight({ terrain: "deep" }, false));
   });
 

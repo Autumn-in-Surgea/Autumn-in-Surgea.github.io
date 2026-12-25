@@ -19,7 +19,7 @@ import {
 import { neighbors } from "../../src/game/map/generate";
 import type { GameState } from "../../src/game/types";
 import { createGame } from "../../src/game/rules/engine";
-import { deserializeGame, serializeGame } from "../../src/store/save";
+import { deserializeGame, readTurnUndo, serializeGame } from "../../src/store/save";
 
 describe("story map editor draft", () => {
   it("loads all names and the six approved preview positions independently of the game", () => {
@@ -198,6 +198,32 @@ describe("编辑器辖区与设施", () => {
     expect(next.cities.find(c => c.id === destination.id)!.territory).not.toContain(to);
     expect(next.cities.find(c => c.id === city.id)!.territory.length).toBeGreaterThan(1);
     roundTrip(next);
+  });
+
+  it("旧地图、对局与撤销快照只迁移建筑编号，保留原城和自定义名称", () => {
+    const draft = createEditorDraft();
+    const city = draft.cities[0];
+    const site = city.y * draft.options.size + city.x + 1;
+    const flat = paintEditorTiles(setEditorCityRadius(draft, city.id, 2), [site], "plain");
+    const named = renameEditorCity(flat, city.id, "market");
+    const other = site - 2;
+    const town = paintEditorBuildings(named, city.id, [site], "town");
+    const placed = paintEditorBuildings(paintEditorTiles(town, [other], "plain"), city.id, [other], "factory");
+    expect(BUILDINGS.factory.name).toBe("工厂");
+    expect(BUILDINGS.town.name).toBe("新城");
+    const legacy = (raw: string) => raw.replaceAll('"building":"factory"', '"building":"forge"')
+      .replaceAll('"building":"town"', '"building":"market"');
+    const loaded = deserializeGame(legacy(serializeGame(placed)));
+    const restored = deserializeDraft(legacy(serializeDraft(placed)));
+    const previous = JSON.parse(legacy(serializeGame(named, [], undefined, placed))).undo;
+    const undo = readTurnUndo(named, previous);
+    if (!undo || undo === "spent") throw new Error("缺少撤销快照");
+    for (const state of [loaded, restored, undo]) {
+      expect(state.tiles[site].building).toBe("town");
+      expect(state.tiles[other].building).toBe("factory");
+      expect(state.cities[0]).toMatchObject({ id: city.id, name: "market" });
+      expect(serializeGame(state)).not.toContain('"building":"market"');
+    }
   });
 
   it("全部建筑可直接放置和清除，地形不相容时提示且不改图", () => {

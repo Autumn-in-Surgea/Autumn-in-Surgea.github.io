@@ -4,7 +4,7 @@ import { bridgeAxes, bridgeAxisSteps, bridgeBanksAt, type BridgeAxis } from "../
 import { isWater } from "../game/map/generate";
 import type { Tile } from "../game/types";
 import { terrainHeight } from "./terrainElevation";
-import { useTerritoryMaterial } from "./territoryMaterials";
+import { useIllustrationMaterial } from "./territoryMaterials";
 import { Miniature } from "./miniature";
 import { bridgeDeckHeight, bridgePierOffset, roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
 
@@ -52,7 +52,7 @@ const pierGeometry = pier.finish();
 /** Keeps both ends flush with their banks and extends the footings into the water. */
 export function BridgeSpan({ children, tier, ...props }: SpanProps & { children: ReactNode; tier: BuildingVisualTier }) {
   const { rotation, length, nearDeck, farDeck } = bridgeBanks(props);
-  const material = useTerritoryMaterial();
+  const material = useIllustrationMaterial();
   const slope = farDeck - nearDeck;
   const center = (nearDeck + farDeck) / 2 - bridgeDeckHeight;
   const alignment = useMemo(() => new Matrix4().set(

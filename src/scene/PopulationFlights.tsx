@@ -2,13 +2,14 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   DoubleSide, Object3D, OctahedronGeometry, RingGeometry, Vector3,
-  type BufferGeometry, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial,
+  type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial,
 } from "three";
 import type { GameState, PopulationGain } from "../game/types";
 import { getPopulationFlights } from "../store/populationPlayback";
-import { miniatureMaterial } from "./miniature";
+import { usePlates } from "./worldModels";
+import { anchor, pitch, bearing } from "./atlas/plates";
 import { usePlaybackClock } from "./playbackClock";
-import { populationFlightAsset } from "./populationFlightAssets";
+import { flightArt } from "./atlas/tokens";
 import { flightTiming, samplePopulationFlight } from "./populationFlightMotion";
 import { cityRoofHeight } from "./buildingVisualTier";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
@@ -23,10 +24,10 @@ interface FlightCue {
   startedAt: number;
   from: Vector3;
   to: Vector3;
-  center: Vector3;
   duration: number;
   arc: number;
-  geometry: BufferGeometry;
+  art: ReturnType<typeof flightArt>;
+  pivot: number;
   gain: PopulationGain;
 }
 
@@ -36,8 +37,10 @@ function makeCue(
   const source = game.tiles[gain.source.tileId], city = game.tiles[gain.cityTileId];
   const level = game.cities.find(item => item.id === gain.cityId)?.level ?? 1;
   const { launch, flight, distance } = flightTiming(game, gain, index);
-  const geometry = populationFlightAsset(gain.source, source);
-  const center = geometry.boundingBox!.getCenter(new Vector3());
+  const art = flightArt(gain.source);
+  const pivot = art.kind==="resource"
+    ? {animal:70, crop:49, ore:68, fruit:51, fish:58, starfish:57}[art.type] : 60;
+  const center = anchor(gain.source.kind==="resource" ? pivot : 42,.30);
   const from = new Vector3(
     source.x - offset + center.x,
     terrainHeight(source) + terrainCapOffset + center.y,
@@ -51,8 +54,8 @@ function makeCue(
     city.y - offset - .09,
   );
   return {
-    id, startedAt: clock + launch * 1000, from, to, center, duration: flight,
-    arc: 0.35 + Math.min(1.04, Math.sqrt(distance) * 0.17), geometry, gain,
+    id, startedAt: clock + launch * 1000, from, to, pivot, duration: flight,
+    arc: 0.35 + Math.min(1.04, Math.sqrt(distance) * 0.17), art, gain,
   };
 }
 
@@ -64,7 +67,8 @@ function PopulationFlight({ cue, onDone }: { cue: FlightCue; onDone: (id: number
   const finished = useRef(false);
   const spark = useMemo(() => new Object3D(), []);
   const sparkCount = Math.min(8, 5 + cue.gain.amount);
-  const { gain, from, to, center, duration, arc, geometry } = cue;
+  const { gain, from, to, pivot, duration, arc, art } = cue;
+  const atlas = usePlates();
   useFrame(() => {
     if (!body.current || !glint.current || !ring.current || !sparks.current || finished.current) return;
     const elapsed = (clock.time - cue.startedAt) / 1000;
@@ -74,7 +78,7 @@ function PopulationFlight({ cue, onDone }: { cue: FlightCue; onDone: (id: number
     body.current.position.lerpVectors(from, to, pose.travel);
     body.current.position.y += pose.lift;
     body.current.scale.set(pose.width, pose.height, pose.width);
-    body.current.rotation.set(-Math.sin(pose.travel * Math.PI) * 0.29, pose.turn, Math.sin(pose.travel * Math.PI) * 0.22);
+    body.current.rotation.set(pitch, bearing, .25*Math.sin(pose.turn), "YXZ");
 
     glint.current.visible = pose.glint > 0 && !pose.done;
     if (glint.current.visible) {
@@ -102,8 +106,8 @@ function PopulationFlight({ cue, onDone }: { cue: FlightCue; onDone: (id: number
 
   return <group name="population-flight" userData={gain}>
     <group ref={body} visible={false}>
-      <mesh name="population-flight-token" geometry={geometry} material={miniatureMaterial}
-        position={[-center.x, -center.y, -center.z]} raycast={ignoreRaycast} dispose={null} />
+      <mesh name="population-flight-token" geometry={atlas.sheet} material={atlas.get(art)}
+        position-y={(pivot-60)/100} renderOrder={1.5} raycast={ignoreRaycast} dispose={null} />
     </group>
     <group ref={glint} position={to} visible={false}>
       <mesh name="population-flight-landing" ref={ring} geometry={ringGeometry}

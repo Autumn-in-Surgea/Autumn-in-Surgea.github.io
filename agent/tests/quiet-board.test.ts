@@ -7,7 +7,7 @@ import { miniatureMaterial } from "../../src/scene/miniature";
 import { planQuietLabels } from "../../src/scene/quietLabels";
 import { grove, mountain, resourceModel } from "../../src/scene/landscape";
 import { groundOrder, roadOrder, roadOverlay } from "../../src/scene/territoryMaterials";
-import { wildWheat, wheatPositions } from "../../src/scene/wildWheat";
+import { wildWheat } from "../../src/scene/wildWheat";
 import { addUnit, battlefield } from "./helpers";
 
 function checkDetail(near: BufferGeometry, far: BufferGeometry) {
@@ -51,17 +51,11 @@ describe("简明棋盘", () => {
     tile.resource = "fruit";
     expect(marks()).toBeGreaterThan(0);
   });
-  it.each([false, true])("麦株在原地排成四行四列，四边有留白，农场 %s", farm => {
-    const roots = wheatPositions(farm);
-    expect(roots.length).toBe(16);
-    expect(new Set(roots.map(p => p.join(","))).size).toBe(16);
-    expect(new Set(roots.map(p => p[0])).size).toBe(4);
-    expect(new Set(roots.map(p => p[2])).size).toBe(4);
-    expect(roots.every(([x,y,z]) => y === 0 && Math.abs(x) <= .3 && Math.abs(z) <= .3)).toBe(true);
+  it.each([false, true])("麦束和收割后的矮麦垄都留出四周空地，农场 %s", farm => {
     for (let variant = 0; variant < 4; variant++) {
       const near = wildWheat(false, variant, farm);
       near.computeBoundingBox();
-      expect(near.boundingBox!.max.y).toBeLessThan(.14);
+      expect(near.boundingBox!.max.y).toBeLessThan(farm ? .10 : .48);
       expect(near.boundingBox!.max.x).toBeLessThan(.4);
       expect(near.boundingBox!.min.x).toBeGreaterThan(-.4);
       checkDetail(near, wildWheat(true, variant, farm));

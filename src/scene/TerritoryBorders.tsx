@@ -5,7 +5,7 @@ import { boardColorForOwner } from "./factionModels";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
 const material = new THREE.MeshBasicMaterial({
-  vertexColors: true, transparent: true, depthWrite: false, depthTest: true,
+  vertexColors: true, transparent: true, opacity:.76, depthWrite: false, depthTest: true,
   side: THREE.DoubleSide, toneMapped: false, forceSinglePass: true,
 });
 const ignoreRaycast = () => {};
@@ -92,5 +92,5 @@ export const TerritoryBorders = memo(function TerritoryBorders({ tiles, players,
   const shape = useMemo(() => makeTerritoryBorders(tiles, players, explored, size), [tiles, players, explored, size]);
   useEffect(() => () => shape.dispose(), [shape]);
   return <mesh name="territory-borders" geometry={shape} material={material}
-    renderOrder={1} dispose={null} raycast={ignoreRaycast} />;
+    renderOrder={-.25} dispose={null} raycast={ignoreRaycast} />;
 }, sameBoundaries);

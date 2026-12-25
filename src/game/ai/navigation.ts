@@ -3,7 +3,7 @@ import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
 import { cityBaseTax } from "../rules/cityEconomy";
 import type { City, GameState, Tile, Unit } from "../types";
-import { expanding, frontierTiles, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, frontierTiles, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
 
 /** A binary heap keeps map-wide navigation O(V log V), including 64² boards. */
@@ -102,8 +102,8 @@ export function captureIncome(s: GameState, k: Knowledge, city: City): number {
   for (const id of city.territory) {
     if (!k.known.has(id)) continue;
     const tile = s.tiles[id];
-    if (tile.building !== "market" || tile.owner !== city.owner) continue;
-    income += observableMarketIncome(s, k, tile);
+    if (tile.building !== "town" || tile.owner !== city.owner) continue;
+    income += observableTownIncome(s, k, tile);
   }
   return Math.max(villageIncome, income);
 }
@@ -131,7 +131,7 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
   else {
     const scouting = expanding(s, k);
     // Dedicated warships can support a landing from offshore, but never
-    // capture a town. Only aim at known waters in range of observed targets.
+    // capture a city. Only aim at known waters in range of observed targets.
     if (navalOnly) {
       const range = UNITS[u.type].range, n = s.options.size;
       for (const enemy of k.enemies) {
@@ -167,7 +167,7 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
           const incomeValue = Math.min(5, extraCaptureIncome(s, k, c)) * horizon / planningTurns;
           const occupant = k.occupants.get(id);
           // Estimate the resistance from the current garrison, and avoid
-          // directing a whole army to the town a friendly unit is securing.
+          // directing a whole army to the city a friendly unit is securing.
           // A friendly scout will capture the village next turn. Do not send
           // the rest of the opening army there. A contested siege needs help.
           if (occupant?.owner === k.player && !k.enemies.some(e => distance(e, c) <= 3)) continue;

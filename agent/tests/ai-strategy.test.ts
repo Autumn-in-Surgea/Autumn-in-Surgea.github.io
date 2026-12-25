@@ -181,10 +181,10 @@ describe('economic foresight', () => {
   it('estimates occupied-city income from observable production only', () => {
     const state = tactical(), rival = state.cities[1];
     const plot = (x: number, y: number) => state.tiles[y * state.options.size + x];
-    const market = plot(10, 9), producer = plot(10, 8), source = plot(10, 7);
-    for (const tile of [market, producer, source]) tile.owner = 1;
-    market.building = 'market';
-    producer.building = 'forge';
+    const town = plot(10, 9), producer = plot(10, 8), source = plot(10, 7);
+    for (const tile of [town, producer, source]) tile.owner = 1;
+    town.building = 'town';
+    producer.building = 'factory';
     state.players[0].visible = [];
     state.players[0].explored = state.players[0].explored.filter((id) => id !== source.id);
     expect(captureIncome(state, observe(state), rival)).toBe(2);
@@ -214,7 +214,7 @@ describe('economic foresight', () => {
     expect(getIncome(result.state, 0)).toBe(getIncome(state, 0) + 2);
     replay(state, result);
   });
-  it('saves for trade and then funds a market with recurring revenue', () => {
+  it('saves for trade and then funds a town with recurring revenue', () => {
     const state = tactical();
     state.options.quickMode = true;
     state.players[0].resources = 6;
@@ -247,7 +247,7 @@ describe('economic foresight', () => {
       replay(next, turns[i]);
     }
     expect(turns[1].actions).toContainEqual({ type: 'RESEARCH', techId: 'trade' });
-    expect(turns[2].actions).toContainEqual({ type: 'BUILD', tileId: id(3, 3), building: 'market' });
+    expect(turns[2].actions).toContainEqual({ type: 'BUILD', tileId: id(3, 3), building: 'town' });
     expect(getIncome(turns[2].state, 0)).toBe(getIncome(state, 0) + 8);
   });
 

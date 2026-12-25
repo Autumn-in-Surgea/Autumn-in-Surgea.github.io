@@ -26,7 +26,7 @@ function granary(lot: Lot) {
 
 // A roof and a quiet wall read as a single mass next to the civic landmark.
 // The surrounding blocks carry fewer colours and less detail per building.
-function streetHouse(lot: Lot, stage: number, index: number) {
+export function streetHouse(lot: Lot, stage: number, index: number) {
   const { country, roof, stone, dark, trim } = lot.p;
   const wall = index % 3 === 0 ? porcelain : stone;
   const glaze = index % 4 === 2 ? dark : roof;

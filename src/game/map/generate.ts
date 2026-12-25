@@ -287,7 +287,7 @@ export function generateMap(options: GameOptions): GeneratedMap {
     }
   }
   const villages: number[] = [];
-  const towns = [...starts];
+  const citySites = [...starts];
   const villageRand = seededRandom(options.seed + ":villages");
   const candidateTiles = tiles
     .filter(
@@ -309,18 +309,18 @@ export function generateMap(options: GameOptions): GeneratedMap {
           distance(tile, tiles[start]) <= 5,
       );
       for (const { tile } of candidates) {
-        if (towns.every((id) => distance(tile, tiles[id]) >= 3)) {
+        if (citySites.every((id) => distance(tile, tiles[id]) >= 3)) {
           villages.push(tile.id);
-          towns.push(tile.id);
+          citySites.push(tile.id);
           break;
         }
       }
     }
   for (const { tile } of candidateTiles) {
     if (villages.length >= wanted) break;
-    if (towns.every((id) => distance(tile, tiles[id]) >= 3)) {
+    if (citySites.every((id) => distance(tile, tiles[id]) >= 3)) {
       villages.push(tile.id);
-      towns.push(tile.id);
+      citySites.push(tile.id);
     }
   }
   // Dense water worlds can have no spare natural islands; add isolated village
@@ -332,18 +332,18 @@ export function generateMap(options: GameOptions): GeneratedMap {
       .sort((a, b) => a.r - b.r);
     for (const { tile } of candidates) {
       if (villages.length >= wanted) break;
-      if (towns.every((id) => distance(tile, tiles[id]) >= 3)) {
+      if (citySites.every((id) => distance(tile, tiles[id]) >= 3)) {
         tile.terrain = "plain";
         villages.push(tile.id);
-        towns.push(tile.id);
+        citySites.push(tile.id);
       }
     }
   }
   // Cities replace the ground cover before resource rolls and preview rendering.
-  for (const id of towns) tiles[id].terrain = "plain";
+  for (const id of citySites) tiles[id].terrain = "plain";
   markCoasts(tiles, size);
   const nearTown = new Uint8Array(size * size).fill(255);
-  for (const id of towns) {
+  for (const id of citySites) {
     const city = tiles[id];
     for (let dy = -2; dy <= 2; dy++)
       for (let dx = -2; dx <= 2; dx++) {
@@ -388,7 +388,7 @@ export function generateMap(options: GameOptions): GeneratedMap {
         if (r < starfishChance) t.resource = "starfish";
         break;
     }
-    if (!isWater(t) && resourceRand() < landRuinChance && !towns.includes(t.id)) {
+    if (!isWater(t) && resourceRand() < landRuinChance && !citySites.includes(t.id)) {
       t.ruin = true;
       t.resource = null;
     }
@@ -418,7 +418,7 @@ export function generateMap(options: GameOptions): GeneratedMap {
         t.resource = "fish";
       });
     }
-  for (const id of [...towns, ...corners]) {
+  for (const id of [...citySites, ...corners]) {
     tiles[id].resource = null;
     tiles[id].ruin = false;
   }

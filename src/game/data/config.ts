@@ -360,7 +360,7 @@ const t = (
 export const TECHNOLOGIES: TechDefinition[] = [
   t("climbing", "攀登", 1, "山地", null, "山地通行与 1.5 倍防御；发现矿产"),
   t("mining", "采矿", 2, "山地", "climbing", "矿场"),
-  t("smithery", "军械制造", 3, "山地", "mining", "突击步兵、锻造厂"),
+  t("smithery", "军械制造", 3, "山地", "mining", "突击步兵、工厂"),
   t("meditation", "冥想", 2, "山地", "climbing", "山地神庙、和平纪念碑任务"),
   t(
     "philosophy",
@@ -394,7 +394,7 @@ export const TECHNOLOGIES: TechDefinition[] = [
   ),
   t("riding", "骑兵训练", 1, "骑乘", null, "轻骑兵"),
   t("roads", "道路", 2, "骑乘", "riding", "道路、桥梁、首都连接"),
-  t("trade", "贸易", 3, "骑乘", "roads", "市场、财富纪念碑任务"),
+  t("trade", "贸易", 3, "骑乘", "roads", "新城、财富纪念碑任务"),
   t("freeSpirit", "军籍管理", 2, "骑乘", "riding", "神庙、解散部队"),
   t("chivalry", "重骑战术", 3, "骑乘", "freeSpirit", "翼骑兵、拆除建筑"),
 ];
@@ -472,9 +472,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     undefined,
     true,
   ),
-  forge: b(
-    "forge",
-    "锻造厂",
+  factory: b(
+    "factory",
+    "工厂",
     5,
     0,
     "smithery",
@@ -483,14 +483,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     undefined,
     true,
   ),
-  market: b(
-    "market",
-    "市场",
+  town: b(
+    "town",
+    "新城",
     5,
     0,
     "trade",
     ["plain"],
-    "相邻风车、锯木厂和锻造厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
+    "相邻风车、锯木厂和工厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
     undefined,
     true,
   ),

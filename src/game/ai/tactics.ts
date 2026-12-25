@@ -147,7 +147,7 @@ export function chooseMove(
       // behind a nearby scout. Do not read the contents of the unknown cells.
       const nearby = k.own.reduce((d, ally) => ally === u || ally.upkeep ? d : Math.min(d, distance(ally, t)), 3);
       score += (nearby - 2) * 3;
-      // Settlements cannot occupy the rim or touch an existing town.
+      // Settlements cannot occupy the rim or touch an existing city.
       // Rank unknown coordinates by this public spacing rule only.
       const n = s.options.size;
       const radius = getUnitVision(s, u, t);

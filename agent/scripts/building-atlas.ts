@@ -1,13 +1,6 @@
-// Development-only contact sheet. Hold terrain layout, lighting and scale
-// constant while comparing the actual models used by the five nations.
-import * as THREE from "three";
 import { BUILDINGS } from "../../src/game/data/config";
-import { MODEL_SETS, getTerrainAssets } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
-import type { BuildingVisualTier } from "../../src/scene/buildingVisualTier";
-import { miniatureMaterial } from "../../src/scene/miniature";
-import { terrainCapOffset, terrainHeight } from "../../src/scene/terrainElevation";
-import { portGangway } from "../../src/scene/Waterfront";
+import { cell } from "./atlas-cell";
 
 const atlas = document.querySelector("canvas")!;
 const tier = document.querySelector("select")!;
@@ -15,6 +8,13 @@ const far = document.querySelector<HTMLInputElement>("#far")!;
 const mono = document.querySelector<HTMLInputElement>("#mono")!;
 const link = document.querySelector("a")!;
 const buildings = Object.values(BUILDINGS);
+const compare = document.createElement("optgroup");
+compare.label = "三档并排";
+for (const nation of NATIONS)
+  compare.append(new Option(nation.name + " · 三档并排",nation.id));
+tier.append(compare);
+const initial = new URLSearchParams(location.search).get("compare");
+if (NATIONS.some(n => n.id === initial)) tier.value = initial!;
 const left = 146, header = 78, width = 206, height = 198, scale = 2;
 atlas.width = (left + width * NATIONS.length + 24) * scale;
 atlas.height = (header + height * buildings.length + 20) * scale;
@@ -22,38 +22,6 @@ const ctx = atlas.getContext("2d")!;
 ctx.scale(scale, scale);
 ctx.textAlign = "center";
 ctx.textBaseline = "middle";
-
-const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-renderer.setSize(width * scale, height * scale, false);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene();
-const camera = new THREE.OrthographicCamera(-width/2, width/2, height/2, -height/2, .1, 60);
-camera.position.set(-13, 17.14, 13);
-camera.lookAt(0, .14, 0);
-camera.zoom = 126;
-camera.updateProjectionMatrix();
-const key = new THREE.DirectionalLight("#ffefd5", 1.95);
-key.position.set(-10, 16, 5);
-key.castShadow = true;
-Object.assign(key.shadow.camera, { left: -1, right: 1, bottom: -1, top: 1, near: .1, far: 60 });
-key.shadow.normalBias = .015;
-key.shadow.bias = -.0003;
-const fill = new THREE.DirectionalLight("#e1ecfa", .65);
-fill.position.set(8, 6, -10);
-scene.add(key, fill, new THREE.AmbientLight("#fffaff", .62), new THREE.HemisphereLight("#edf3ff", "#afb5c6", 1.18));
-
-const clay = new THREE.MeshStandardMaterial({ color: "#bcbcbc", flatShading: true });
-const top = new THREE.Mesh(new THREE.BufferGeometry(), clay.clone());
-top.position.y = -terrainCapOffset;
-top.receiveShadow = true;
-const base = top.clone();
-base.material = clay.clone();
-base.position.y = -.16;
-base.scale.set(.984, .24, .984);
-scene.add(top, base);
-const sites = { lumberHut: "forestEdge", forestTemple: "forestShrine", mine: "quarry", mountainTemple: "ridge" } as const;
-const bank = terrainHeight({ terrain: "plain" }) - terrainHeight({ terrain: "shallow" });
 
 function label(value: string, x: number, y: number, small = false) {
   ctx.fillStyle = small ? "#496377" : "#193855";
@@ -64,51 +32,45 @@ function label(value: string, x: number, y: number, small = false) {
 let revision = 0;
 function draw() {
   const version = ++revision;
-  const stage = Number(tier.value) as BuildingVisualTier;
+  const nation = NATIONS.find(n => n.id === tier.value);
+  const names = ["一档", "二档", "三档"];
+  const levels = ["主城 1–2 级", "主城 3–4 级", "主城 5 级起"];
+  const columns = nation
+    ? ([1, 2, 3] as const).map(stage => ({ nation, stage, title:names[stage-1], subtitle:levels[stage-1] }))
+    : NATIONS.map(nation => ({ nation, stage:Number(tier.value) as 1 | 2 | 3, title:nation.name, subtitle:nation.english }));
+  const size = (left + width * columns.length + 24) * scale;
+  if (atlas.width !== size) {
+    atlas.width = size;
+    atlas.style.maxWidth = size / scale + "px";
+    ctx.scale(scale, scale);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+  }
   const simple = far.checked;
-  // A single unpainted material removes even differences in vertex brightness.
-  scene.overrideMaterial = mono.checked ? clay : null;
   ctx.fillStyle = "#edf2f3";
   ctx.fillRect(0, 0, atlas.width, atlas.height);
   label("西陆经略", 82, 32);
-  label(["一档", "二档", "三档"][stage-1] + (simple ? " · 远景" : " · 近景"), 82, 57, true);
+  label((nation?.name ?? names[columns[0].stage-1]) + (simple ? " · 远景" : " · 近景"), 82, 57, true);
   buildings.forEach((building, row) => {
     const y = header + row * height;
     ctx.fillStyle = "#ccdadf";
     ctx.fillRect(24, y, atlas.width / scale - 48, 1);
     label(building.name, 82, y + height / 2);
   });
-  NATIONS.forEach((nation, column) => {
+  columns.forEach(({ nation, stage, title, subtitle }, column) => {
     const x = left + column * width;
-    const assets = getTerrainAssets(nation.id);
     ctx.fillStyle = nation.boardColor;
     ctx.fillRect(x + width / 2 - 19, 8, 38, 5);
-    label(nation.name, x + width / 2, 35);
-    label(nation.english, x + width / 2, 59, true);
+    label(title, x + width / 2, 35);
+    label(subtitle, x + width / 2, 59, true);
     buildings.forEach(({ id, terrain }, row) => {
-      const shell = assets.shells[terrain[0]];
-      top.geometry = shell.cap;
-      top.material.color.set(shell.color);
-      base.geometry = shell.plinth;
-      base.material.color.set(shell.plinthColor);
-      const parts = [MODEL_SETS[nation.id].building(id, nation.boardColor, stage, true, false, simple)];
-      if (id in sites) parts.push(assets.developed(sites[id as keyof typeof sites], simple));
-      if (id === "port") parts.push(portGangway(bank, stage));
-      const meshes = parts.map(geometry => {
-        const mesh = new THREE.Mesh(geometry, miniatureMaterial);
-        mesh.castShadow = mesh.receiveShadow = true;
-        return mesh;
-      });
-      scene.add(...meshes);
-      renderer.render(scene, camera);
-      ctx.drawImage(renderer.domElement, x, header + row * height, width, height);
-      scene.remove(...meshes);
-      parts.forEach(geometry => geometry.dispose());
+      cell(ctx,x+width/2,header+(row+.5)*height,simple ? .74 : 1.34,nation.id,terrain[0],
+        {building:id,color:nation.boardColor,tier:stage,mono:mono.checked});
     });
   });
   if (link.href) URL.revokeObjectURL(link.href);
   link.removeAttribute("href");
-  link.download = `buildings-${stage}${simple ? "-far" : ""}${mono.checked ? "-mono" : ""}.png`;
+  link.download = `buildings-${tier.value}${simple ? "-far" : ""}${mono.checked ? "-mono" : ""}.png`;
   atlas.toBlob(blob => {
     if (blob && version === revision) link.href = URL.createObjectURL(blob);
   });

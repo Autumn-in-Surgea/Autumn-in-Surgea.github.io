@@ -124,7 +124,7 @@ function strength(u: Unit) {
   return (d.attack + d.defense + .5 * d.range) * u.hp / 10;
 }
 
-/** Remember an ally's loss for a few rounds even after its last town falls.
+/** Remember an ally's loss for a few rounds even after its last city falls.
  * A defender's automatic counter does not make it the aggressor. */
 export function allyConflict(s: GameState, observer: number, other: number) {
   const p = s.players[observer], q = s.players[other];
@@ -146,22 +146,22 @@ export function assessRelations(s: GameState, observer: number) {
   const n = s.options.size, known = new Set(p.explored), sight = new Set(p.visible);
   const borders = new Set<number>();
   const forces = s.players.map(() => [] as Unit[]);
-  const towns = s.players.map(() => 0), capitals = s.players.map(() => 0);
+  const cityStrength = s.players.map(() => 0), capitals = s.players.map(() => 0);
   for (const u of s.units)
     if (isUnitVisible(s, u, observer, sight) && !u.upkeep) forces[u.owner].push(u);
   for (const city of s.cities) {
     const owner = city.owner;
     if (owner === null || !known.has(city.y * n + city.x)) continue;
-    towns[owner] += city.level + 1;
+    cityStrength[owner] += city.level + 1;
     if (city.capitalOf !== null) capitals[owner]++;
     if (owner === observer) for (const tile of city.territory) {
       for (const adj of neighbors(s.tiles, n, s.tiles[tile]))
         if (known.has(adj.id) && adj.owner !== null && adj.owner !== observer) borders.add(adj.owner);
     }
   }
-  const leader = [observer, ...others].sort((a, b) => towns[b] - towns[a] || a - b)[0];
-  const leading = towns[leader] >= 10 && towns[leader] > 1.4 * Math.max(...[observer, ...others]
-    .filter(id => id !== leader).map(id => towns[id]));
+  const leader = [observer, ...others].sort((a, b) => cityStrength[b] - cityStrength[a] || a - b)[0];
+  const leading = cityStrength[leader] >= 10 && cityStrength[leader] > 1.4 * Math.max(...[observer, ...others]
+    .filter(id => id !== leader).map(id => cityStrength[id]));
   const war = (a: number, b: number) => !s.players[a].peaceWith.includes(b) && quietRounds(s, a, b) <= 3;
   const standoff = onlyTreatyPartners(s, p);
 

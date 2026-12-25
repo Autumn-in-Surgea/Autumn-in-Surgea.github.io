@@ -88,7 +88,7 @@ export function localRecruitment(s: GameState, k: Knowledge, city: City, army: U
 }
 
 /** A distant infantry screen does not protect a new gun crew from a ship
- * already alongside the town. Score the actual defence of each recruit. */
+ * already alongside the city. Score the actual defence of each recruit. */
 export function recruitmentRisk(s: GameState, k: Knowledge, threats: ThreatMap, tile: number,
   type: UnitType, delay: number) {
   if (!threats.byTile.has(tile)) return 0;

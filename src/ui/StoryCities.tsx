@@ -5,7 +5,7 @@ import { ResourceIcon } from "./Common";
 import { cityMeter, cityMeterColors } from "./cityMeter";
 import type { Locate } from "./StoryHeroes";
 
-// Only our own towns report army usage and cuts behind the fog.
+// Only our own cities report army usage and cuts behind the fog.
 export function getCityDisplay(game: GameState, city: City, cuts?: RoadCuts) {
   const stats = getCityStats(game, city, cuts);
   return {

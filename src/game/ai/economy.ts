@@ -8,14 +8,14 @@ import {
 } from "../rules/engine";
 import type { Action, BuildingId, City, GameState, Resource, UnitType } from "../types";
 import { getArmyTarget, type AiProfile } from "./profiles";
-import { expanding, observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { estimateResearch, growthForecast } from "./research";
 import { embassyPartners } from "./diplomacy";
 import { expansionAccess, localRecruitment, recruitmentOpen, recruitmentRisk, roadLink } from "./development";
 
 const regularTraining: UnitType[] = ["warrior", "rider", "archer", "swordsman", "defender"];
 const specialistTraining: UnitType[] = [...regularTraining, "catapult", "knight", "mindBender", "cloak"];
-const producer: Partial<Record<BuildingId, BuildingId>> = { sawmill: "lumberHut", windmill: "farm", forge: "mine" };
+const producer: Partial<Record<BuildingId, BuildingId>> = { sawmill: "lumberHut", windmill: "farm", factory: "mine" };
 
 export function getMaintenanceBudget(s: GameState, k: Knowledge) {
   const available = getSpendableStars(k.view, k.player);
@@ -213,12 +213,12 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     for (const b of availableBuildings) {
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;
       let population = b.population;
-      if (producer[b.id]) population = adjacent.filter((v) => v.building === producer[b.id]).length * (b.id === "forge" ? 2 : 1);
+      if (producer[b.id]) population = adjacent.filter((v) => v.building === producer[b.id]).length * (b.id === "factory" ? 2 : 1);
       const upgrades = population + c.population >= populationNeeded(c);
       let score = growthValue(c, population, b.cost);
       if (b.monument) score = 100 + population * 3 + (competitive && upgrades ? 10 : 0);
-      if (b.id === "market") {
-        const income = observableMarketIncome(s, k, t);
+      if (b.id === "town") {
+        const income = observableTownIncome(s, k, t);
         score = income * horizon * 2 + (competitive && income ? 28 : 12);
       }
       if (b.id === "port") {
@@ -252,7 +252,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         else score -= 16;
       }
       if (competitive && pressure > 10 && !b.monument && population + c.population < populationNeeded(c)) score -= 12;
-      const investment = competitive && (b.id === "market" || b.id === "port" ||
+      const investment = competitive && (b.id === "town" || b.id === "port" ||
         (population > 0 && !b.id.toLowerCase().includes("temple") && upgrades));
       offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, investment);
     }
@@ -283,7 +283,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     mathematics: k.enemies.some((u) => UNITS[u.type].defense >= 3) ? 48 : forests >= 3 ? 30 : 12,
     chivalry: k.enemies.filter((u) => u.hp <= 10).length >= 3 ? 62 : units.length >= 4 ? 38 : 22,
     roads: cities.length > 1 ? 27 + Math.min(cities.length, 8) : 10,
-    trade: tiles.filter((t) => ["sawmill", "windmill", "forge"].includes(t.building ?? "")).length ? 43 : 8,
+    trade: tiles.filter((t) => ["sawmill", "windmill", "factory"].includes(t.building ?? "")).length ? 43 : 8,
     sailing: ports.length ? (island ? 92 : 53) : coastal ? 31 : 0,
     ramming: enemyNaval.length ? 55 : naval.length ? 39 : 5,
     navigation: naval.length >= 2 ? 47 : naval.length ? 33 : 5,

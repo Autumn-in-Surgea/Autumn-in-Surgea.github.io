@@ -19,7 +19,7 @@ export const fogMaterial = new THREE.ShaderMaterial({
       float a = sin(p.x*2.1 + cos(p.z*2.6)) + cos(p.z*3.7 + sin(p.x*2.4));
       float b = sin(p.x*1.34+p.z*.87) + cos(p.z*.96 - p.x*1.5);
       mist = .5 + .105*a + .14*b;
-      p.y += mist*.135;
+      p.y += mist*.023;
       cell = uv;
       gl_Position = projectionMatrix * modelViewMatrix * p;
     }`,
@@ -30,36 +30,40 @@ export const fogMaterial = new THREE.ShaderMaterial({
       vec2 edge = abs(cell-.5);
       float line = smoothstep(.484,.5,max(edge.x,edge.y));
       float grain = floor(mist*9.)/9.;
-      vec3 shade = mix(vec3(.28,.426,.576),vec3(.73,.824,.90),mix(mist,grain,.52));
-      shade += step(.63,mist)*.034;
-      gl_FragColor = vec4(shade*(1.-.06*line),1.);
+      vec3 shade = mix(vec3(.56,.692,.68),vec3(.94,.91,.73),mix(mist,grain,.52));
+      shade += step(.63,mist)*.022;
+      gl_FragColor = vec4(shade*(1.-.025*line),1.);
       #include <colorspace_fragment>
     }`,
 });
 
-type Marks = { position: number[]; uv: number[]; light: number[]; index: number[] };
-function patch(): Marks { return { position: [], uv: [], light: [], index: [] }; }
+type Marks = { position: number[]; uv: number[]; light: number[]; opacity:number[]; index: number[] };
+function patch(): Marks { return { position: [], uv: [], light: [], opacity:[], index: [] }; }
 function meshData(data: Marks, previous?: THREE.BufferGeometry) {
   // All bands have the same UVs and winding. Compare positions at the
   // storage precision before replacing an otherwise identical GPU buffer.
   const old = previous?.getAttribute("position").array;
+  const oldOpacity = previous?.getAttribute("opacity").array;
   const oldLight = previous?.getAttribute("light").array;
   if (previous && old?.length === data.position.length &&
+    data.opacity.every((value,i) => value === oldOpacity?.[i]) &&
     data.light.every((value,i) => value === oldLight?.[i]) &&
     data.position.every((value,i) => Math.fround(value) === old[i])) return previous;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(data.position,3));
   geometry.setAttribute("uv",new THREE.Float32BufferAttribute(data.uv,2));
   geometry.setAttribute("light",new THREE.Float32BufferAttribute(data.light,1));
+  geometry.setAttribute("opacity",new THREE.Float32BufferAttribute(data.opacity,1));
   geometry.setIndex(data.index);
   return geometry;
 }
-function band(data: Marks, x: number, h: number, z: number, dx: number, dz: number, length: number, width: number, light: number) {
+function band(data: Marks, x: number, h: number, z: number, dx: number, dz: number, length: number, width: number, light: number, opacity=1) {
   const i = data.position.length / 3;
   for (const [a,b] of [[-1,0],[-1,1],[1,1],[1,0]]) {
     data.position.push(x+dz*length*a-dx*width*b,h,z-dx*length*a-dz*width*b);
     data.uv.push(a,b);
     data.light.push(light);
+    data.opacity.push(Math.fround(opacity));
   }
   data.index.push(i,i+1,i+2,i,i+2,i+3);
 }
@@ -86,14 +90,14 @@ export function groundMarks(game: GameState, tileIds: readonly number[], explore
         band(surf,x+.485*dx,h,z+.485*dz,dx,dz,.47,.085,light);
       }
     }
-    // The distributed stalks and field-edge buildings leave the middle open.
-    // A central contact shadow is only appropriate for a single compact model.
+    // Keep the broad grounding under cities and terrain, but fit each small
+    // illustration to its base so adjacent shadows never form a dark band.
     if (hasFieldSurface(game, t)) continue;
-    const sizeOfShadow = t.cityId || t.building ? .453 :
+    const sizeOfShadow = t.cityId ? .453 :
       t.terrain === "forest" || t.terrain === "mountain" ? .426 :
-        t.lighthouse || t.ruin || getVisibleResource(game,t,0) ? .30 : 0;
+        t.building ? .281 : t.lighthouse || t.ruin ? .30 : getVisibleResource(game,t,0) ? .185 : 0;
     if (sizeOfShadow) {
-      band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2,light);
+      band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2,light,t.cityId ? .23 : .05);
     }
   }
   return {
@@ -104,11 +108,14 @@ export function groundMarks(game: GameState, tileIds: readonly number[], explore
 
 const vertexShader = `
   attribute float light;
+  attribute float opacity;
+  varying float density;
   varying float brightness;
   varying vec2 st;
   varying vec2 world;
   void main(){
     brightness=light;
+    density=opacity;
     st=uv;
     world=position.xz;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
@@ -118,10 +125,11 @@ const shadow = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, vertexShader,
   fragmentShader: `
     varying float brightness;
+    varying float density;
     varying vec2 st;
     void main(){
       float d = length(vec2(st.x, st.y*2.-1.));
-      gl_FragColor=vec4(vec3(.018,.046,.093)*brightness,(1.-smoothstep(.34,1.,d))*.265);
+      gl_FragColor=vec4(vec3(.038,.079,.075)*brightness,(1.-smoothstep(.24,1.,d))*density);
       #include <colorspace_fragment>
     }
   `,

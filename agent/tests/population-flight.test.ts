@@ -23,18 +23,18 @@ describe("population flight witnesses", () => {
     expect(Object.hasOwn(result.state, "populationGains")).toBe(false);
   });
 
-  it("distinguishes a new mine and the bonus from its neighboring forge", () => {
+  it("distinguishes a new mine and the bonus from its neighboring factory", () => {
     const game = battlefield();
     const city = game.cities[0];
-    const origin = game.tiles[14], forge = game.tiles[26];
+    const origin = game.tiles[14], factory = game.tiles[26];
     Object.assign(origin, { terrain: "mountain", resource: "ore" });
-    forge.building = "forge";
+    factory.building = "factory";
     const result = applyAction(game, { type: "BUILD", tileId: origin.id, building: "mine" });
     expect(result.ok).toBe(true);
     expect(result.state.tiles[origin.id].building).toBe("mine");
     expect(result.populationGains).toEqual([
       { cityId: city.id, cityTileId: 13, amount: 2, source: { kind: "building", building: "mine", tileId: origin.id, built: true } },
-      { cityId: city.id, cityTileId: 13, amount: 2, source: { kind: "building", building: "forge", tileId: forge.id } },
+      { cityId: city.id, cityTileId: 13, amount: 2, source: { kind: "building", building: "factory", tileId: factory.id } },
     ]);
     const demolished = applyAction(result.state, { type: "DESTROY", tileId: origin.id });
     expect(demolished.ok).toBe(true);

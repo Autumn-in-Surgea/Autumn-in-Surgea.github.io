@@ -7,8 +7,8 @@ import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 import { sightBrightness } from "./territoryMaterials";
 
 const ignoreRaycast = () => {};
-const material = new THREE.MeshStandardMaterial({
-  color: "#ffffff", vertexColors: true, roughness: 0.86, metalness: 0.03, side: THREE.DoubleSide, flatShading: true,
+const material = new THREE.MeshBasicMaterial({
+  color: "#ffffff", vertexColors: true, side: THREE.DoubleSide, toneMapped: false,
 });
 
 export function terrainInlay(game: GameState, tile: Tile) {

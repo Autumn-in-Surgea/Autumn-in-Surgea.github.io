@@ -416,6 +416,9 @@ export function deserializeGame(raw: string): GameState {
         (tile.resource === null || oneOf(tile.resource, resources)),
       "地形或资源",
     );
+    // Shared by archived games, editor drafts and the optional undo checkpoint.
+    if (tile.building === "market") tile.building = "town";
+    if (tile.building === "forge") tile.building = "factory";
     if (!Object.hasOwn(tile, "terrainVariant")) tile.terrainVariant = DEFAULT_TERRAIN_VARIANT;
     check(text(tile.terrainVariant) && getNation(tile.terrainVariant), "地块资产变体");
     check(

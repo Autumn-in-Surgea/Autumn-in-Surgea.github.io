@@ -1,0 +1,103 @@
+import { CanvasTexture, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from "three";
+import type { BuildingId, Resource } from "../../game/types";
+import type { NationId } from "../../nations/types";
+import { mapCameraDirection } from "../boardView";
+import { token, type Token } from "./tokens";
+import { goods } from "./goods";
+import { type LandLayer, peaks, woods } from "./land";
+import { Pen } from "./pen";
+import { lighthouse, ruin } from "./landmarks";
+import { facility, sails } from "./works";
+
+export type Plate =
+  | { kind:"forest" | "mountain"; nation:NationId; layout:number; layer:LandLayer }
+  | { kind:"resource"; type:Resource; hint?:boolean; section?:"remaining" | "extracted" }
+  | { kind:"facility"; type:Exclude<BuildingId,"town">; nation:NationId; tier:number; color:string; moving?:boolean }
+  | { kind:"token"; type:Token }
+  | { kind:"rotor" | "ruin" | "lighthouse" };
+
+export const scaleOf = (tier:number) => .73 + tier*.066;
+const foreground = new Set(["lumberHut","mine","forestTemple","mountainTemple"]);
+
+export function paint(p: Pen, art: Plate) {
+  switch(art.kind) {
+    case "mountain": return peaks(p,art.nation,art.layout,art.layer);
+    case "forest": return woods(p,art.nation,art.layout,art.layer);
+    case "resource": return goods(p,art.type,art.section);
+    case "token": return p.at(60,60,1,()=>token(p,art.type));
+    case "rotor": return p.at(60,60,1,()=>sails(p));
+    case "facility": {
+      if (art.type==="bridge") return p.at(60,50,1,()=>facility(p,art.type,art.color,art.tier,false,art.nation));
+      const under = foreground.has(art.type);
+      return p.at(under ? 66 : 60,under ? 74 : 60,scaleOf(art.tier)*(under ? .83 : 1),
+        ()=>facility(p,art.type,art.color,art.tier,!!art.moving,art.nation));
+    }
+    case "lighthouse": return p.at(60,60,1,()=>lighthouse(p));
+    case "ruin": return p.at(60,61,.89,()=>ruin(p));
+  }
+}
+
+// Front-facing ink is projected back into the scene at a fixed depth. The
+// visible area of a plate is independent of zoom and independent of tilt.
+export const pitch = -Math.asin(mapCameraDirection.y);
+export const bearing = Math.atan2(mapCameraDirection.x,mapCameraDirection.z);
+export function anchor(y:number, depth:number, x=60) {
+  return new Vector3((x-60)/100,(60-y)/100,depth).applyAxisAngle(new Vector3(1,0,0),pitch)
+    .applyAxisAngle(new Vector3(0,1,0),bearing);
+}
+
+export class Plates {
+  private pages = new Map<string,MeshBasicMaterial>();
+  readonly span = new PlaneGeometry(1.2,1).rotateX(-Math.PI/2);
+  readonly sheet = new PlaneGeometry(1.2,1).translate(0,.1,0);
+  get(art: Plate, brightness = 1): MeshBasicMaterial {
+    const key = JSON.stringify(art);
+    const id = brightness===1 ? key : key+"@"+brightness;
+    const found = this.pages.get(id);
+    if (found) return found;
+    if(brightness!==1) {
+      const dim = this.get(art).clone();
+      dim.color.multiplyScalar(brightness);
+      this.pages.set(id,dim);
+      return dim;
+    }
+    const canvas = document.createElement("canvas");
+    const scale = art.kind==="resource" || art.kind==="rotor" ? 4 : 3;
+    canvas.width = scale*120;
+    canvas.height = scale*100;
+    const ctx = canvas.getContext("2d")!;
+    ctx.scale(scale,scale);
+    paint(new Pen(ctx),art);
+    if(art.kind==="resource" && art.hint) {
+      // Stroke only the outside contour; preserve the interior line weight.
+      const mask = document.createElement("canvas");
+      mask.width=canvas.width;
+      mask.height=canvas.height;
+      const edge = mask.getContext("2d")!;
+      // Keep contact shadows out of the selection rim.
+      edge.drawImage(canvas,0,0);
+      edge.globalCompositeOperation="destination-in";
+      edge.drawImage(canvas,0,0);
+      edge.drawImage(canvas,0,0);
+      edge.globalCompositeOperation="source-in";
+      edge.fillStyle="#fff4bd";
+      edge.fillRect(0,0,mask.width,mask.height);
+      ctx.globalCompositeOperation="destination-over";
+      ctx.globalAlpha=.48;
+      for(let i=0;i<8;i++) ctx.drawImage(mask,1.0*Math.cos(i*Math.PI/4),1.0*Math.sin(i*Math.PI/4),120,100);
+    }
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    const mat = new MeshBasicMaterial({map, toneMapped:false, alphaTest:.025, transparent:true, depthWrite:false});
+    this.pages.set(id,mat);
+    return mat;
+  }
+  dispose() {
+    const textures = new Set([...this.pages.values()].map(m=>m.map));
+    for(const map of textures) map?.dispose();
+    for(const material of this.pages.values()) material.dispose();
+    this.pages.clear();
+    this.sheet.dispose();
+    this.span.dispose();
+  }
+}

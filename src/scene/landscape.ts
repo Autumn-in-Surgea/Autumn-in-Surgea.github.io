@@ -23,7 +23,7 @@ export function siteLandscape(tile: Tile): Site | null {
 }
 
 export function resourceTurn(kind: Resource, tile: Tile) {
-  return kind === "fruit" || kind === "starfish" ? terrainLayout(tile) * Math.PI / 2 : 0;
+  return kind === "starfish" ? terrainLayout(tile) * Math.PI / 2 : 0;
 }
 
 // Short rows of broad planes give the trees and ridges the same carved edge.
@@ -243,38 +243,19 @@ function leafBlade(m: Miniature, at: Point, yaw: number, length: number,
   }
 }
 
-function orchard(m: Miniature, simple: boolean) {
-  const leaf = "#37814a";
-  for (const [x,z,s,color] of [[-.114,.031,1,"#de4626"], [.129,-.016,.79,"#ef8227"]] as const) {
-    const d = Math.sign(x), h = .214*s;
-    m.part("octagon",bark,x,h+.023,z,.024,.088*s,.026,0,0,d*.18);
-    if (simple) {
-      m.part("foliage",color,x,h*.57,z,.302*s,h*1.09,.303*s);
-      m.part("gem",leaf,x-.038*d,.024,z+.087,.268*s,.068,.224*s,0,.21*d);
-      m.part("gem","#64a142",x+.06*d,.052,z-.113,.179*s,.075,.293*s,-.24,-.57*d);
-      m.part("gem","#215f41",x+.044*d,h+.016,z-.022,.178*s,.039,.108*s,0,.34*d,.32*d);
-      continue;
-    }
-    // A persimmon has broad shoulders and a shallow dimple under its calyx.
-    const blush = d<0 ? "#f26027" : "#f39a30";
-    canopy(m,x,z,.41*d,12,[
-      [.01*h,.059*s,color], [.18*h,.117*s,color], [.46*h,.146*s,color],
-      [.706*h,.153*s,color], [.883*h,.142*s,color], [1.037*h,.109*s,blush],
-      [1.075*h,.078*s,blush],[1.015*h,.035*s,color],
-    ]);
-    const angle = d<0 ? Math.PI : 0;
-    leafBlade(m,[x,.025,z],angle+d*1.12,s*.267,s*.164,.053,"#64a142");
-    leafBlade(m,[x,.019,z],angle-d*.89,s*.229,s*.189,.029,leaf);
-    for (let i=0; i<4; i++)
-      leafBlade(m,[x,h*1.04,z],angle+i*Math.PI/2+.362*d,
-        (i===0 ? .137 : .094)*s,.08*s,i===0 ? .044 : 0,i%2 ? leaf : "#215f41");
-    m.part("gem","#ffd788",x-.086*s,h*.951,z+.083*s,.062*s,.017,.037*s,.478,.786,.537);
+function apple(m: Miniature, simple: boolean) {
+  const red = "#ee3725";
+  for (const s of [-1,1]) {
+    m.part(simple ? "crown" : "foliage",red,s*.057,.176,0,.319,simple ? .337 : .359,.361,0,0,-s*.225);
   }
+  m.beam("#683723",[0,.311,0],[-.044,.437,.001],.037);
+  leafBlade(m,[-.022,.388,.011],.114,.215,.181,.05,"#53b62a");
+  if (!simple) m.part("crystal","#ffe3a2",-.119,.273,.141,.045,.079,.031,-.53,0,-.454);
+  m.placeFrom(0,-Math.PI/4,1,0,0);
 }
 
-// The two outer seams stay in place when the middle of the vein is excavated.
 export function oreVein(m: Miniature,simple: boolean,section?: "remaining" | "extracted") {
-  for (const [x,z,h,w,a] of [[-.239,.213,.194,.152,.46],[-.094,.251,.298,.182,-.09],[.113,.307,.179,.135,-.56]]) {
+  for (const [x,z,h,w,a] of [[-.281,.161,.136,.108,.51],[-.139,.246,.292,.168,-.07],[.044,.228,.117,.102,-.61]]) {
     const center = h > .2;
     if (section && center !== (section === "extracted")) continue;
     if (simple) m.part("crown","#534b57",x,.046,z,w*1.53,.097,w*1.22);
@@ -309,14 +290,14 @@ export function oreVein(m: Miniature,simple: boolean,section?: "remaining" | "ex
 function stag(m: Miniature, simple: boolean) {
   const coat="#ba5c2c", hoof="#533731", cream="#ffdfac", yaw=-.47;
   const c=Math.cos(yaw),s=Math.sin(yaw);
-  const p=(x:number,y:number,z:number): Point => [-.14+x*c+z*s,y,.205+z*c-x*s];
+  const p=(x:number,y:number,z:number): Point => [-.168+x*c+z*s,y,.248+z*c-x*s];
   const round = simple ? "crown" : "foliage";
   m.part(round,coat,...p(.029,.147,0),.291,.153,.151,0,yaw);
   m.part("crown",cream,...p(.023,.104,0),.21,.079,.123,0,yaw);
   m.part("gem",cream,...p(.182,.195,0),.092,.048,.064,0,yaw,.5);
   m.part(round,coat,...p(-.079,.207,0),.109,.205,.109,0,yaw,.35);
   m.part("crown",cream,...p(-.117,.21,0),.056,.121,.089,0,yaw,.33);
-  m.part(round,"#dc8040",...p(-.124,.269,0),.162,.128,.125,0,yaw);
+  m.part(round,"#dc8040",...p(-.124,.269,0),.181,.15,.14,0,yaw);
   m.part(round,cream,...p(-.183,.255,0),.117,.082,.099,0,yaw);
   m.part("crown",hoof,...p(-.237,.259,0),.045,.044,.057,0,yaw);
   for (const d of [-1,1]) {
@@ -332,11 +313,11 @@ function stag(m: Miniature, simple: boolean) {
       m.part("octagon",hoof,...p(foot,.014,.051*d),.04,.03,.042);
     }
     m.part("gem",coat,...p(-.069,.31,d*.065),.079,.121,.045,.44*d,yaw,-.71);
-    m.part("crown","#342a30",...p(-.156,.284,d*.052),.032,.04,.021,0,yaw);
+    m.part("crown","#342a30",...p(-.156,.284,d*.052),.04,.05,.029,0,yaw);
     if (!simple) {
       m.part("gem",cream,...p(-.067,.312,d*.076),.045,.068,.038,.44*d,yaw,-.71);
       m.part("crown","#fffdf0",...p(-.161,.293,d*.063),.013,.014,.012);
-      for (const x of [-.018,.03,.079]) m.part("gem",cream,...p(x,.19,d*.061),.031,.027,.03);
+      for (const x of [.03,.08]) m.part("gem",cream,...p(x,.19,d*.061),.031,.027,.03);
     }
     const root=p(-.116,.304,d*.032), fork=p(-.113,.364,d*.071);
     m.beam(hoof,root,fork,.023);
@@ -347,24 +328,29 @@ function stag(m: Miniature, simple: boolean) {
 }
 
 function koi(m: Miniature, simple: boolean) {
-  for (const [x,z,scale,yaw] of [[.064,-.133,1,-.44],[-.101,.174,.74,-.21]]) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const p = (u: number,y: number,v: number): Point => [x+scale*(u*c+v*s), y*scale, z+scale*(v*c-u*s)];
-    const body = simple ? "crown" : "foliage";
-    m.part(body,"#eff6ec",...p(-.032,.068,0),.38*scale,.139*scale,.195*scale,0,yaw);
-    m.part(body,"#2778a1",...p(.004,.091,0),.305*scale,.129*scale,.158*scale,0,yaw);
-    m.part("gem","#ff9349",...p(.03,.15,0),.164*scale,.091*scale,.064*scale,0,yaw);
-    for (const d of [-1,1]) {
-      m.part("gem","#ed7244",...p(.179,.062,d*.04),.208*scale,.095*scale,.123*scale,0,yaw-d*.57);
-      m.part("crown","#1d3749",...p(-.147,.097,d*.064),.044*scale,.045*scale,.029*scale,0,yaw);
-      if (!simple) {
-        m.part("gem","#ffc068",...p(-.02,.059,d*.106),.126*scale,.041*scale,.096*scale,0,yaw-d*.54);
-        m.part("gem","#ffaf54",...p(.185,.083,d*.048),.133*scale,.051*scale,.069*scale,0,yaw-d*.57);
-        m.part("gem","#fffbd8",...p(-.153,.109,d*.075),.017*scale,.017*scale,.015*scale);
-        m.part("crystal","#f5b352",...p(-.102,.084,d*.081),.031*scale,.067*scale,.021*scale,0,yaw,.21);
-      }
+  const orange = "#ff6522", white = "#fff7cb";
+  // Adjacent rings share the stripe boundary so no overlay cuts through the scales.
+  const count = simple ? 6 : 10;
+  const ring = (x: number, radius: number) => Array.from({length: count}, (_,i): Point =>
+    [x,.107+radius*Math.cos(tau*i/count),radius*Math.sin(tau*i/count)]);
+  const sections = [ring(-.244,.015),ring(-.166,.091),ring(-.094,.111),ring(-.028,.111),
+    ring(.051,.092),ring(.164,.021)];
+  for (let j=1; j<sections.length; j++) {
+    const prev = sections[j-1], next = sections[j];
+    for (let i=0; i<count; i++) {
+      const k = (i+1)%count;
+      m.face(j === 3 ? white : orange,[prev[i],prev[k],next[k],next[i]]);
     }
   }
+  m.face(orange,sections[0].reverse());
+  m.face(orange,sections[sections.length-1]);
+  for (const s of [-1,1]) {
+    m.part("gem",orange,.202,.115,s*.048,.199,.12,.153,0,-s*.355);
+    m.part("gem",white,-.003,.101,s*.12,.147,.046,.082,0,-s*.529);
+    m.part(simple ? "gem" : "crown","#202d40",-.172,.145,s*.074,.041,.04,.041);
+    if (!simple) m.part("gem",white,-.178,.157,s*.084,.017,.016,.018);
+  }
+  m.placeFrom(0,-.45,1,0,0);
 }
 
 function seaStar(m: Miniature, simple: boolean) {
@@ -411,12 +397,12 @@ export function mineSeams(section: "remaining" | "extracted", simple=false) {
 export function resourceModel(kind: Resource, simple=false) {
   const m = new Miniature();
   switch(kind) {
-    case "fruit": orchard(m,simple); m.scaleFrom(0,1.23); break;
+    case "fruit": apple(m,simple); break;
     case "crop": return wildWheat(simple);
     case "ore": oreVein(m,simple); break;
-    case "animal": stag(m,simple); m.scaleFrom(0,1.11); break;
+    case "animal": stag(m,simple); m.scaleFrom(0,.93); break;
     case "fish": koi(m,simple); break;
-    case "starfish": seaStar(m,simple); break;
+    case "starfish": seaStar(m,simple); m.scaleFrom(0,.78); break;
   }
   return m.finish();
 }

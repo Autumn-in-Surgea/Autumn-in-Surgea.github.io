@@ -1,26 +1,25 @@
-import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Vector3, type BufferGeometry, type Group, type MeshStandardMaterial } from "three";
-import { windmillHub, windmillRotor } from "../nations/_shared/danubian/workyards";
+import type { Group } from "three";
+import { anchor, bearing, pitch, Plates, scaleOf, type Plate } from "./atlas/plates";
+import { hub } from "./atlas/works";
+import { project } from "./atlas/iso";
+import { siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
 import { usePlaybackClock } from "./playbackClock";
-import type { BuildingId, City, GameState, Player, Resource, Tile } from "../game/types";
-import { resourceTurn, siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
-import { wildWheat } from "./wildWheat";
-import type { BuildingVisualTier } from "./buildingVisualTier";
-import { getNation, factionForOwner } from "../nations/registry";
-import { cityLayoutSeed, getTerrainAssets, representativeTerrain } from "../nations/models";
+import type { BuildingId, City, GameState, Player, Tile } from "../game/types";
+import { bridgeDeckHeight, type BuildingVisualTier } from "./buildingVisualTier";
+import { getNation, type NationId } from "../nations/registry";
+import { cityLayoutSeed } from "../nations/models";
 import { cityAppearance, boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { CityGeometryCache } from "./cityGeometryCache";
-import { groundOrder, useTerritoryMaterial } from "./territoryMaterials";
-import { makeGlowGeometry, resourceSilhouetteMask, silhouetteGlowProps, writeSilhouette } from "./silhouetteGlow";
+import { OutsideSight, outsideSightBrightness, useClippedMaterial, useTerritoryMaterial } from "./territoryMaterials";
 
-const Library = createContext<{ common: Map<string, BufferGeometry>; cities: CityGeometryCache } | null>(null);
+const Library = createContext<{ plates: Plates; cities: CityGeometryCache } | null>(null);
 
 // Share prototypes between equal tiles, including during panning. Their lifetime
 // is one scene so customized faction colours do not accumulate between matches.
 export function WorldModelLibrary({ game, children }: { game: GameState; children: ReactNode }) {
-  const [models] = useState(() => ({ common: new Map<string, BufferGeometry>(), cities: new CityGeometryCache() }));
+  const [models] = useState(() => ({ plates: new Plates(), cities: new CityGeometryCache() }));
   useLayoutEffect(() => {
     const keys = game.cities.map(city => {
       const tile = game.tiles[city.y * game.options.size + city.x];
@@ -29,117 +28,50 @@ export function WorldModelLibrary({ game, children }: { game: GameState; childre
     models.cities.keep(new Set(keys));
     return () => models.cities.keep(new Set());
   }, [models, game]);
-  useEffect(() => () => { for (const geometry of models.common.values()) geometry.dispose(); }, [models]);
+  useEffect(() => () => models.plates.dispose(),[models]);
   return <Library.Provider value={models}>{children}</Library.Provider>;
 }
 
-// Resources write during the opaque pass. Their glow draws before the unit
-// layer clears board depth and stencil to bring the pieces to the foreground.
-const harvestOutline = silhouetteGlowProps(resourceSilhouetteMask, 0.5);
-const harvestMaterials = new WeakMap<MeshStandardMaterial, MeshStandardMaterial>();
-
-function harvestMaterial(base: MeshStandardMaterial) {
-  let material = harvestMaterials.get(base);
-  if (!material) {
-    material = writeSilhouette(base.clone(), resourceSilhouetteMask);
-    harvestMaterials.set(base, material);
-  }
-  return material;
+export function usePlates() {
+  return useContext(Library)!.plates;
 }
 
-function Sculpture({ modelKey, build, highlight = false, ground = false }: {
-  modelKey: string;
-  build: () => BufferGeometry;
-  highlight?: boolean;
-  ground?: boolean;
-}) {
-  const models = useContext(Library)!.common;
-  const material = useTerritoryMaterial();
-  let geometry = models.get(modelKey);
-  if (!geometry) {
-    geometry = build();
-    models.set(modelKey, geometry);
-  }
-  if (geometry.getAttribute("position").count === 0) return null;
-  let glow: BufferGeometry | undefined;
-  if (highlight) {
-    const key = `glow:${modelKey}`;
-    glow = models.get(key);
-    if (!glow) {
-      glow = makeGlowGeometry(geometry);
-      models.set(key, glow);
-    }
-  }
-  return (
-    <>
-      <mesh geometry={geometry} renderOrder={ground ? groundOrder : 0} material={highlight ? harvestMaterial(material) : material}
-        castShadow receiveShadow dispose={null} />
-      {glow && <mesh {...harvestOutline} name="harvest-highlight" geometry={glow} dispose={null} />}
-    </>
-  );
+const ignoreRaycast = () => {};
+const rotation: [number,number,number,"YXZ"] = [pitch,bearing,0,"YXZ"];
+const base = anchor(60,.198), middle = anchor(60,.273), front = anchor(60,.342);
+
+function Drawing({art}: {art:Plate}) {
+  const atlas = usePlates();
+  const dimmed = useContext(OutsideSight);
+  const material = useClippedMaterial(atlas.get(art,dimmed ? outsideSightBrightness : 1));
+  if (art.kind==="facility" && art.type==="bridge")
+    return <mesh geometry={atlas.span} material={material} position-y={bridgeDeckHeight} raycast={ignoreRaycast} dispose={null} />;
+  const ground = art.kind==="forest" || art.kind==="mountain";
+  return <mesh name={art.kind} geometry={atlas.sheet} material={material} rotation={rotation}
+    position={ground ? base : art.kind==="resource" ? middle : front} renderOrder={ground ? -.12 : art.kind==="resource" ? 0 : .12}
+    raycast={ignoreRaycast} dispose={null} />;
 }
 
-export function WorksiteTerrain({ tile, site, part = "developed", simple }: {
+export function WorksiteTerrain({tile,part="developed"}: {
   tile: Tile; site: NonNullable<ReturnType<typeof siteLandscape>>;
-  part?: Parameters<typeof developedLandscape>[2]; simple: boolean;
+  part?: Parameters<typeof developedLandscape>[2]; simple:boolean;
 }) {
-  const terrain = getTerrainAssets(tile.terrainVariant);
-  const layout = terrainLayout(tile);
-  return <Sculpture ground modelKey={`site:${tile.terrainVariant}:${site}:${part}:${simple}:${layout}`}
-    build={() => terrain.developed(site, simple, part, layout)} />;
+  if (tile.terrain!=="forest" && tile.terrain!=="mountain") return null;
+  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),layer:part}} />;
 }
 
-export const TerrainDetails = memo(function TerrainDetails({ tile, simple = false }: { tile: Tile; simple?: boolean }) {
-  if (tile.cityId || tile.lighthouse) return null;
-  if (tile.building) {
-    const site = siteLandscape(tile);
-    return site && <WorksiteTerrain tile={tile} site={site} simple={simple} />;
-  }
-  const build = getTerrainAssets(tile.terrainVariant).details[tile.terrain];
-  const layout = terrainLayout(tile);
-  return build ? <Sculpture ground modelKey={`terrain:${tile.terrainVariant}:${tile.terrain}:${simple}:${layout}`}
-    build={() => build(simple, layout)} /> : null;
+export const TerrainDetails = memo(function TerrainDetails({ tile }: { tile: Tile; simple?: boolean }) {
+  if (tile.cityId || tile.lighthouse || (tile.terrain!=="forest" && tile.terrain!=="mountain")) return null;
+  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),layer:tile.building?"developed":"native"}} />;
 });
 
-// Faction-specific groves contain the same resources. Share both the mesh
-// and its glow while allowing a nation to supply its own sculptor later.
-function resourceSculpture(tile: Tile, kind: Resource, simple: boolean, highlight = false) {
-  const terrain = getTerrainAssets(tile.terrainVariant);
-  const variant = terrain.resource === representativeTerrain.resource ? "shared" : tile.terrainVariant;
-  return <Sculpture modelKey={`resource:${variant}:${kind}:${simple}`}
-    build={() => terrain.resource(kind, simple)} highlight={highlight} />;
-}
-
-export function WheatPlot({ tile, simple, farm = false, highlight = false }: {
-  tile: Tile; simple: boolean; farm?: boolean; highlight?: boolean;
-}) {
-  const variant = terrainLayout(tile);
-  return <Sculpture ground modelKey={`wheat:${farm}:${simple}:${variant}`}
-    build={() => wildWheat(simple, variant, farm)} highlight={highlight} />;
-}
-
-export const Resources = memo(function Resources({ tile, highlight, simple }: {
-  simple: boolean;
-  tile: Tile;
-  highlight: boolean;
-}) {
-  const kind = tile.resource;
-  if (!kind || tile.cityId || tile.building) return null;
-  if (kind === "crop")
-    return <WheatPlot tile={tile} simple={simple} highlight={highlight} />;
-  const model = resourceSculpture(tile,kind,simple,highlight);
-  const turn = resourceTurn(kind, tile);
-  return turn ? <group rotation-y={turn}>{model}</group> : model;
+export const Resources = memo(function Resources({tile,highlight}: {simple:boolean;tile:Tile;highlight:boolean}) {
+  if (!tile.resource || tile.cityId || tile.building) return null;
+  return <Drawing art={{kind:"resource",type:tile.resource,hint:highlight}} />;
 });
 
-export function NativeStock({ tile, section, simple }: {
-  simple: boolean;
-  tile: Tile; section: "remaining" | "extracted";
-}) {
-  const terrain = getTerrainAssets(tile.terrainVariant);
-  const variant = terrain.mineSeams === representativeTerrain.mineSeams ? "shared" : tile.terrainVariant;
-  return <Sculpture modelKey={`stock:${variant}:ore:${section}:${simple}`}
-    build={() => terrain.mineSeams(section, simple)} />;
+export function NativeStock({section}: {tile:Tile;section:"remaining" | "extracted";simple:boolean}) {
+  return <Drawing art={{kind:"resource",type:"ore",section}} />;
 }
 
 function cityModel(city: City, players: readonly Player[], seed: string, terrainVariant: Tile["terrainVariant"]) {
@@ -163,33 +95,52 @@ export const CityModel = memo(function CityModel({ city, players, seed, terrainV
   return <mesh geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
 });
 
-const rotorAxis = new Vector3(-Math.SQRT1_2, 0, Math.SQRT1_2);
-
-function WindmillRotor({ color, tier, tileId }: { color: string; tier: BuildingVisualTier; tileId: number }) {
+function WindmillRotor({ tier, tileId }: { tier: BuildingVisualTier; tileId: number }) {
   const rotor = useRef<Group>(null);
+  const atlas = usePlates();
+  const material = useClippedMaterial(atlas.get({kind:"rotor"},useContext(OutsideSight) ? outsideSightBrightness : 1));
   const clock = usePlaybackClock();
-  // A stable phase keeps neighbouring mills independent through panning and upgrades.
-  const phase = tileId * .617;
-  useFrame(() => rotor.current?.setRotationFromAxisAngle(rotorAxis, phase - clock.time * .00068));
-  return <group name="windmill-rotor" ref={rotor} position={windmillHub(tier)}>
-    <Sculpture modelKey={`windmill-rotor:${color}:${tier}`} build={() => windmillRotor(color, tier)} />
+  const scale = scaleOf(tier);
+  useFrame(() => { if(rotor.current) rotor.current.rotation.z = tileId*.617 - clock.time*.00068; });
+  const [u,v] = project(...hub);
+  // The vane turns in the vertical XY wall plane, around the same axle
+  // as the static drawing. Rotating in screen space flattens the circle.
+  return <group position={anchor(60+v*scale,.35,60+u*scale)} scale={scale}>
+    <group ref={rotor}>
+      <mesh name="windmill-rotor" renderOrder={.15} material={material} geometry={atlas.sheet} raycast={ignoreRaycast} dispose={null} />
+    </group>
   </group>;
 }
 
-export const BuildingModel = memo(function BuildingModel({ type, tier, players, owner, includeNativeStock = true, rotorTile, simple }: {
-  simple: boolean;
-  players: readonly Player[]; owner: Tile["owner"];
-  type: BuildingId; tier: BuildingVisualTier; includeNativeStock?: boolean; rotorTile?: number;
+function TownModel({ nation, color, tier, simple }: {
+  nation: NationId; color: string; tier: BuildingVisualTier; simple: boolean;
 }) {
-  const { modelSet } = factionForOwner(players, owner);
-  const color = owner === null ? "#a8a48a" : boardColorForOwner(players, owner);
-  const split = type === "windmill" && rotorTile !== undefined;
+  const cache = useContext(Library)!.cities;
+  const material = useTerritoryMaterial();
+  const key = `town:${nation}:${color}:${tier}`;
+  const geometry = cache.get(key, simple, () =>
+    MODEL_SETS[nation].building("town", color, tier, false, false, simple));
+  useLayoutEffect(() => cache.retain(key), [cache, key]);
+  return <mesh name="town" geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
+}
+
+export const BuildingModel = memo(function BuildingModel({ type,tier,players,owner,rotorTile,simple }: {
+  simple:boolean; players:readonly Player[];owner:Tile["owner"];type:BuildingId;
+  tier:BuildingVisualTier;includeNativeStock?:boolean;rotorTile?:number;
+}) {
+  const color = owner===null ? "#a8a48a" : boardColorForOwner(players,owner);
+  const pack = owner === null ? undefined : getNation(players[owner]?.civilization);
+  const nation = pack?.id ?? "imperia";
+  if (type === "town") {
+    const roof = pack?.color ?? (owner === null ? color : players[owner]?.color ?? color);
+    return <TownModel nation={nation} color={roof} tier={tier} simple={simple} />;
+  }
+  const moving = type==="windmill" && rotorTile!==undefined;
   return <>
-    <Sculpture modelKey={`building:${modelSet}:${color}:${type}:${tier}:${includeNativeStock}:${split}:${simple}`}
-      build={() => MODEL_SETS[modelSet].building(type, color, tier, includeNativeStock, split, simple)} />
-    {split && <WindmillRotor color={color} tier={tier} tileId={rotorTile} />}
+    <Drawing art={{kind:"facility",type,tier,color,moving,nation}} />
+    {moving && <WindmillRotor tier={tier} tileId={rotorTile} />}
   </>;
 });
 
-export const RuinModel = () => <Sculpture modelKey="ruin" build={representativeTerrain.ruin} />;
-export const LighthouseModel = () => <Sculpture modelKey="lighthouse" build={representativeTerrain.lighthouse} />;
+export const RuinModel = () => <Drawing art={{kind:"ruin"}} />;
+export const LighthouseModel = () => <Drawing art={{kind:"lighthouse"}} />;

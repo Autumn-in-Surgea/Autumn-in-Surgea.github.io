@@ -86,6 +86,30 @@ export class Miniature {
     for (let i = firstVertex * 3; i < this.positions.length; i++) this.positions[i] *= scale;
   }
 
+  // Orient only the new structure. Existing resource vertices stay in tile space.
+  placeFrom(firstVertex: number, yaw: number, scale: number, x: number, z: number) {
+    this.matrix.makeRotationY(yaw);
+    this.applyFrom(firstVertex, scale, x, z);
+  }
+
+  tiltFrom(firstVertex: number, pivotY: number, angle: number) {
+    this.matrix.makeRotationZ(angle);
+    this.applyFrom(firstVertex, 1, 0, 0, pivotY);
+  }
+
+  private applyFrom(firstVertex: number, scale: number, x: number, z: number, pivotY = 0) {
+    for (let i = firstVertex * 3; i < this.positions.length; i += 3) {
+      this.point.fromArray(this.positions, i);
+      this.point.y -= pivotY;
+      this.point.applyMatrix4(this.matrix).multiplyScalar(scale);
+      this.point.y += pivotY;
+      this.point.x += x;
+      this.point.z += z;
+      this.point.toArray(this.positions, i);
+      this.point.fromArray(this.normals, i).applyMatrix4(this.matrix).toArray(this.normals, i);
+    }
+  }
+
   part(shape: keyof typeof prototypes, color: string, x: number, y: number, z: number,
     width: number, height: number, depth: number, rx = 0, ry = 0, rz = 0) {
     this.matrix.makeRotationFromEuler(this.euler.set(rx, ry, rz));

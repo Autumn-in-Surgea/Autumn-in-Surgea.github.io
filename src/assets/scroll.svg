@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#e1e9df"/><stop offset=".46" stop-color="#faf2dc"/><stop offset="1" stop-color="#e9e5cf"/>
+  </linearGradient>
+  <linearGradient id="wash" x2="0" y2="1">
+   <stop stop-color="#638989"/><stop offset=".5" stop-color="#97b0a2"/><stop offset="1" stop-color="#f8f2dc" stop-opacity=".1"/>
+  </linearGradient>
+  <pattern id="fibers" height="157" width="193" patternUnits="userSpaceOnUse">
+   <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".56 .93" numOctaves="3" stitchTiles="stitch"/></filter>
+   <rect width="193" height="157" filter="url(#grain)" opacity=".125"/>
+  </pattern>
+  <g id="hill">
+   <path fill="url(#wash)" d="M0 280L20 235L37 224L56 191L70 180L97 98L111 74L132 70L142 43L150 35L158 14L167 11L170 2L178 13L185 43L191 48L210 119L225 126L243 159L263 148L278 136L285 118L293 121L295 140L313 161L324 195L349 229L367 242L388 287Z"/>
+   <path fill="#fff9df" opacity=".45" d="M32 233L64 187L73 185L103 98L117 79L110 118L99 123L80 197ZM117 122L146 47L157 44L169 9L155 76L144 74ZM208 119L225 126L243 159L263 148L238 178L221 145Z"/>
+   <path fill="#537f7c" opacity=".24" d="M171 10L184 44L186 85L198 152L174 97L166 127L155 136L170 70ZM203 124L214 138L225 206L213 190Z"/>
+  </g>
+  <path id="flight" d="M0 0Q8 -2 14 5Q17 0 28 -4Q17 2 14 9Q9 2 0 0Z" fill="#426b6d"/>
+ </defs>
+ <rect width="1600" height="1000" fill="url(#sky)"/>
+ <circle fill="#dd875a" opacity=".38" cx="1314" cy="231" r="64"/>
+ <g opacity=".22">
+  <use href="#hill" transform="translate(-44 218) scale(1.4 .86)"/>
+  <use href="#hill" transform="translate(231 297) scale(1.5 .62)"/>
+  <use href="#hill" transform="translate(1627 233) scale(-1.63 1.24)"/>
+  <use href="#hill" transform="translate(1181 330) scale(-1.54 .74)"/>
+ </g>
+ <g opacity=".38">
+  <use href="#hill" transform="translate(-215 353) scale(2.1 1.64)"/>
+  <use href="#hill" transform="translate(123 525) scale(1.1 .85)"/>
+  <use href="#hill" transform="translate(1245 432) scale(1.8 1.4)"/>
+  <use href="#hill" transform="translate(1435 567) scale(-1.52 1.08)"/>
+ </g>
+ <g fill="#fffae8" opacity=".74">
+  <path d="M-20 469Q538 459 247 478T390 499Q54 514 93 496T-20 492Z"/>
+  <path d="M1600 561Q1138 563 1334 577T1070 596Q1529 609 1450 587T1600 577Z"/>
+  <path d="M1151 209Q1402 197 1351 211T1590 218Q1275 236 1291 217Z"/>
+ </g>
+ <g opacity=".62"><use href="#flight" x="288" y="207"/><use href="#flight" transform="translate(324 193) scale(.68)"/><use href="#flight" transform="translate(256 184) scale(.82)"/><use href="#flight" transform="translate(1184 287) scale(.64)"/><use href="#flight" x="1214" y="274"/></g>
+ <g opacity=".5">
+  <use href="#hill" transform="translate(-362 662) scale(2.3 1.4)"/>
+  <use href="#hill" transform="translate(1938 679) scale(-2.28 1.43)"/>
+ </g>
+ <rect width="1600" height="1000" fill="url(#fibers)"/>
+</svg>

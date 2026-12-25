@@ -72,7 +72,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     else diagnostics.actionCount++;
     const previous = k;
     k = observe(s);
-    // Capturing a town adds a new centre to protect even if the visible
+    // Capturing a city adds a new centre to protect even if the visible
     // enemy formation hasn't changed. The lists retain the engine's order.
     if (action.type === "CAPTURE" || k.enemies.length !== previous.enemies.length ||
       k.enemies.some((e, i) => {

@@ -17,7 +17,7 @@ export function blockedRoads(s: GameState, player: Player) {
 }
 
 /** For map markers, locate the first obstruction on a normal route back
- * from each isolated town. A town with any open route needs no marker. */
+ * from each isolated city. A city with any open route needs no marker. */
 export function roadCuts(s: GameState, onlyOwner?: number): RoadCuts {
   const cuts = new Map<string, { tileId: number }>();
   for (const p of s.players) {

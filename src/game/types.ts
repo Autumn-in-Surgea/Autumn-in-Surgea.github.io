@@ -48,8 +48,8 @@ export type BuildingId =
   | "mine"
   | "windmill"
   | "sawmill"
-  | "forge"
-  | "market"
+  | "factory"
+  | "town"
   | "port"
   | "temple"
   | "forestTemple"
@@ -155,7 +155,7 @@ export interface Player {
   resources: number;
   allowOverspend?: boolean;
   technologies: string[];
-  /** Permanently charted terrain, including towns and diplomatic surveys. */
+  /** Permanently charted terrain, including cities and diplomatic surveys. */
   explored: number[];
   /** Current sight from units, cities and embassies, rebuilt after each action. */
   visible: number[];

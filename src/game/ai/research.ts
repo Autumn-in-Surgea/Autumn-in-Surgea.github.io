@@ -6,7 +6,7 @@ import {
   getUnitTrainingRounds, getUnitUpkeep, getVisibleResource,
 } from "../rules/engine";
 import type { City, GameState, Tile } from "../types";
-import { observableMarketIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { recruitmentOpen } from "./development";
 
 interface Project {
@@ -31,8 +31,8 @@ interface ResearchBudget {
 }
 
 const harvestTech = { fruit: "organization", animal: "hunting", fish: "fishing" } as const;
-const processors = { sawmill: "lumberHut", windmill: "farm", forge: "mine" } as const;
-const economicBuildings = ["farm", "mine", "lumberHut", "sawmill", "windmill", "forge"] as const;
+const processors = { sawmill: "lumberHut", windmill: "farm", factory: "mine" } as const;
+const economicBuildings = ["farm", "mine", "lumberHut", "sawmill", "windmill", "factory"] as const;
 const branches = new Map(TECHNOLOGIES.map((t) => [t.id, [
   ...t.prerequisites, ...TECHNOLOGIES.filter((other) => other.prerequisites.includes(t.id)).map((other) => other.id),
 ]]));
@@ -56,7 +56,7 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
       // Harvesting leaves the forest available for a second, paid lumber
       // project. A crop, by contrast, can only be used by a farm.
       const producer = id in processors ? processors[id as keyof typeof processors] : null;
-      const population = producer ? adjacent.filter((t) => t.building === producer).length * (id === "forge" ? 2 : 1) : b.population;
+      const population = producer ? adjacent.filter((t) => t.building === producer).length * (id === "factory" ? 2 : 1) : b.population;
       if (!population) continue;
       const project = { tech: b.tech!, cost: b.cost, population };
       const key = `${city.id}:${id}`;
@@ -185,9 +185,9 @@ export function estimateResearch(
     if (target === "trade" && !known.has("trade")) {
       for (const plot of plots) {
         const city = cityByTile.get(plot.id);
-        if (plot.terrain !== "plain" || !city || city.territory.some((id) => s.tiles[id].building === "market")) continue;
-        const income = observableMarketIncome(s, k, plot);
-        const cost = BUILDINGS.market.cost;
+        if (plot.terrain !== "plain" || !city || city.territory.some((id) => s.tiles[id].building === "town")) continue;
+        const income = observableTownIncome(s, k, plot);
+        const cost = BUILDINGS.town.cost;
         const beforePayoff = turnsToFund(path.cost + cost) + 1;
         if (income && beforePayoff < budget.horizon)
           returnStars = Math.max(returnStars, income * (budget.horizon - beforePayoff) - cost);

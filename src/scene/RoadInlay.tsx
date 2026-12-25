@@ -6,15 +6,15 @@ import { hasRoadModel } from "../store/structurePlayback";
 import { roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
 import { Miniature } from "./miniature";
 import { terrainHeight } from "./terrainElevation";
-import { roadOrder, roadOverlay, useTerritoryMaterial } from "./territoryMaterials";
+import { roadOrder, roadOverlay, useIllustrationMaterial } from "./territoryMaterials";
 
 const directions = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 const flatRoads = new Map<number, BufferGeometry>();
 const seamWidth = .12;
 const roadTints = {
-  1: { width: .108, shoulder: "#a96943", paving: "#f3bd79", seam: "#d99851" },
-  2: { width: .136, shoulder: "#83645b", paving: "#ffdfac", seam: "#d1a779" },
-  3: { width: .164, shoulder: "#445270", paving: "#f3e1c8", seam: "#a5a5ac" },
+  1: { width: .108, shoulder: "#ab7951", paving: "#f3bd79", seam: "#d99851" },
+  2: { width: .136, shoulder: "#907259", paving: "#ffdfac", seam: "#d1a779" },
+  3: { width: .164, shoulder: "#667472", paving: "#f3e1c8", seam: "#a5a5ac" },
 };
 type RoadFinish = typeof roadTints[BuildingVisualTier];
 type Point = [number, number, number];
@@ -122,7 +122,7 @@ export function RoadInlay({ tile, tiles, size, explored, tier, simple = false }:
   tier: BuildingVisualTier;
   simple?: boolean;
 }) {
-  const material = useTerritoryMaterial();
+  const material = useIllustrationMaterial();
   const sea = isWater(tile);
   let mask = 0;
   const rises = Array<number>(8).fill(0);
@@ -156,5 +156,5 @@ export function RoadInlay({ tile, tiles, size, explored, tier, simple = false }:
   }, [mask, tile.road, tier, slopeKey, sloped, simple]);
   useEffect(() => () => { if (sloped) geometry?.dispose(); }, [geometry, sloped]);
   return geometry && <mesh name="road-inlay" geometry={geometry} renderOrder={roadOrder}
-    material={roadOverlay(material)} receiveShadow dispose={null} />;
+    material={roadOverlay(material)} dispose={null} />;
 }

@@ -87,7 +87,7 @@ export interface StoryCity {
 }
 
 // Keep village order stable for opening IDs. Region labels describe the
-// location, independent of a town’s owner in the scenario.
+// location, independent of a city’s owner in the scenario.
 type CityAnchor = readonly [x: number, y: number, name: string, region: string, capital?: NationId];
 const anchors: readonly CityAnchor[] = [
   [12, 12, "定衡", "西北盆地", "determia"],

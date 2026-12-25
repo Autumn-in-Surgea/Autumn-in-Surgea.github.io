@@ -62,13 +62,13 @@ export function nearPartner(k: Knowledge, at: Position) {
   return k.restrained.size > 0 && k.enemies.some(u => k.restrained.has(u.owner) && distance(u, at) <= 1);
 }
 
-/** Forecast a present or proposed market from fully observable supply lines. */
-export function observableMarketIncome(s: GameState, k: Knowledge, market: Tile): number {
-  const suppliers = neighbors(s.tiles, s.options.size, market).filter((tile) =>
-    k.known.has(tile.id) && tile.owner === market.owner &&
-    (tile.building === "windmill" || tile.building === "sawmill" || tile.building === "forge"));
+/** Forecast a present or proposed town from fully observable supply lines. */
+export function observableTownIncome(s: GameState, k: Knowledge, town: Tile): number {
+  const suppliers = neighbors(s.tiles, s.options.size, town).filter((tile) =>
+    k.known.has(tile.id) && tile.owner === town.owner &&
+    (tile.building === "windmill" || tile.building === "sawmill" || tile.building === "factory"));
   // Computing a supplier level reads its own neighbours. An unseen input
-  // cannot tell the AI how productive another faction's market is.
+  // cannot tell the AI how productive another faction's town is.
   const income = suppliers.reduce((stars, supplier) =>
     neighbors(s.tiles, s.options.size, supplier).every((t) => k.known.has(t.id))
       ? stars + getBuildingLevel(s, supplier) : stars, 0);

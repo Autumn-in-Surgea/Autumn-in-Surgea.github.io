@@ -238,8 +238,8 @@ export function getVisibleResource(
 function buildingPopulation(s: GameState, tile: Tile): number {
   if (!tile.building) return 0;
   const id = tile.building;
-  return ["windmill", "sawmill", "forge"].includes(id)
-    ? getBuildingLevel(s, tile) * (id === "forge" ? 2 : 1)
+  return ["windmill", "sawmill", "factory"].includes(id)
+    ? getBuildingLevel(s, tile) * (id === "factory" ? 2 : 1)
     : BUILDINGS[id].population;
 }
 export function getIncomeBreakdown(s: GameState, id: number) {
@@ -822,14 +822,14 @@ function canPlaceBuilding(
       ? "farm"
       : id === "sawmill"
         ? "lumberHut"
-        : id === "forge"
+        : id === "factory"
           ? "mine"
           : null;
   if (need && !adjacent.some((t) => t.building === need)) return false;
   if (
-    id === "market" &&
+    id === "town" &&
     !adjacent.some((t) =>
-      ["windmill", "sawmill", "forge"].includes(t.building ?? ""),
+      ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
     )
   )
     return false;
@@ -1691,7 +1691,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         productionBefore = new Map(
           s.tiles
             .filter((t) =>
-              ["windmill", "sawmill", "forge"].includes(t.building ?? ""),
+              ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
             )
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );

@@ -35,14 +35,14 @@ function compose(scene: Scene): GameState {
     const { x, y } = pos(s, d);
     return game.tiles[x + size * y];
   };
-  const town = scene === "garrison";
+  const garrison = scene === "garrison";
   const random = seededRandom(scene);
   game.options = { ...game.options, size, seed: scene };
   game.story = undefined;
   game.tiles = Array.from({ length: size * size }, (_, id): Tile => {
     const x = id % size, y = Math.floor(id / size), s = x + y - 2 * mid, d = y - x;
     const noise = random();
-    const shore = town ? 5 + Math.round(Math.sin(s * .7)) : 1 - Math.round(1.7 * Math.cos((s + 2) * .5));
+    const shore = garrison ? 5 + Math.round(Math.sin(s * .7)) : 1 - Math.round(1.7 * Math.cos((s + 2) * .5));
     const depth = d - shore;
     const terrain: Terrain = depth > 0 ? (depth > 3 ? "deep" : "shallow") :
       d < -3 && noise < .36 ? "mountain" : noise < .28 ? "forest" : "plain";
@@ -50,17 +50,17 @@ function compose(scene: Scene): GameState {
       terrain === "forest" ? "animal" : terrain === "mountain" ? "ore" :
       terrain === "shallow" ? "fish" : terrain === "deep" ? "starfish" : noise > .65 ? "crop" : "fruit";
     return { id, x, y, terrain, resource, owner: Math.max(Math.abs(s), Math.abs(d)) <= 5 ? 0 : null,
-      terrainVariant: town ? "imperia" : "rina", ruin: false, road: false, building: null, cityId: null };
+      terrainVariant: garrison ? "imperia" : "rina", ruin: false, road: false, building: null, cityId: null };
   });
   const put = (s: number, d: number, terrain: Terrain, resource: Resource | null = null, building: BuildingId | null = null) =>
     Object.assign(at(s, d), { terrain, resource, building });
   const troop = (s: number, d: number, type: UnitType, hp = UNITS[type].hp): Unit => ({
     id: "piece-" + at(s,d).id, owner: 0, ...pos(s, d), type, hp, maxHp: UNITS[type].hp,
     moved: false, attacked: false, kills: 0, veteran: false, capturedTurn: null,
-    homeCityId: game.cities[s <= -3 ? 1 : s >= 3 ? 2 : 0]?.id ?? "", independent: !town,
+    homeCityId: game.cities[s <= -3 ? 1 : s >= 3 ? 2 : 0]?.id ?? "", independent: !garrison,
     escapeUsed: false, hidden: false, hiddenAtTurnStart: false,
   });
-  if (town) {
+  if (garrison) {
     const citySites: [number, number, string, number][] = [
       [0, 0, "中京", 5], [-5, -1, "枕江", 3], [5, 1, "扬浦", 2],
     ];
@@ -72,9 +72,9 @@ function compose(scene: Scene): GameState {
         connected: true, territory: territory.map(t => t.id) };
     });
     const works: [number, number, BuildingId][] = [
-      [-4, -2, "farm"], [-3, -1, "windmill"], [-2, -2, "market"], [0, -2, "sawmill"],
-      [1, -3, "lumberHut"], [2, -2, "forge"], [3, -3, "mine"],
-      [4, 2, "market"], [3, 3, "farm"], [-4, 2, "port"],
+      [-4, -2, "farm"], [-3, -1, "windmill"], [-2, -2, "town"], [0, -2, "sawmill"],
+      [1, -3, "lumberHut"], [2, -2, "factory"], [3, -3, "mine"],
+      [4, 2, "town"], [3, 3, "farm"], [-4, 2, "port"],
     ];
     for (const [s, d, b] of works)
       put(s, d, b === "mine" ? "mountain" : b === "port" ? "shallow" : b === "lumberHut" ? "forest" : "plain", null, b);

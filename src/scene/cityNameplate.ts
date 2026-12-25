@@ -6,7 +6,7 @@ const raised = { x: .5, y: -.2 };
 const besideGarrison = { x: .88, y: -1.08 };
 
 /** The camera looks along the board diagonal. With a pawn immediately in
- * front of the town, keep the meter above its face. A garrison stands on
+ * front of the city, keep the meter above its face. A garrison stands on
  * the right, so tuck the plate beside it, above the neighbouring figures. */
 export function cityNameplateAnchor(tile: Pick<Tile, "id" | "x" | "y">, size: number, occupied: ReadonlySet<number>) {
   if (tile.x === 0 || tile.y === size - 1 || !occupied.has(tile.id + size - 1)) return street;

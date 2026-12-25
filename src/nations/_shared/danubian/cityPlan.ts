@@ -26,7 +26,7 @@ export function cityPlan(seed: number, stage: number): Plot[] {
   const plots: Plot[] = [];
   if (stage < 5) {
     // Two perpendicular streets around the landmark. The same street retains
-    // the corner as the town grows. Early settlements can leave it open.
+    // the corner as the city grows. Early settlements can leave it open.
     const corner = seededRandom(`street:${seed}`)() < .5 ? 0 : 1;
     const sparse = stage < 2 && random() < .35;
     const dense = stage === 4 || (stage === 3 && random() < .43);

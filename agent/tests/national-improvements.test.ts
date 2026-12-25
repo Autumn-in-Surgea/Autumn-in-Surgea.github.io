@@ -4,15 +4,13 @@ import { MODEL_SETS } from "../../src/nations/models";
 import { NATIONS } from "../../src/nations/registry";
 import { setMiniatureColor } from "../../src/scene/miniature";
 import { Color, Vector3 } from "three";
-import { windmillHub, windmillRotor } from "../../src/nations/_shared/danubian/workyards";
-import { glazes } from "../../src/nations/_shared/danubian/cityMasonry";
+import { windmillHub, windmillRotor } from "../../src/nations/_shared/workshops";
 
 describe("national facilities", () => {
-  const works = ["farm","lumberHut","mine","windmill","sawmill","forge","market","port","bridge"] as const;
-  it.each([1, 2, 3] as const)("keeps Determia's tier %i facilities below the city and on its material palette", tier => {
+  const works = Object.values(BUILDINGS).map(b => b.id);
+  it.each([1, 2, 3] as const)("keeps Determia's tier %i facilities below the city and checks their materials", tier => {
     const nation = NATIONS.find(n => n.id === "determia")!;
     const models = MODEL_SETS.determia;
-    const paint = glazes(nation.id, nation.boardColor);
     const city = models.city(nation.boardColor, 2*tier-1, false, false, 0);
     city.computeBoundingBox();
     const skyline = city.boundingBox!.max.y;
@@ -23,8 +21,7 @@ describe("national facilities", () => {
       mesh.computeBoundingBox();
       expect(mesh.boundingBox!.max.y, label).toBeLessThan(skyline);
       const colors = mesh.getAttribute("color");
-      const paintwork = [paint.stone, paint.dark, paint.roof];
-      if (works.some(work => work === id)) paintwork.push(paint.glass);
+      const paintwork = [nation.boardColor, "#ffb532"];
       for (const paint of paintwork) {
         const swatch = setMiniatureColor(new Color(), paint);
         let found = false;
@@ -36,7 +33,26 @@ describe("national facilities", () => {
       mesh.dispose();
     }
   });
-  it.each(works)("keeps the working parts of %s in the same place across borders", id => {
+  it.each(works.filter(id => id !== "town"))("keeps the %s palette and silhouette independent of the city, except for the enamel pin", id => {
+    for (const tier of [1,2,3] as const) for (const far of [false,true]) {
+      const shapes = NATIONS.map(nation => {
+        const mesh = MODEL_SETS[nation.id].building(id,nation.boardColor,tier,true,false,far);
+        const p = mesh.getAttribute("position"), c = mesh.getAttribute("color");
+        const enamel = setMiniatureColor(new Color(),nation.boardColor);
+        const body = [];
+        for (let i=0; i<p.count; i++) {
+          if (Math.abs(c.getX(i)-enamel.r)+Math.abs(c.getY(i)-enamel.g)+Math.abs(c.getZ(i)-enamel.b)<.00001) continue;
+          body.push(p.getX(i),p.getY(i),p.getZ(i),c.getX(i),c.getY(i),c.getZ(i));
+        }
+        expect(body.length/6).toBeGreaterThan(p.count*.9);
+        expect(mesh.index!.count/3).toBeLessThan(1000);
+        mesh.dispose();
+        return body;
+      });
+      for (const shape of shapes.slice(1)) expect(shape).toEqual(shapes[0]);
+    }
+  });
+  it.each(works.filter(id => id !== "town"))("keeps the working parts of %s in the same place across borders", id => {
     // Compare physical locations without paint, vertex order or duplicate
     // corners. This is a guard against layout drift, not a colour quota.
     for (const tier of [1,2,3] as const) for (const far of [false,true]) {
@@ -102,7 +118,7 @@ it.each([1, 2, 3] as const)("keeps the animated tier %i windmill within the tile
   const color = NATIONS[0].boardColor;
   const full = MODEL_SETS.imperia.building("windmill", color, tier);
   const tower = MODEL_SETS.imperia.building("windmill", color, tier, true, true);
-  const rotor = windmillRotor(color, tier);
+  const rotor = windmillRotor(tier);
   expect(tower.index!.count + rotor.index!.count).toBe(full.index!.count);
   const points = rotor.getAttribute("position");
   const axis = new Vector3(-1, 0, 1).normalize();

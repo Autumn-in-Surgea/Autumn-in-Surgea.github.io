@@ -18,14 +18,14 @@ export function getBuildingLevel(s: GameState, tile: Tile): number {
     return adjacent.filter((t) => t.building === "farm").length;
   if (tile.building === "sawmill")
     return adjacent.filter((t) => t.building === "lumberHut").length;
-  if (tile.building === "forge")
+  if (tile.building === "factory")
     return adjacent.filter((t) => t.building === "mine").length;
-  if (tile.building === "market")
+  if (tile.building === "town")
     return Math.min(
       8,
       adjacent
         .filter((t) =>
-          ["windmill", "sawmill", "forge"].includes(t.building ?? ""),
+          ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
         )
         .reduce((n, t) => n + getBuildingLevel(s, t), 0),
     );
@@ -57,7 +57,7 @@ export function cityTax(s: GameState, c: City, besieged = isCityUnderSiege(s, c)
     base++;
   for (const id of c.territory) {
     const t = s.tiles[id];
-    if (t.building === "market" && t.owner === c.owner)
+    if (t.building === "town" && t.owner === c.owner)
       base += getBuildingLevel(s, t);
   }
   return base;

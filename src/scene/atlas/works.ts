@@ -38,10 +38,10 @@ export function facility(p: Pen, id: Exclude<BuildingId, "town">, color: string,
     return;
   }
   switch(id) {
-    case "farm": return farm(p,color,tier);
+    case "farm": return farm(p,color,tier,rotor);
     case "lumberHut": return logs(p,color,tier);
     case "mine": return mine(p,color,tier);
-    case "windmill": return mill(p,color,tier,rotor);
+    case "granary": return granary(p,color,tier);
     case "sawmill": return sawmill(p,color,tier);
     case "factory": return factory(p,color,tier);
     case "port": return dock(p,color,tier);
@@ -54,21 +54,31 @@ const iron:Paint=["#9db0bb",slate,"#294657"];
 const gold:Paint=["#ffe47d","#e6a52c","#b56729"];
 const stone:Paint=[paper,"#ffe4b3","#d3a06b"];
 
-function farm(p:Pen,color:string,tier:number) {
+function farm(p:Pen,color:string,tier:number,rotor:boolean) {
   block(p,[0,0,0],61,61,4,["#bf8128","#a86729","#895425"]);
   for(let i=0;i<6;i++) {
     block(p,[0,-25+i*10,4],59,8,2,[i%2?"#ffd45b":"#ffbe34","#ffe189","#c28927"]);
   }
-  if(tier===3) {
-    // A single galvanized grain bin fits behind the barn.
-    place(p,9,-19,6,1,()=>{
-      facets(p,["#f2e7c6","#d5ded3","#83a3a1"],[ring(7,0),ring(7,20)]);
-      facets(p,iron,[ring(8,20),ring(0,27)]);
-    });
+  place(p,...millOrigin,millScale,()=>mill(p,tier,rotor));
+  badge(p,color,"left",[-30.5,7,5]);
+  for(const z of [-20,-7,6,20]) {
+    for(const x of [22,9,-4,-17]) {
+      if(z<0 && x<10) continue;
+      place(p,x,z,6,x===9?.55:.48,()=>wheat(p));
+    }
   }
-  // Keep a lane to the gable end. Furrows, roof ridge and door are each
-  // drawn on their actual world plane so the three edges meet.
-  place(p,-7,-15,6,1,()=>{
+}
+
+function granary(p:Pen,color:string,tier:number) {
+  shadow(p,2,-2,52,53);
+  p.at(0,0,1.72,()=>{
+    if(tier===3) {
+      // A single galvanized grain bin fits behind the barn.
+      place(p,18,5,0,1,()=>{
+        facets(p,["#f2e7c6","#d5ded3","#83a3a1"],[ring(7,0),ring(7,20)]);
+        facets(p,iron,[ring(8,20),ring(0,27)]);
+      });
+    }
     block(p,[0,0,0],21,24,16,stone);
     face(p,paper,[-11,12,16],[11,12,16],[0,12,31]);
     face(p,"#cd4128",[-14,-15,15],[-14,15,15],[0,15,32],[0,-15,32]);
@@ -83,12 +93,6 @@ function farm(p:Pen,color:string,tier:number) {
       block(p,[0,-5,37],10,11,5,["#ef7241","#cd4128","#8e3027"],1,11);
     }
   });
-  for(const z of [-20,-7,6,20]) {
-    for(const x of [22,9,-4,-17]) {
-      if(z<0 && x<10) continue;
-      place(p,x,z,6,x===9?.55:.48,()=>wheat(p));
-    }
-  }
 }
 
 // Cut ends of the trunks lie on the same wall plane as a city's west facade.
@@ -152,8 +156,16 @@ function mine(p:Pen,color:string,tier:number) {
   badge(p,color,"right",[0,14,18]);
 }
 
-export const hub:Point=[-5,12,39];
-function mill(p:Pen,color:string,tier:number,rotor:boolean) {
+// Static and rotating sails share the same farm placement and wall plane.
+const millOrigin:Point=[-9,-12,6];
+export const millScale=.63;
+const axle:Point=[-5,12,39];
+export const hub:Point=[
+  millOrigin[0]+millScale*axle[0],
+  millOrigin[1]+millScale*axle[1],
+  millOrigin[2]+millScale*axle[2],
+];
+function mill(p:Pen,tier:number,rotor:boolean) {
   shadow(p,-2,-6,51,42);
   block(p,[-5,-5,0],35,35,47,stone,22,22);
   plane(p,"left",[-20,-5,0],()=>p.path("M-6 0V-12Q0 -21 6 -12V0Z",timber));
@@ -168,8 +180,7 @@ function mill(p:Pen,color:string,tier:number,rotor:boolean) {
     block(p,[-25,-5,26],2,41,2,oak);
   }
   block(p,[-5,-5,46],30,30,20,["#78afca","#4687b3","#24537e"],1,1);
-  badge(p,color,"left",[-19,-4,27]);
-  if(!rotor) plane(p,"right",hub,()=>sails(p));
+  if(!rotor) plane(p,"right",axle,()=>sails(p));
 }
 
 function sawmill(p:Pen,color:string,tier:number) {

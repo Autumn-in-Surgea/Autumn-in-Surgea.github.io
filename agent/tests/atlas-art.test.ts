@@ -5,7 +5,7 @@ import { Pen } from "../../src/scene/atlas/pen";
 import { OrthographicCamera, Vector3 } from "three";
 import { mapCameraOffset } from "../../src/scene/boardView";
 import { project } from "../../src/scene/atlas/iso";
-import { hub } from "../../src/scene/atlas/works";
+import { hub, millScale } from "../../src/scene/atlas/works";
 import { anchor, scaleOf, paint, type Plate } from "../../src/scene/atlas/plates";
 
 // Record vector commands including their local frames, independent of browser antialiasing.
@@ -34,6 +34,18 @@ function draw(art: Plate) {
 }
 
 describe("地图矢量图层", () => {
+  it("只有农场在开启动画时拆出风叶，谷仓始终保留红屋顶", () => {
+    for (const tier of [1,2,3]) {
+      const art = { kind:"facility", nation:"imperia", tier, color:"#123456" } as const;
+      const farm = { ...art, type:"farm" } as const;
+      const granary = { ...art, type:"granary" } as const;
+      expect(draw({ ...farm, moving:true })).not.toEqual(draw(farm));
+      expect(draw({ ...granary, moving:true })).toEqual(draw(granary));
+      expect(JSON.stringify(draw(granary))).toContain("#cd4128");
+      expect(JSON.stringify(draw(farm))).not.toContain("#cd4128");
+    }
+  });
+
   it("城市相机、地块边线及风车转轴使用同一个正投影", () => {
     const camera = new OrthographicCamera(-1,1,1,-1,.1,100);
     camera.position.copy(mapCameraOffset);
@@ -51,7 +63,7 @@ describe("地图矢量图层", () => {
       const [u,v]=project(...hub);
       const center=anchor(60+v*scale,.35,60+u*scale);
       for(let i=0;i<16;i++) {
-        const x=33*Math.cos(i*Math.PI/8), h=33*Math.sin(i*Math.PI/8);
+        const x=millScale*33*Math.cos(i*Math.PI/8), h=millScale*33*Math.sin(i*Math.PI/8);
         const blade=center.clone().addScaledVector(new Vector3(x,h,0),scale/100).project(camera);
         const [sx,sy]=project(hub[0]+x,hub[1],hub[2]+h);
         expect(100*blade.x).toBeCloseTo(sx*scale,8);

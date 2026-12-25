@@ -208,10 +208,14 @@ describe("编辑器辖区与设施", () => {
     const named = renameEditorCity(flat, city.id, "market");
     const other = site - 2;
     const town = paintEditorBuildings(named, city.id, [site], "town");
-    const placed = paintEditorBuildings(paintEditorTiles(town, [other], "plain"), city.id, [other], "factory");
+    const factory = paintEditorBuildings(paintEditorTiles(town, [other], "plain"), city.id, [other], "factory");
+    const grain = site - 1 + draft.options.size;
+    const placed = paintEditorBuildings(paintEditorTiles(factory, [grain], "plain"), city.id, [grain], "granary");
+    expect(BUILDINGS.granary.name).toBe("谷仓");
     expect(BUILDINGS.factory.name).toBe("工厂");
     expect(BUILDINGS.town.name).toBe("新城");
     const legacy = (raw: string) => raw.replaceAll('"building":"factory"', '"building":"forge"')
+      .replaceAll('"building":"granary"', '"building":"windmill"')
       .replaceAll('"building":"town"', '"building":"market"');
     const loaded = deserializeGame(legacy(serializeGame(placed)));
     const restored = deserializeDraft(legacy(serializeDraft(placed)));
@@ -220,6 +224,7 @@ describe("编辑器辖区与设施", () => {
     if (!undo || undo === "spent") throw new Error("缺少撤销快照");
     for (const state of [loaded, restored, undo]) {
       expect(state.tiles[site].building).toBe("town");
+      expect(state.tiles[grain].building).toBe("granary");
       expect(state.tiles[other].building).toBe("factory");
       expect(state.cities[0]).toMatchObject({ id: city.id, name: "market" });
       expect(serializeGame(state)).not.toContain('"building":"market"');

@@ -15,7 +15,7 @@ import { expansionAccess, localRecruitment, recruitmentOpen, recruitmentRisk, ro
 
 const regularTraining: UnitType[] = ["warrior", "rider", "archer", "swordsman", "defender"];
 const specialistTraining: UnitType[] = [...regularTraining, "catapult", "knight", "mindBender", "cloak"];
-const producer: Partial<Record<BuildingId, BuildingId>> = { sawmill: "lumberHut", windmill: "farm", factory: "mine" };
+const producer: Partial<Record<BuildingId, BuildingId>> = { sawmill: "lumberHut", granary: "farm", factory: "mine" };
 
 export function getMaintenanceBudget(s: GameState, k: Knowledge) {
   const available = getSpendableStars(k.view, k.player);
@@ -283,7 +283,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     mathematics: k.enemies.some((u) => UNITS[u.type].defense >= 3) ? 48 : forests >= 3 ? 30 : 12,
     chivalry: k.enemies.filter((u) => u.hp <= 10).length >= 3 ? 62 : units.length >= 4 ? 38 : 22,
     roads: cities.length > 1 ? 27 + Math.min(cities.length, 8) : 10,
-    trade: tiles.filter((t) => ["sawmill", "windmill", "factory"].includes(t.building ?? "")).length ? 43 : 8,
+    trade: tiles.filter((t) => ["sawmill", "granary", "factory"].includes(t.building ?? "")).length ? 43 : 8,
     sailing: ports.length ? (island ? 92 : 53) : coastal ? 31 : 0,
     ramming: enemyNaval.length ? 55 : naval.length ? 39 : 5,
     navigation: naval.length >= 2 ? 47 : naval.length ? 33 : 5,

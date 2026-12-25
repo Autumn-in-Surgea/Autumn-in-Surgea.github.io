@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, us
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import { anchor, bearing, pitch, Plates, scaleOf, type Plate } from "./atlas/plates";
-import { hub } from "./atlas/works";
+import { hub, millScale } from "./atlas/works";
 import { project } from "./atlas/iso";
 import { siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
 import { usePlaybackClock } from "./playbackClock";
@@ -105,7 +105,7 @@ function WindmillRotor({ tier, tileId }: { tier: BuildingVisualTier; tileId: num
   const [u,v] = project(...hub);
   // The vane turns in the vertical XY wall plane, around the same axle
   // as the static drawing. Rotating in screen space flattens the circle.
-  return <group position={anchor(60+v*scale,.35,60+u*scale)} scale={scale}>
+  return <group position={anchor(60+v*scale,.35,60+u*scale)} scale={scale*millScale}>
     <group ref={rotor}>
       <mesh name="windmill-rotor" renderOrder={.15} material={material} geometry={atlas.sheet} raycast={ignoreRaycast} dispose={null} />
     </group>
@@ -135,7 +135,7 @@ export const BuildingModel = memo(function BuildingModel({ type,tier,players,own
     const roof = pack?.color ?? (owner === null ? color : players[owner]?.color ?? color);
     return <TownModel nation={nation} color={roof} tier={tier} simple={simple} />;
   }
-  const moving = type==="windmill" && rotorTile!==undefined;
+  const moving = type==="farm" && rotorTile!==undefined;
   return <>
     <Drawing art={{kind:"facility",type,tier,color,moving,nation}} />
     {moving && <WindmillRotor tier={tier} tileId={rotorTile} />}

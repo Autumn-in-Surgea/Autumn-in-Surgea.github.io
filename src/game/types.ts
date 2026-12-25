@@ -46,7 +46,7 @@ export type BuildingId =
   | "farm"
   | "lumberHut"
   | "mine"
-  | "windmill"
+  | "granary"
   | "sawmill"
   | "factory"
   | "town"

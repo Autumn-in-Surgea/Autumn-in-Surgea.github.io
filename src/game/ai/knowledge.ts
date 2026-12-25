@@ -66,7 +66,7 @@ export function nearPartner(k: Knowledge, at: Position) {
 export function observableTownIncome(s: GameState, k: Knowledge, town: Tile): number {
   const suppliers = neighbors(s.tiles, s.options.size, town).filter((tile) =>
     k.known.has(tile.id) && tile.owner === town.owner &&
-    (tile.building === "windmill" || tile.building === "sawmill" || tile.building === "factory"));
+    (tile.building === "granary" || tile.building === "sawmill" || tile.building === "factory"));
   // Computing a supplier level reads its own neighbours. An unseen input
   // cannot tell the AI how productive another faction's town is.
   const income = suppliers.reduce((stars, supplier) =>

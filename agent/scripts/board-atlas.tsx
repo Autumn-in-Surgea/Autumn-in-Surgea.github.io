@@ -15,11 +15,11 @@ const views: Record<NationId,Pose> = {
 };
 const shore: [number, number, Terrain, BuildingId?, Resource?][] = [
   [-3,-3,"mountain"],[-2,-2,"forest"],[-1,-3,"forest"],[0,-2,"plain","town"],[1,-3,"mountain"],
-  [2,-2,"forest"],[3,-3,"forest"],[-1,-1,"plain",undefined,"fruit"],[1,-1,"plain","windmill"],
+  [2,-2,"forest"],[3,-3,"forest"],[-1,-1,"plain",undefined,"fruit"],[1,-1,"plain","granary"],
   [2,0,"plain","farm"],[3,-1,"plain",undefined,"fruit"],[-3,-1,"plain","factory"],[-6,-2,"forest"],
-  [6,-2,"forest"],[-6,0,"plain","town"],[6,0,"plain","windmill"],[-4,0,"forest"],
+  [6,-2,"forest"],[-6,0,"plain","town"],[6,0,"plain","granary"],[-4,0,"forest"],
   [4,0,"plain",undefined,"crop"],[-1,1,"plain","farm"],[1,1,"shallow","port"],[0,2,"shallow",undefined,"fish"],
-  [-5,1,"plain","windmill"],[-3,1,"plain",undefined,"fruit"],[-2,2,"forest"],[-6,2,"forest"],[-4,2,"plain"],
+  [-5,1,"plain","granary"],[-3,1,"plain",undefined,"fruit"],[-2,2,"forest"],[-6,2,"forest"],[-4,2,"plain"],
   [-2,4,"shallow","port"],[-4,4,"forest"],[3,1,"shallow",undefined,"fish"],[5,1,"forest"],
   [6,2,"plain","town"],[4,2,"shallow","port"],[2,2,"shallow"],[4,4,"shallow",undefined,"fish"],
   [1,3,"shallow"],[-1,3,"shallow"],[0,4,"shallow"],[-3,5,"shallow",undefined,"fish"],

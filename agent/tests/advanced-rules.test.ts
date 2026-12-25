@@ -102,7 +102,7 @@ describe("real development, transport and support actions", () => {
     game.cities[0].level = 10;
     game.tiles[at(2, 1)].resource = "crop";
     game = act(game, { type: "BUILD", tileId: at(2, 1), building: "farm" });
-    game = act(game, { type: "BUILD", tileId: at(3, 1), building: "windmill" });
+    game = act(game, { type: "BUILD", tileId: at(3, 1), building: "granary" });
     expect(game.cities[0].population).toBe(3);
     expect(getBuildingLevel(game, game.tiles[at(3, 1)])).toBe(1);
     game = act(game, { type: "DESTROY", tileId: at(2, 1) });
@@ -137,7 +137,7 @@ describe("real development, transport and support actions", () => {
       [4, 5],
       [5, 5],
     ])
-      game.tiles[at(x, y)].building = "windmill";
+      game.tiles[at(x, y)].building = "granary";
     for (const [x, y] of [
       [2, 2],
       [3, 2],

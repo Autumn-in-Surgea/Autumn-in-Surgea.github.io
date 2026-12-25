@@ -238,7 +238,7 @@ export function getVisibleResource(
 function buildingPopulation(s: GameState, tile: Tile): number {
   if (!tile.building) return 0;
   const id = tile.building;
-  return ["windmill", "sawmill", "factory"].includes(id)
+  return ["granary", "sawmill", "factory"].includes(id)
     ? getBuildingLevel(s, tile) * (id === "factory" ? 2 : 1)
     : BUILDINGS[id].population;
 }
@@ -818,7 +818,7 @@ function canPlaceBuilding(
   if (id === "port" && !adjacent.some((n) => !isWater(n))) return false;
   if (id === "bridge" && !bridgeConstructionAxis(s, t, p)) return false;
   const need =
-    id === "windmill"
+    id === "granary"
       ? "farm"
       : id === "sawmill"
         ? "lumberHut"
@@ -829,7 +829,7 @@ function canPlaceBuilding(
   if (
     id === "town" &&
     !adjacent.some((t) =>
-      ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
+      ["granary", "sawmill", "factory"].includes(t.building ?? ""),
     )
   )
     return false;
@@ -1691,7 +1691,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         productionBefore = new Map(
           s.tiles
             .filter((t) =>
-              ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
+              ["granary", "sawmill", "factory"].includes(t.building ?? ""),
             )
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );

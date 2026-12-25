@@ -382,7 +382,7 @@ export const TECHNOLOGIES: TechDefinition[] = [
   t("spiritualism", "唯灵论", 3, "森林", "archery", "森林神庙、种植森林"),
   t("organization", "组织", 1, "城市", null, "采摘水果；发现农作物"),
   t("farming", "农耕", 2, "城市", "organization", "农场"),
-  t("construction", "建筑", 3, "城市", "farming", "风车、焚烧森林"),
+  t("construction", "建筑", 3, "城市", "farming", "谷仓、焚烧森林"),
   t("strategy", "筑垒战术", 2, "城市", "organization", "工兵、和平协议"),
   t(
     "diplomacy",
@@ -450,9 +450,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     "矿产地块 · 发展度 +2",
     "ore",
   ),
-  windmill: b(
-    "windmill",
-    "风车",
+  granary: b(
+    "granary",
+    "谷仓",
     5,
     0,
     "construction",
@@ -490,7 +490,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     0,
     "trade",
     ["plain"],
-    "相邻风车、锯木厂和工厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
+    "相邻谷仓、锯木厂和工厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
     undefined,
     true,
   ),

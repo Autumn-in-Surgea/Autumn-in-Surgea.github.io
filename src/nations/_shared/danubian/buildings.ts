@@ -7,8 +7,8 @@ import type { NationId } from "../../types";
 import { civicGround } from "./civicGrounds";
 import { Miniature } from "../../../scene/miniature";
 import { front } from "../facilityKit";
-import { workshop } from "../workshops";
-import { farm, lumberHut, mine } from "./workyards";
+import { mill, workshop } from "../workshops";
+import { granary, lumberHut, mine } from "./workyards";
 import { bridge, port } from "./waterworks";
 
 export { mineOreSculpture } from "./workyards";
@@ -23,11 +23,12 @@ export function nationalBuilding(nation: NationId) {
     const firstBuildingVertex = site.m.vertexCount;
     let yaw = front, x = 0, z = 0;
     switch (type) {
-      case "farm": farm(site); yaw += .39; z = -.064; x = .054; break;
+      case "farm": mill(site,splitRotor); break;
+      case "granary": granary(site); yaw += .39; z = -.064; x = .054; break;
       case "lumberHut": lumberHut(site); x = -.115; z = .165; break;
       case "mine": mine(site); yaw += .27; x = -.08; z = .169; break;
-      case "windmill": case "sawmill": case "factory":
-        return workshop(site, type, splitRotor);
+      case "sawmill": case "factory":
+        return workshop(site, type);
       case "port": port(site); return site.m.finish();
       case "bridge": bridge(site); return site.m.finish();
       default:

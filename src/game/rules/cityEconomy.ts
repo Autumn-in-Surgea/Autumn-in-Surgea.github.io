@@ -14,7 +14,7 @@ export function getBuildingLevel(s: GameState, tile: Tile): number {
   const adjacent = neighbors(s.tiles, s.options.size, tile).filter(
     (t) => t.owner === tile.owner,
   );
-  if (tile.building === "windmill")
+  if (tile.building === "granary")
     return adjacent.filter((t) => t.building === "farm").length;
   if (tile.building === "sawmill")
     return adjacent.filter((t) => t.building === "lumberHut").length;
@@ -25,7 +25,7 @@ export function getBuildingLevel(s: GameState, tile: Tile): number {
       8,
       adjacent
         .filter((t) =>
-          ["windmill", "sawmill", "factory"].includes(t.building ?? ""),
+          ["granary", "sawmill", "factory"].includes(t.building ?? ""),
         )
         .reduce((n, t) => n + getBuildingLevel(s, t), 0),
     );

@@ -32,7 +32,7 @@ export function windmillRotor(tier: Tier) {
   return m.finish().rotateY(front).scale(s,s,s);
 }
 
-function mill(site: Shop, split: boolean) {
+export function mill(site: Shop, split: boolean) {
   const {m, tier, simple} = site;
   const blue = "#2776b4", shadow = "#24426a";
   m.part("octagon",shadow,0,.037,-.075,.464,.074,.464);
@@ -122,10 +122,9 @@ function factory(site: Shop) {
   pin(site,-.224,.204,.329,.099);
 }
 
-export function workshop(site: Shop, id: "windmill" | "sawmill" | "factory", splitRotor: boolean) {
+export function workshop(site: Shop, id: "sawmill" | "factory") {
   let angle = front;
   switch (id) {
-    case "windmill": mill(site,splitRotor); break;
     case "sawmill": saw(site); angle += .32; break;
     case "factory": factory(site); angle = 0; break;
   }

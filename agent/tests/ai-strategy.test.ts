@@ -232,7 +232,7 @@ describe('economic foresight', () => {
       plot.building = 'lumberHut';
     }
     state.tiles[id(2, 3)].building = 'sawmill';
-    state.tiles[id(4, 3)].building = 'windmill';
+    state.tiles[id(4, 3)].building = 'granary';
     for (const y of [2,4]) state.tiles[id(4, y)].building = 'farm';
     for (const [x,y] of [[4,4],[4,5]]) {
       const unit = addUnit(state, 0, 'warrior', x, y);

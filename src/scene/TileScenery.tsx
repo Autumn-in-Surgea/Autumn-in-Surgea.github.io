@@ -75,7 +75,7 @@ function Scenery({
     const stage = tier as BuildingVisualTier;
     const stock = !standingStock && tile.building === "mine";
     const building = <BuildingModel simple={simple} players={game.players} owner={tile.owner} type={tile.building} tier={stage}
-      includeNativeStock={false} rotorTile={animate && tile.building === "windmill" ? tile.id : undefined} />;
+      includeNativeStock={false} rotorTile={animate && tile.building === "farm" ? tile.id : undefined} />;
     if (tile.building === "bridge") return <BridgeSpan tile={tile} tiles={game.tiles}
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
     if (tile.terrain === "shallow" || tile.terrain === "deep")

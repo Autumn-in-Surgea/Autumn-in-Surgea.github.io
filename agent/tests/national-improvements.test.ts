@@ -116,8 +116,8 @@ describe("national facilities", () => {
 
 it.each([1, 2, 3] as const)("keeps the animated tier %i windmill within the tile throughout a revolution", tier => {
   const color = NATIONS[0].boardColor;
-  const full = MODEL_SETS.imperia.building("windmill", color, tier);
-  const tower = MODEL_SETS.imperia.building("windmill", color, tier, true, true);
+  const full = MODEL_SETS.imperia.building("farm", color, tier);
+  const tower = MODEL_SETS.imperia.building("farm", color, tier, true, true);
   const rotor = windmillRotor(tier);
   expect(tower.index!.count + rotor.index!.count).toBe(full.index!.count);
   const points = rotor.getAttribute("position");

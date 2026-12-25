@@ -31,8 +31,8 @@ interface ResearchBudget {
 }
 
 const harvestTech = { fruit: "organization", animal: "hunting", fish: "fishing" } as const;
-const processors = { sawmill: "lumberHut", windmill: "farm", factory: "mine" } as const;
-const economicBuildings = ["farm", "mine", "lumberHut", "sawmill", "windmill", "factory"] as const;
+const processors = { sawmill: "lumberHut", granary: "farm", factory: "mine" } as const;
+const economicBuildings = ["farm", "mine", "lumberHut", "sawmill", "granary", "factory"] as const;
 const branches = new Map(TECHNOLOGIES.map((t) => [t.id, [
   ...t.prerequisites, ...TECHNOLOGIES.filter((other) => other.prerequisites.includes(t.id)).map((other) => other.id),
 ]]));

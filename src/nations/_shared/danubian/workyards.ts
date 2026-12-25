@@ -3,7 +3,7 @@ import { orePigments } from "../../../scene/provisions";
 import { Miniature } from "../../../scene/miniature";
 import { type Shop, ink, iron, brass, cream, walnut, cedar, maple, front, sides, pin, cut } from "../facilityKit";
 
-export function farm(site: Shop) {
+export function granary(site: Shop) {
   const { m, tier, simple } = site;
   const red = "#c73026";
   cut(m,red,"#9a2824",[[-.31,0],[.31,0],[.31,.34],[0,.59],[-.31,.34]],0,.49);

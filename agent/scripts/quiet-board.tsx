@@ -72,7 +72,7 @@ function compose(scene: Scene): GameState {
         connected: true, territory: territory.map(t => t.id) };
     });
     const works: [number, number, BuildingId][] = [
-      [-4, -2, "farm"], [-3, -1, "windmill"], [-2, -2, "town"], [0, -2, "sawmill"],
+      [-4, -2, "farm"], [-3, -1, "granary"], [-2, -2, "town"], [0, -2, "sawmill"],
       [1, -3, "lumberHut"], [2, -2, "factory"], [3, -3, "mine"],
       [4, 2, "town"], [3, 3, "farm"], [-4, 2, "port"],
     ];

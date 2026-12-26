@@ -1,7 +1,9 @@
 import type { Action, BuildingId, GameState, HeroId, Player } from "../types";
 import type { NationId } from "../../nations/types";
-import { BUILDINGS, UNITS } from "../data/config";
+import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance } from "../map/generate";
+import { seededRandom } from "../map/random";
+import { quietRounds, relationValue } from "../rules/relations";
 import { isUnitVisible } from "../rules/sight";
 import { isCityUnderSiege } from "../rules/cityEconomy";
 import { CAMPAIGNS, type Assignment } from "./chapters";
@@ -28,7 +30,7 @@ export interface CampaignState {
 }
 
 interface Choice { id: string; label: string; effect: string; next?: string; cost: number }
-interface Entry { round: number; playerId: number | null; text: string }
+interface Entry { round: number; playerId: number | null; text: string; bulletin?: number }
 interface TaskDetails {
   gain: number;
   assistance: string;
@@ -39,6 +41,7 @@ export interface CampaignView {
   title: string;
   intro: string;
   trait: string;
+  advice: string;
   income: number;
   breakdown: string[];
   stage: number;
@@ -128,7 +131,7 @@ function tally(s: GameState, chapter: number, ports = harbourStatus(s).available
   return { votes: voters.length, ports, linked: voters.some(a => voters.some(b => linked(a, b))) };
 }
 
-function passed(chapter: number, report: Report) {
+export function passed(chapter: number, report: Report) {
   if (chapter === 0) return report.votes >= 4;
   if (chapter === 1) return report.votes >= 2 && report.ports >= 3;
   return report.linked;
@@ -298,15 +301,25 @@ function chronicle(s: GameState) {
     });
   }
   reports.forEach((report, chapter) => entries.push({
-    round: ends[chapter] + 1, playerId: null, text: reportText(chapter, report),
+    round: ends[chapter] + 1, playerId: null, text: reportText(chapter, report), bulletin: chapter,
   }));
   return entries.sort((a, b) => b.round - a.round || (b.playerId ?? -1) - (a.playerId ?? -1));
 }
 
-function assignmentFor(p: Player, decisions: Decision[]) {
+// Fix the goal when the assignment starts. Remaining research can run
+// out, particularly after a long build-up before the second vote.
+function attainable<T extends Pick<Assignment, "measure" | "target" | "description">>(mission: T, science: number) {
+  if (mission.measure !== "science" || science + mission.target <= TECHNOLOGIES.length) return mission;
+  return {
+    ...mission, measure: "works" as const, target: 2,
+    description: mission.description + "可研究的项目已不足，改建两处示范设施，供各地试行。",
+  };
+}
+
+function assignmentFor(p: Player, { baseline, decisions }: Mandate) {
   const definition = nation(p);
-  if (decisions.length === 1) return definition.investigations[branch(decisions[0])];
-  if (decisions.length === 2) return definition.responses[branch(decisions[1])];
+  if (decisions.length === 1) return attainable(definition.investigations[branch(decisions[0])], baseline.science);
+  if (decisions.length === 2) return attainable(definition.responses[branch(decisions[1])], baseline.science);
   return null;
 }
 
@@ -326,13 +339,14 @@ function proposal(s: GameState, p: Player) {
     };
   }
   const prior = decisions[chapter - 1];
-  const assignment = assignmentFor(p, decisions);
+  const assignment = assignmentFor(p, s.story!.mandates[p.id]);
   const lead = assignment?.lead ?? definition.lead;
   const character = findHeroUnit(s, lead);
   const hero = character?.owner === p.id ? character : undefined;
   const target = assignment?.target ?? 0;
   let progress = 0;
-  const description = assignment?.description ?? definition.opening;
+  const description = prior?.route === "late"
+    ? definition.overdue[chapter - 1] : assignment?.description ?? definition.opening;
   const objective = assignment ? goal(assignment) : definition.openingGoal;
   let task: TaskDetails | undefined;
   if (assignment) {
@@ -354,7 +368,7 @@ function proposal(s: GameState, p: Player) {
     // discarding work done in advance for the original assignment.
     const warning = s.story!.reports[1];
     if (chapter === 2 && warning && !passed(1, warning)) {
-      const relief = definition.relief;
+      const relief = attainable(definition.relief, baseline.science);
       const alternative = current[relief.measure] - baseline[relief.measure];
       task.relief = { description: relief.description, objective: goal(relief), gain: alternative, target: relief.target };
       if (alternative >= relief.target) progress = target;
@@ -371,7 +385,7 @@ function proposal(s: GameState, p: Player) {
         id: `${p.civilization}.${chapter}.${route}`,
         label: decisionTitle(p, chapter, i, other),
         effect: result,
-        next: chapter < 2 ? goal(mission) : undefined,
+        next: chapter < 2 ? goal(attainable(mission, p.technologies.length)) : undefined,
         cost: Math.max(0, -outcomes[chapter][i].stars),
       });
     });
@@ -395,9 +409,9 @@ export function newlyCompletedTask(before: GameState, next: GameState, playerId:
 export function getCampaignView(s: GameState, playerId: number): CampaignView | null {
   const p = s.players[playerId];
   if (!s.story || !p || p.civilization === "neutral") return null;
-  const { title, intro, trait } = nation(p);
+  const { title, intro, trait, advice } = nation(p);
   return {
-    title, intro, trait,
+    title, intro, trait, advice,
     income: getCampaignIncome(s, playerId),
     breakdown: modifiers(s, playerId).map(([name, n]) => `${name} ${n >= 0 ? "+" : ""}${n}`),
     stage: s.story.mandates[playerId].decisions.length + 1,
@@ -439,6 +453,12 @@ export function applyCampaignChoice(s: GameState, choiceId: string): void {
   row.baseline = counts(s, p.id);
 }
 
+// A single stable preference per country and issue, unchanged by save /
+// reload, seat order or repeated queries during the same planning pass.
+const publicLean: Record<NationId, number> = {
+  imperia: .55, determia: .48, nosta: .60, ida: .49, rina: .64,
+};
+
 export function getCampaignAiAction(s: GameState, spendable: number): Action | null {
   if (!s.story || s.status !== "playing") return null;
   const p = s.players[s.currentPlayer];
@@ -448,29 +468,59 @@ export function getCampaignAiAction(s: GameState, spendable: number): Action | n
   if (!choices.length) return null;
   const partner = s.players.find(q => q.civilization === nation(p).partner && !q.eliminated);
   const allies = s.players.filter(q => linked(p, q));
-  const sign = allies.some(q => s.story!.mandates[q.id].decisions[2]?.route === "open");
-  const preferOpen = [
-    allies.length > 0 && spendable >= choices[0].cost + 4,
-    !!partner && (linked(p, partner) || spendable >= 10),
-    sign || (decisions[1]?.route === "open" && allies.length > 0),
-  ][decisions.length];
+  const chapter = decisions.length;
+  const threshold = seededRandom(`${s.options.seed}:council:${p.civilization}:${chapter}`)();
+  const lean = publicLean[p.civilization as NationId];
+  const siege = s.cities.some(c => c.owner === p.id && isCityUnderSiege(s, c));
+  const scarce = spendable - choices[0].cost < 5;
+  let support = lean;
+  if (chapter === 0) {
+    // Opening the books costs four now, with the benefit spread over many turns.
+    support += (allies.length ? .16 : 0) - (scarce ? .55 : 0);
+  } else if (chapter === 1) {
+    // Sharing actually pays a grant to the partner. A fresh attack can
+    // veto it even when an embassy is still standing.
+    if (partner) {
+      if (!p.peaceWith.includes(partner.id) && quietRounds(s, p.id, partner.id) <= 3) support = -1;
+      else support += (linked(p, partner) ? .16 : -.11) + (relationValue(p, partner.id) - 50) / 150;
+    } else support -= .2;
+    support += decisions[0].route === "open" ? .08 : -.08;
+    // Keeping the records at home pays seven more stars immediately.
+    // A strained treasury or a second front makes that relief attractive.
+    support -= spendable < 9 ? .34 : .13;
+    if (s.players.some(q => q.id !== p.id && !q.eliminated && !p.peaceWith.includes(q.id) &&
+      quietRounds(s, p.id, q.id) <= 2)) support -= .14;
+  } else {
+    const signed = allies.some(q => s.story!.mandates[q.id].decisions[2]?.route === "open");
+    support += signed ? .36 : allies.length > 0 ? .09 : -.35;
+    support += decisions[1].route === "open" ? .14 : -.12;
+    if (scarce) support -= .18;
+  }
+  const preferOpen = spendable >= choices[0].cost && support - (siege ? .48 : 0) > threshold;
   return { type: "STORY_CHOICE", choiceId: choices[preferOpen ? 0 : 1].id };
 }
 
 /** One normal construction order, charged to the existing AI budget. The
  * caller passes the AI's observed board. Never divert funds during a siege.
  * Other assignments are already pursued by research, naval and city AI. */
-export function getCampaignProject(s: GameState, legal: (state: GameState, action: Action) => boolean): Action | null {
+export function getCampaignProject(s: GameState, legal: (state: GameState, action: Action) => boolean,
+  nextRoad?: () => number | undefined): Action | null {
   if (!s.story || s.status !== "playing") return null;
   const p = s.players[s.currentPlayer];
-  const task = assignmentFor(p, s.story.mandates[p.id].decisions);
-  if (p.eliminated || !task || (task.measure !== "works" && task.measure !== "ports")) return null;
+  const task = assignmentFor(p, s.story.mandates[p.id]);
+  if (p.eliminated || !task || !["works", "ports", "links"].includes(task.measure)) return null;
   const { progress, target } = proposal(s, p);
   if (progress >= target) return null;
   const cities = s.cities.filter(c => c.owner === p.id);
   if (cities.some(c => isCityUnderSiege(s, c))) return null;
+  if (task.measure === "links") {
+    const tileId = nextRoad?.();
+    if (tileId === undefined) return null;
+    const road = { type: "ROAD", tileId } as const;
+    return legal(s, road) ? road : null;
+  }
 
-  const known = new Set(p.explored);
+  const known = new Set(p.visible);
   // Prefer productive, connected cities where the investment pays off sooner.
   const cuts = roadCuts(s, p.id);
   const connected = (c: typeof cities[number]) => Number((c.connected && !cuts.has(c.id)) || c.capitalOf === p.id);

@@ -25,7 +25,7 @@ export const STORY_OPENINGS: Record<NationId, Opening> = {
       漠海: 2, 嘉原: 2, 枕江: 2, 岚港: 2, 辽汀: 2, 孤泉: 2, 青棠: 2,
       春州: 3, 长守: 2, 曲阳: 2, 章陆: 2, 南渡: 2, 渚台: 2, 东溆: 2,
     },
-    technologies: [...inland, "farming", "climbing", "diplomacy"],
+    technologies: [...inland, "farming", "climbing", "diplomacy", "mining"],
     ports: ["中京", "大台", "春州"],
     roads: [
       [17, 26], [18, 26], [19, 28], [20, 29], [21, 30], // 中京—扬浦—柳梁
@@ -37,23 +37,23 @@ export const STORY_OPENINGS: Record<NationId, Opening> = {
   },
   determia: {
     stars: 15, cities: { 定衡: 4, 石渠: 3, 关朔: 3 },
-    technologies: [...inland, "climbing", "mining", "farming"],
+    technologies: [...inland, "climbing", "mining", "hunting"],
     ports: ["石渠"], roads: [[10, 13], [11, 12], [13, 12], [14, 13]],
     garrisons: [["关朔", "defender"]],
   },
   nosta: {
     stars: 17, cities: { 丰化: 4, 海陵: 3, 澄浦: 2, 关津: 2, 烟津: 2, 怀远: 2 },
-    technologies: [...inland, "farming", "hunting"],
+    technologies: [...inland, "farming", "hunting", "forestry"],
     ports: ["丰化", "海陵"],
     roads: [
       [30, 13], [31, 13], [32, 13], [33, 13], // 关津—丰化
       [30, 11], [31, 10], [32, 11], // 澄浦—海陵—丰化港北岸
     ],
-    garrisons: [["怀远", "rider"], ["烟津", "warrior"]],
+    garrisons: [["怀远", "rider"], ["烟津", "defender"]],
   },
   ida: {
     stars: 12, cities: { 绯川: 3, 榕潭: 2, 麦港: 2, 雨津: 2, 砂屿: 2, 琉汀: 2 },
-    technologies: [...civic, "sailing", "hunting", "forestry"],
+    technologies: [...civic, "sailing", "hunting", "forestry", "riding", "roads"],
     ports: ["麦港", "榕潭"], roads: [], garrisons: [["雨津", "warrior"], ["麦港", "warrior"]],
   },
   rina: {
@@ -66,7 +66,7 @@ export const STORY_OPENINGS: Record<NationId, Opening> = {
 export function settleStory(
   s: GameState,
   claim: (s: GameState, c: City, radius: number) => void,
-  recruit: (s: GameState, owner: number, type: UnitType, at: Position, home: string, ready: boolean) => Unit,
+  recruit: (s: GameState, owner: number, type: UnitType, at: Position, home: string, phase: "garrison") => Unit,
 ) {
   const cityByName = new Map(s.cities.map(c => [c.name, c]));
   const nation = (id: NationId) => s.players.find(p => p.civilization === id)!;
@@ -97,7 +97,7 @@ export function settleStory(
     for (const [x, y] of data.roads) s.tiles[y * s.options.size + x].road = true;
     for (const [name, type] of data.garrisons) {
       const c = cityByName.get(name)!;
-      s.units.push(recruit(s, c.owner!, type, c, c.id, true));
+      s.units.push(recruit(s, c.owner!, type, c, c.id, "garrison"));
     }
   }
   for (const [a,b] of [["imperia","rina"], ["determia","nosta"]] as const) {
@@ -113,7 +113,7 @@ export function settleStory(
       if (port) choices.sort((a,b) => distance(a,port) - distance(b,port));
     }
     if (!choices.length) throw new Error(`${hero.name}没有落脚点。`);
-    const unit = recruit(s, nation(hero.nation).id, hero.type, choices[0], city.id, true);
+    const unit = recruit(s, nation(hero.nation).id, hero.type, choices[0], city.id, "garrison");
     unit.heroId = id;
     if (id === "myoukin") unit.companionId = "oriha";
     unit.independent = true;

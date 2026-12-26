@@ -90,7 +90,7 @@ try {
   for (let i = 0; i < 44 && midgame.status === 'playing'; i++) {
     const record = sampleTurn(midgame); midgameTurns.push(record); midgame = record.state;
   }
-  summarize('Same constructed midgame after five complete rounds; no extra stars or units injected during simulation', midgameTurns, midgame);
+  summarize('Cumulative five rounds including the first stress round, without extra stars or units during simulation', midgameTurns, midgame);
   if (small.status !== 'finished') process.exitCode = 1;
 } finally {
   await server.close();

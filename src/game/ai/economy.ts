@@ -2,7 +2,7 @@ import { populationNeeded } from "../rules/cityEconomy";
 import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
-  blocksDevelopment, canApplyAction, getActiveUpkeep, getEmbassyCost, getIncome, getPendingUpgradeCity, getPendingUpkeep,
+  blocksDevelopment, canApplyAction, getActiveUpkeep, getDeferredUpkeep, getEmbassyCost, getIncome, getPendingUpgradeCity, getPendingUpkeep,
   getSpendableStars, getTechCost, getTrainingCost, getTrainingRounds, getUnitUpkeep, getUpgradeRewards,
   getVisibleResource,
 } from "../rules/engine";
@@ -21,7 +21,7 @@ export function getMaintenanceBudget(s: GameState, k: Knowledge) {
   const available = getSpendableStars(k.view, k.player);
   if (s.options.quickMode !== false) return { available, recurringRoom: Infinity };
   const active = getActiveUpkeep(k.view, k.player);
-  const pending = getPendingUpkeep(k.view, k.player);
+  const pending = getPendingUpkeep(k.view, k.player) + getDeferredUpkeep(k.view, k.player);
   return { available, recurringRoom: getIncome(k.view, k.player) - active - pending };
 }
 
@@ -72,8 +72,8 @@ export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats
   if (choices.includes("defense") && profile.coordinated && danger >= 6) reward = "defense";
   if (choices.includes("giant") && (danger || reward === "park")) {
     const fee = getUnitUpkeep(s, { type: "giant" });
-    const { available, recurringRoom } = getMaintenanceBudget(s, k);
-    if (fee === 0 || (fee <= available && fee <= recurringRoom)) reward = "giant";
+    const { recurringRoom } = getMaintenanceBudget(s, k);
+    if (fee === 0 || fee <= recurringRoom) reward = "giant";
   }
   return { type: "CITY_REWARD", cityId: city.id, reward };
 }
@@ -92,7 +92,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const armySize = regulars.length + cities.filter((c) => c.training).length;
   const tiles = cities.flatMap((c) => c.territory.map((id) => s.tiles[id]))
     .filter((t) => t.owner === p.id && k.known.has(t.id));
-  const empty = tiles.filter((t) => !t.building && !t.cityId && !t.ruin);
+  const empty = tiles.filter((t) => k.visible.has(t.id) && !t.building && !t.cityId && !t.ruin);
   const cityByTile = new Map(cities.flatMap((c) => c.territory.map((id) => [id, c] as const)));
   const remaining = s.options.mode === "score" ? Math.max(1, s.options.maxRounds - s.round) : 20;
   const horizon = Math.min(profile.economicHorizon, remaining);
@@ -174,10 +174,9 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       if (s.options.mode === "score" && s.round + rounds > s.options.maxRounds) continue;
       const cost = getTrainingCost(s, p.id, type);
       const upkeep = getUnitUpkeep(s, { type });
-      const charge = cost + (rounds === 0 ? upkeep : 0);
       if (upkeep > 0 && upkeep > recurringRoom) continue;
       if (!danger && upkeep && recurringRoom - upkeep < reserve &&
-        available - charge < Math.max(5, cities.length * 2)) continue;
+        available - cost < Math.max(5, cities.length * 2)) continue;
       const simple = (armySize < 2 ? 72 : 29) + Math.min(38, danger * 3) +
         (type === "rider" && !danger ? 12 : type === "swordsman" ? 13 :
           type === "defender" ? -15 : type === "archer" ? 10 : 0);
@@ -191,19 +190,25 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       }
       if (!danger && armySize > cities.length && cost > available * .7) score -= 8;
       if (competitive && remaining <= 2 && !danger) score *= .4;
-      offer({ type: "TRAIN", cityId: c.id, unitType: type }, score - upkeep * 2, charge,
-        competitive && (type !== "warrior" || scoutPost) && charge <= available + netIncome);
+      offer({ type: "TRAIN", cityId: c.id, unitType: type }, score - upkeep * 2, cost,
+        competitive && (type !== "warrior" || scoutPost) && cost <= available + netIncome);
     }
   }
-  for (const id of k.known) {
+  for (const id of k.visible) {
     const t = s.tiles[id];
     if (getVisibleResource(s, t, p.id) === "starfish") offer({ type: "HARVEST", tileId: id }, 110);
   }
+  const timedCampaign = !!s.story && s.options.mode === "score";
+  // A secure interior can mature temples while another province is at
+  // war. First field at least one regular unit per city on average.
+  const investInScore = timedCampaign && armySize >= cities.length && remaining <= s.options.maxRounds / 2;
   const availableBuildings = Object.values(BUILDINGS).filter((b) =>
     (!b.tech || p.technologies.includes(b.tech)) && b.cost <= available + futureStars);
   for (const t of empty) {
     const c = cityByTile.get(t.id);
     if (!c) continue;
+    const localPressure = threats.cityPressure.get(c.id) ?? 0;
+    const underPressure = timedCampaign ? localPressure > 3 : pressure > 10;
     const resource = getVisibleResource(s, t, p.id);
     if (resource === "fruit" || resource === "fish" || resource === "animal")
       offer({ type: "HARVEST", tileId: t.id }, growthValue(c, 1, 2), 2, competitive);
@@ -241,8 +246,11 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         } else score -= 8;
       }
       if (b.id === "bridge") score = coastal && units.some((u) => distance(u, t) <= 1) ? 21 : 0;
-      if (b.id.toLowerCase().includes("temple")) score = s.options.mode === "score" &&
-        remaining >= 2 && units.length >= Math.min(3, armyTarget) ? 25 + Math.min(8, remaining) : 0;
+      if (b.id.toLowerCase().includes("temple")) {
+        const priority = investInScore && !localPressure ? 45 : 25;
+        score = s.options.mode === "score" && remaining >= 2 && units.length >= Math.min(3, armyTarget)
+          ? priority + Math.min(8, remaining) : 0;
+      }
       // A normal building consumes its tile's resource. Prefer the equally
       // good empty parcel; harvest the produce before reusing a rich site.
       if (competitive && resource && !b.resource) {
@@ -251,7 +259,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         if (harvestable && p.technologies.includes(harvestable)) score -= 52;
         else score -= 16;
       }
-      if (competitive && pressure > 10 && !b.monument && population + c.population < populationNeeded(c)) score -= 12;
+      if (competitive && underPressure && !b.monument && population + c.population < populationNeeded(c)) score -= 12;
       const investment = competitive && (b.id === "town" || b.id === "port" ||
         (population > 0 && !b.id.toLowerCase().includes("temple") && upgrades));
       offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, investment);

@@ -1,3 +1,4 @@
+import { client, type NativeClient } from "../client/native";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { EventNotice, GameOptions, GameState } from "../game/types";
 import { deserializeGame, serializeGame, validateGameOptions, type TurnUndo } from "./save";
@@ -50,6 +51,7 @@ function describe(game: GameState, slot: MatchId, updatedAt: number): SavedMatch
 }
 
 export function latestSave() {
+  if (client) return null;
   try {
     return localStorage.getItem(latestKey);
   } catch {
@@ -110,17 +112,37 @@ async function put(db: IDBPDatabase<ArchiveDB>, { summary, raw }: Checkpoint) {
   ]);
 }
 
-export function createArchive(history: readonly MatchHistoryEntry[]) {
-  const connection = typeof indexedDB === "undefined" ? null : connect();
+export function createArchive(history: readonly MatchHistoryEntry[], disk: NativeClient | undefined = client) {
+  const connection = disk || typeof indexedDB === "undefined" ? null : connect();
   const pending = new Map<string, Checkpoint>();
+  const perTurn = new Map<string, Checkpoint>();
   let writes = Promise.resolve();
   let lastTime = 0;
   let latest: MatchId | null = null;
   let linked: MatchHistoryEntry | undefined;
 
-  function enqueue(entry: Checkpoint) {
+  let lastHumanTurn = "";
+  function enqueue(entry: Checkpoint, human = false) {
     const id = entry.summary.id;
     pending.set(id, entry);
+    if (disk) {
+      // Never coalesce the first chance to issue orders into an AI action.
+      const round = id + "/" + entry.summary.round;
+      const key = human && lastHumanTurn !== round ? round + "/first" : round;
+      if (human) lastHumanTurn = round;
+      perTurn.set(key, entry);
+      writes = writes.then(async () => {
+        if (perTurn.get(key) !== entry) return;
+        perTurn.delete(key);
+        try {
+          await disk.store(entry.summary, entry.raw);
+          if (pending.get(id) === entry) pending.delete(id);
+        } catch {
+          // The latest checkpoint stays exportable even on a full disk.
+        }
+      });
+      return true;
+    }
     function local() {
       try {
         putLocal(entry);
@@ -148,7 +170,7 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
 
   // An unlabelled v2 save may have been imported, so associate it only
   // with a matching opening. Never fabricate progress for old seed rows.
-  const raw = latestSave();
+  const raw = disk ? null : latestSave();
   if (raw) {
     try {
       const envelope = JSON.parse(raw);
@@ -188,6 +210,7 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
     const raw = serializeGame(game, notices, { id: slot.id, startedAt: slot.startedAt, updatedAt }, undo);
     lastTime = updatedAt;
     latest = summary;
+    if (disk) return { summary, saved: enqueue({ summary, raw }, game.currentPlayer === 0 && game.status === "playing") };
     let cached = false;
     try {
       localStorage.setItem(latestKey, raw);
@@ -206,7 +229,7 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
     const include = (m: SavedMatch) => {
       if (usable(m) && (records.get(m.id)?.updatedAt ?? -1) < m.updatedAt) records.set(m.id, m);
     };
-    for (const m of localIndex()) include(m);
+    for (const m of disk ? await disk.list() : localIndex()) include(m);
     if (db) for (const m of await db.getAll("summaries")) include(m);
     for (const m of pending.values()) include({ ...m.summary, unsaved: true });
     return [...records.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -216,6 +239,7 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
     await writes;
     const unsaved = pending.get(id);
     if (unsaved) return unsaved.raw;
+    if (disk) return disk.read(id);
     const db = await connection;
     const fallback = localIndex().find(m => m.id === id);
     if (db && (!fallback || ((await db.get("summaries", id))?.updatedAt ?? -1) >= fallback.updatedAt))
@@ -225,6 +249,12 @@ export function createArchive(history: readonly MatchHistoryEntry[]) {
 
   async function remove(id: string) {
     await writes;
+    if (disk) {
+      await disk.remove(id);
+      pending.delete(id);
+      if (latest?.id === id) latest = null;
+      return;
+    }
     const db = await connection;
     const records = localIndex();
     if (records.some(m => m.id === id)) {

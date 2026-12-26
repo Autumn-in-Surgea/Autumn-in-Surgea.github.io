@@ -83,7 +83,7 @@ describe("maintenance reserve", () => {
     expect(isTerritoryResourceAvailable(game, game.tiles[14], 0)).toBe(true);
   });
 
-  it("reserves current upkeep while training and adds the new recruit on delivery", () => {
+  it("reserves current upkeep while training and adds the new recruit after the delivery turn", () => {
     const game = slowBattlefield(), player = game.players[0];
     const train: Action = { type: "TRAIN", cityId: game.cities[0].id, unitType: "rider" };
     player.resources = 3;
@@ -97,8 +97,8 @@ describe("maintenance reserve", () => {
     expect(getActiveUpkeep(ordered, 0)).toBe(1);
     const delivered = apply(apply(ordered, { type: "END_TURN" }), { type: "END_TURN" });
     expect(getPendingUpkeep(delivered, 0)).toBe(0);
-    expect(getActiveUpkeep(delivered, 0)).toBe(2);
-    expect(getSpendableStars(delivered, 0)).toBe(delivered.players[0].resources - 2);
+    expect(getActiveUpkeep(delivered, 0)).toBe(1);
+    expect(getSpendableStars(delivered, 0)).toBe(delivered.players[0].resources - 1);
   });
 
   it("reserves the upkeep of a reactivated troop immediately", () => {

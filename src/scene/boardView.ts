@@ -1,5 +1,5 @@
-import { Vector3, type Matrix4 } from "three";
-import type { Tile } from "../game/types";
+import { Matrix4, OrthographicCamera, Vector3 } from "three";
+import type { GameState, Tile } from "../game/types";
 
 export const mapCameraOffset = new Vector3(-13, 17, 13);
 export const mapCameraDirection = mapCameraOffset.clone().normalize();
@@ -11,6 +11,39 @@ export const distantBudget = 650;
 // board on each axis plus the tallest tower and the target's vertical drift.
 export function mapCameraDistance(side: number) {
   return Math.max(mapCameraOffset.length(), 1.3 * side + 4);
+}
+
+export function boardFitZoom(width: number, height: number, side: number) {
+  return Math.min(width / (side * 1.5), height / (side * 1.13));
+}
+
+type ViewSize = { width: number; height: number };
+
+export function openingFrame(game: GameState, { width, height }: ViewSize, overview: boolean) {
+  const side = game.options.size, offset = (side - 1) / 2;
+  const city = overview ? undefined : game.cities.find(c => c.capitalOf === 0) ?? game.cities[0];
+  const target = city ? new Vector3(city.x - offset, 0, city.y - offset) : new Vector3();
+  const position = target.clone().addScaledVector(mapCameraDirection, mapCameraDistance(side));
+  const zoom = overview ? boardFitZoom(width, height, side)
+    : Math.min(158, Math.max(52, Math.min(width / (width < height ? 4.95 : 8.2), height / 5.9)));
+  return { target, position, zoom };
+}
+
+// The renderer can present a frame before the first useFrame state update
+// commits. Project the initial camera without mutating the live camera.
+export function openingScenery(game: GameState, size: ViewSize, preview: boolean, known: ReadonlySet<number>) {
+  const { width, height } = size;
+  const { position, target, zoom } = openingFrame(game, size, preview);
+  const camera = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, .1, 240);
+  camera.position.copy(position);
+  camera.lookAt(target);
+  camera.zoom = zoom;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const simple = preferDistantModels(width, height, zoom, known.size, false);
+  const ids = sceneryTileIds(game.tiles, known, (game.options.size - 1) / 2, projection, simple);
+  return { ids, simple, zoom };
 }
 
 export function sceneryTileIds(

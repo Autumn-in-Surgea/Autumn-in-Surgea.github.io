@@ -41,6 +41,7 @@ export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => voi
             </button>
             <button
               className="menu-resume"
+              aria-label="继续游戏"
               disabled={loading || !savedMatches.length}
               aria-busy={loading}
               onClick={async () => {
@@ -57,6 +58,8 @@ export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => voi
             >
               <Play aria-hidden="true" size={21} />
               <span>继续游戏</span>
+              {!!savedMatches.length && <small>{savedMatches.length > 1 ? `${savedMatches.length} 局存档` :
+                `${savedMatches[0].name} · 第 ${savedMatches[0].round} 回合`}</small>}
             </button>
             <button onClick={() => onOpen("history")}>
               <History aria-hidden="true" size={21} />
@@ -77,7 +80,7 @@ export function MainMenu({ onOpen, onCancel }: { onOpen: (page: MenuPage) => voi
           </nav>
         </section>
         <footer className="menu-footer">
-          <PwaControls canUpdate={!busy} beforeUpdate={saveAndFlush} />
+          {!window.surgea && <PwaControls canUpdate={!busy} beforeUpdate={saveAndFlush} />}
           <span className="edition">{GAME_EDITION}</span>
         </footer>
       </main>

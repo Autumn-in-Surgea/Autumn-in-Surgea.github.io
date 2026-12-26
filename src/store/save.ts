@@ -572,6 +572,7 @@ export function deserializeGame(raw: string): GameState {
         ]),
       "部队生命或行动",
     );
+    check(unit.deployedRound === undefined || (count(unit.deployedRound, 1) && unit.deployedRound <= round), "单位出场回合");
     check(
       unit.upkeep === undefined ||
         (oneOf(unit.upkeep, ["suspended", "reactivation"]) && options.quickMode === false),

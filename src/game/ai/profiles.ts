@@ -49,7 +49,10 @@ export function getArmyTarget(s: GameState): number {
   const profile = AI_PROFILES[s.options.difficulty];
   const exploration = Math.min(cities.length, Math.ceil((s.tiles.length - p.explored.length) / 100));
   const lateScore = s.options.mode === "score" && s.options.maxRounds - s.round < 5;
+  // All 45 campaign cities start settled. In a timed game budget for
+  // a garrison and a mobile reserve, adding visible threats separately.
+  const perCity = s.story && s.options.mode === "score" ? 1.5 : profile.armyPerCity;
   return Math.min(capacity, Math.max(3, Math.ceil(
-    cities.length * profile.armyPerCity + exploration + enemies.length * 0.65,
+    cities.length * perCity + exploration + enemies.length * 0.65,
   ) - (lateScore ? cities.length : 0)));
 }

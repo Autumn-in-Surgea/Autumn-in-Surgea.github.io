@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Download, Flag, Play, Save, Trash2, Upload } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Copy, Download, Flag, Play, Save, Trash2, Upload } from "lucide-react";
+import { client as host } from "../client/native";
 import { OPENING_PROFILES } from "../game";
 import type { GameOptions } from "../game/types";
 import { getNation } from "../nations/registry";
@@ -11,6 +12,7 @@ import { Modal } from "./Common";
 import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
 import "./match-history.css";
 
+const client = host;
 const timestamp = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short" });
 const spawnLabels = { balanced: "均匀分布", random: "随机", custom: "手动设置" };
 const percent = (value: number) => `${Math.round(value * 1000) / 10}%`;
@@ -90,7 +92,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
   disabled: boolean;
   confirming: boolean;
   confirm: (active: boolean) => void;
-  run: (message: string, task: () => Promise<boolean>, success?: string) => void;
+  run: (message: string, task: () => Promise<boolean | null>, success?: string) => void;
 }) {
   const { options } = entry;
   const match = "id" in entry ? entry : undefined;
@@ -98,6 +100,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
   const faction = match?.name || nation?.name || options.factionNames[0] || "随机阵营";
   const date = new Date(match?.updatedAt ?? entry.startedAt);
   const [copied, setCopied] = useState<boolean>();
+  const [rounds, setRounds] = useState<number[]>();
   const finished = match && match.outcome !== "playing";
   const mode = options.mode === "score" ? `完美 · ${options.maxRounds} 回合` : "统治";
 
@@ -105,6 +108,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
     run("正在导出…", async () => {
       const raw = await useGameStore.getState().exportMatch(match);
       if (!raw) return false;
+      if (client) return await client.exportFile("surgea-" + match.id + "-turn" + match.round, raw) || null;
       const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
       const link = document.createElement("a");
       link.href = url;
@@ -181,6 +185,23 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
             run("正在删除…", () => useGameStore.getState().deleteMatch(entry), "已删除。")}>确认删除</button>
         </div>
       )}
+      {client && match && match.round > 1 && !confirming && (
+        <details className="match-history-details" onToggle={event => {
+          if (event.currentTarget.open) {
+            void client.versions(match.id).then(list => setRounds(list.filter(n => n < match.round)), () => setRounds([]));
+          }
+        }}>
+          <summary><ChevronDown size={16} aria-hidden="true" />回到先前回合</summary>
+          <div className="match-revisions">
+            <small>{!rounds ? "正在读取…" : rounds.length ? "从你在该回合开始下令前另开一局，保留原进度。" : "尚无先前回合。"}</small>
+            {rounds?.map(round => <button key={round} type="button" className="secondary" disabled={disabled}
+              onClick={() => run("正在恢复回合…", async () => {
+                const raw = await client.read(match.id, round);
+                return !!raw && useGameStore.getState().importSave(raw);
+              })}>第 {round} 回合</button>)}
+          </div>
+        </details>
+      )}
       {options.scenario === "free" && <FreeSettings options={options} />}
     </li>
   );
@@ -198,7 +219,7 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
   const unavailable = busy || working;
   const entries: Entry[] = [...matches, ...history.filter(h => !h.matchId)];
 
-  async function run(message: string, task: () => Promise<boolean>, success = "") {
+  async function run(message: string, task: () => Promise<boolean | null>, success = "") {
     if (unavailable) return;
     const { setNotice } = useGameStore.getState();
     setNotice("");
@@ -206,6 +227,7 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
     setStatus(message);
     try {
       const ok = await task();
+      if (ok === null) { setStatus(""); return; }
       if (ok && useGameStore.getState().screen === "game") {
         onClose();
         return;
@@ -214,7 +236,7 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
       setNotice("");
       if (ok) setConfirmId(undefined);
     } catch {
-      setStatus("无法读写存档，请检查浏览器存储空间。");
+      setStatus("无法读写存档，请检查文件大小和本机存储空间。");
     } finally {
       setWorking(false);
     }
@@ -231,7 +253,13 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
               <Save size={16} aria-hidden="true" />保存
             </button>
           )}
-          <button className="secondary" type="button" disabled={unavailable} onClick={() => file.current?.click()}>
+          <button className="secondary" type="button" disabled={unavailable} onClick={() => {
+            if (!client) { file.current?.click(); return; }
+            run("正在导入存档…", async () => {
+              const raw = await client.choose();
+              return raw === null ? null : useGameStore.getState().importSave(raw);
+            });
+          }}>
             <Upload size={16} aria-hidden="true" />导入存档
           </button>
         </header>
@@ -243,7 +271,7 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
             if (selected.size > MAX_SAVE_BYTES) return setStatus("存档上限 8 MB。");
             void run("正在导入存档…", async () => useGameStore.getState().importSave(await selected.text()));
           }} />
-        <p className="match-history-status" role="status">{status || "各局自动保存，导入存档会另建一局。"}</p>
+        <p className="match-history-status" role="status">{status || (client ? "每局保留最近六回合，回溯或导入会另建一局。" : "各局自动保存，导入存档会另建一局。")}</p>
       </section>
       {entries.length ? (
         <ol className="match-history-list" aria-label="最近对局">
@@ -254,7 +282,10 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
               confirm={value => setConfirmId(value ? key : undefined)} />;
           })}
         </ol>
-      ) : <p className="match-history-empty">暂无对局记录。</p>}
+      ) : <div className="empty-ledger">
+        <BookOpen size={32} aria-hidden="true" /><strong>暂无对局记录</strong>
+        <p>开局后会自动保存地图种子和进度，也可以导入其他设备的存档。</p>
+      </div>}
     </Modal>
   );
 }

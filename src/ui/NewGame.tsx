@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, Check, Compass, Flag, Info, Scale, Shuffle, Zap }
 import { getTerrainColor } from "../nations/terrainColors";
 import {
   createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, NAVAL_UPGRADES, OPENING_PROFILES,
-  TECHNOLOGIES, UNITS, opponentLimit,
+  TECHNOLOGIES, UNITS, getUnitUpkeep, opponentLimit,
 } from "../game";
 import { NATIONS } from "../nations/registry";
 import { distance, generateMap, isSettlementTerrain } from "../game/map/generate";
@@ -26,7 +26,7 @@ const trainingTimes = unitDefinitions
 const shortest = Math.min(...trainingTimes), longest = Math.max(...trainingTimes);
 const duration = shortest === longest ? shortest : `${shortest}–${longest}`;
 const standardTraining = longest === 0 ? "即时训练" : `训练 ${duration} 回合`;
-const standardUpkeep = unitDefinitions.some(def => def.upkeep > 0) ? "扣维护费" : "免维护费";
+const standardUpkeep = unitDefinitions.some(def => def.upkeep > 0) ? "新兵次回合起付维护费" : "免维护费";
 
 export default function NewGame({ onClose }: { onClose: () => void }) {
   const start = useGameStore((s) => s.start);
@@ -57,6 +57,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   const civilization = free ? freeCivilization : options.civilization;
   const nation = free && civilization === "neutral" ? undefined :
     roster.find(item => item.id === civilization) ?? roster[0];
+  const reserve = nation ? getUnitUpkeep({ options }, { type: nation.opening.unit }) : 0;
   const manualSpawns = free && options.mapSettings.spawnMode === "custom";
   const change = (patch: Partial<GameOptions>) => {
     setError("");
@@ -231,7 +232,9 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
               </div>
               <div><dt>单位</dt><dd>{UNITS[nation.opening.unit].name}</dd></div>
               <div><dt>首都</dt><dd>{nation.capital} · <AnimatedNumber value={nation.opening.cityLevel} /> 级</dd></div>
-              <div><dt>星星</dt><dd><AnimatedNumber value={nation.opening.stars} /></dd></div>
+              <div><dt>国库</dt><dd><AnimatedNumber value={nation.opening.stars} /> 星
+                {reserve > 0 && <span className="opening-spendable">可用 {Math.max(0, nation.opening.stars - reserve)}</span>}
+              </dd></div>
             </dl>
           )}
         </section>

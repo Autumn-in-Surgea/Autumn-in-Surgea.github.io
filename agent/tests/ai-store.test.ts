@@ -146,6 +146,32 @@ describe("worker and game session coordination", () => {
     useGameStore.getState().menu();
   });
 
+  it("视野外的指令在本地依次执行，仅在交接时发布一致的棋盘和存档", async () => {
+    const game = battlefield();
+    game.players[0].resources = 50;
+    const u = addUnit(game, 1, "warrior", 7, 8);
+    updateVisibility(game);
+    useGameStore.setState({ game });
+    const get = useGameStore.getState;
+    const screens: GameState[] = [];
+    const unsubscribe = useGameStore.subscribe((state, old) => {
+      if (state.game && state.game !== old.game) screens.push(state.game);
+    });
+    const detach = get().attachPlayback();
+    try {
+      expect(get().command({ type: "END_TURN" })).toBe(true);
+      jobs.pending[0].resolve([{ type: "MOVE", unitId: u.id, to: 8 * 12 + 8 }, { type: "END_TURN" }]);
+      await vi.waitFor(() => expect(get().busy).toBe(false));
+      expect(get().aiError).toBe("");
+      expect(screens.map(s => s.currentPlayer)).toEqual([1, 0]);
+      expect(screens[1].units.find(v => v.id === u.id)?.x).toBe(8);
+      expect(deserializeGame(get().exportSave()!)).toEqual(screens[1]);
+    } finally {
+      unsubscribe();
+      detach();
+    }
+  });
+
   it("keeps AI actions and turn hand-off behind the scene's per-action acknowledgement", async () => {
     const game = battlefield();
     game.players[0].resources = 50; // Stay below the treasury monument threshold on turn hand-off.

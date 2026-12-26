@@ -1,7 +1,7 @@
 import { UNITS } from "../data/config";
 import { isWater } from "../map/generate";
 import type { GameState, Position, Tile, Unit } from "../types";
-import { friendlyRoadClaims, searchMovement } from "./movement";
+import { friendlyRoadClaims, getMovement, roadTile, searchMovement } from "./movement";
 import { sharesVisionWith } from "./relations";
 export { isUnitVisible } from "./unitVisibility";
 
@@ -21,40 +21,84 @@ function addSquare(cells: Set<number>, size: number, at: Position, radius: numbe
       cells.add(y * size + x);
 }
 
-function addUnitSight(s: GameState, unit: Unit, cells: Set<number>, occupancy: ReadonlyMap<number, Unit>) {
-  // Both sources start at the unit, so reaching a distant road tile does
-  // not also reveal a ring of terrain around that hypothetical destination.
-  addSquare(cells, s.options.size, unit, getUnitVision(s, unit));
-  const projection = searchMovement(s, unit, false, false, { occupancy, sight: true });
-  for (const id of projection.reachable) cells.add(id);
+/** Only actual observation can expand the permanent chart. Keep the one-hop
+ * exchange limited to the source's own units, before adding fixed lookouts. */
+export function surveyByPlayer(s: GameState): Set<number>[] {
+  const size = s.options.size;
+  const survey = s.players.map(() => new Set<number>());
+  for (const unit of s.units)
+    addSquare(survey[unit.owner], size, unit, getUnitVision(s, unit));
+  shareUnitSight(s, survey, survey);
+  for (const city of s.cities) {
+    if (city.owner === null) continue;
+    addSquare(survey[city.owner], size, city, 1);
+    if (city.capitalOf === city.owner)
+      for (const p of s.players)
+        if (p.embassies.includes(city.owner)) addSquare(survey[p.id], size, city, 1);
+  }
+  return survey;
+}
+
+function shareUnitSight(s: GameState, sources: Set<number>[], recipients: Set<number>[],
+  charts?: (ReadonlySet<number> | undefined)[]) {
+  const shares = s.players.flatMap(p => p.peaceWith
+    .filter(to => sharesVisionWith(s, p.id, to)).map(to => [p.id, to]));
+  if (!shares.length) return;
+  const snapshot = sources === recipients ? sources.map(cells => new Set(cells)) : sources;
+  for (const [from, to] of shares) {
+    const chart = charts?.[to];
+    for (const id of snapshot[from]) if (!chart || chart.has(id)) recipients[to].add(id);
+  }
+}
+
+function knownTerrain(s: GameState, owner: number, direct: Set<number>) {
+  const chart = s.players[owner].explored;
+  if (chart.length === s.tiles.length) return undefined;
+  const known = new Set(chart);
+  for (const id of direct) known.add(id);
+  return known;
+}
+
+// Only a road-to-road step can cost half a point. A one-step foot unit
+// on open ground is already fully covered by its direct survey. Its search
+// can be omitted, including when the result would be shared with an ally.
+function canSeePastSurvey(s: GameState, unit: Unit) {
+  const speed = getMovement(s, unit);
+  const skills = UNITS[unit.type].skills;
+  const origin = s.tiles[unit.y * s.options.size + unit.x];
+  const reach = skills.includes("water") || skills.includes("creep") ? speed :
+    2 * speed - Number(!roadTile(origin));
+  return reach > getUnitVision(s, unit);
 }
 
 export function getUnitSightTiles(s: GameState, unit: Unit): number[] {
   const cells = new Set<number>();
-  addUnitSight(s, unit, cells, friendlyRoadClaims(s, unit.owner));
+  addSquare(cells, s.options.size, unit, getUnitVision(s, unit));
+  if (!canSeePastSurvey(s, unit)) return [...cells];
+  const known = knownTerrain(s, unit.owner, cells);
+  const occupancy = friendlyRoadClaims(s, unit.owner);
+  const projection = searchMovement(s, unit, false, false, { occupancy, known, sight: true });
+  for (const id of projection.reachable) cells.add(id);
   return [...cells];
 }
 
-/** Rebuild current sight separately from permanently surveyed terrain. */
-export function sightByPlayer(s: GameState): number[][] {
-  const size = s.options.size;
-  const sight = s.players.map(() => new Set<number>());
-  const claims = s.players.map(p => friendlyRoadClaims(s, p.id));
-  for (const unit of s.units)
-    addUnitSight(s, unit, sight[unit.owner], claims[unit.owner]);
-  // Snapshot unit coverage before adding other sources. Sharing is strictly
-  // one hop and directional, even when several treaty partners opt in.
-  const unitSight = sight.map(cells => [...cells]);
-  for (const source of s.players)
-    for (const to of source.peaceWith)
-      if (sharesVisionWith(s, source.id, to))
-        for (const id of unitSight[source.id]) sight[to].add(id);
-  for (const city of s.cities) {
-    if (city.owner === null) continue;
-    addSquare(sight[city.owner], size, city, 1);
-    if (city.capitalOf === city.owner)
-      for (const p of s.players)
-        if (p.embassies.includes(city.owner)) addSquare(sight[p.id], size, city, 1);
+/** Intersect the movement search itself with the chart. Filtering only the
+ * destination would let unknown roads and terrain disclose a route through fog. */
+export function sightByPlayer(s: GameState, direct = surveyByPlayer(s)): number[][] {
+  const charts = s.players.map(p => knownTerrain(s, p.id, direct[p.id]));
+  const projected = s.players.map(() => new Set<number>());
+  const claims: Map<number, Unit>[] = [];
+  for (const unit of s.units) {
+    if (!canSeePastSurvey(s, unit)) continue;
+    const owner = unit.owner;
+    const occupancy = claims[owner] ??= friendlyRoadClaims(s, owner);
+    const projection = searchMovement(s, unit, false, false,
+      { occupancy, known: charts[owner], sight: true });
+    for (const id of projection.reachable) projected[owner].add(id);
   }
-  return sight.map(cells => [...cells].sort((a, b) => a - b));
+  shareUnitSight(s, projected, projected, charts);
+  return projected.map((cells, owner) => {
+    for (const id of direct[owner]) cells.add(id);
+    return [...cells].sort((a, b) => a - b);
+  });
 }

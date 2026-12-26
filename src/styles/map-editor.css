@@ -10,7 +10,7 @@
   --editor-rule: var(--chrome-brass);
   --editor-key: var(--menu-field);
   --editor-edge: var(--menu-edge);
-  --editor-selected: #484336;
+  --editor-selected: #bfd1c9;
   --editor-pad: clamp(12px, 1.3vw, 21px);
   height: 100%;
   display: grid;
@@ -55,7 +55,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  color: #fff5dc;
+  color: #20463e;
   background: linear-gradient(116deg,var(--chrome-ink),var(--chrome-deep));
   border-bottom: 1px solid var(--editor-rule);
   padding: calc(7px + env(safe-area-inset-top, 0px)) max(12px,env(safe-area-inset-right,0px))
@@ -73,7 +73,7 @@
   letter-spacing: .06em;
   white-space: nowrap;
 }
-.map-editor-count { margin-left: 12px; color: #e2ca99; white-space: nowrap; }
+.map-editor-count { margin-left: 12px; color: #885c1f; white-space: nowrap; }
 .map-editor-header :is(button,select) { background-color: var(--menu-panel); border-color: var(--menu-edge); }
 .map-editor-header svg { color: var(--menu-brass); }
 .map-editor-header .map-editor-back { padding: 0; width: 40px; border: 0; background: transparent; }
@@ -150,7 +150,7 @@
   background: transparent;
 }
 .map-editor-toolbar button[aria-pressed="true"], .map-editor button.editor-apply {
-  background: linear-gradient(135deg, var(--chrome-raised), var(--chrome-ink));
+  background: var(--menu-selected);
   color: #fff6e1;
   border-color: #bf9d62;
   box-shadow: 0 2px 3px #28313d2b;

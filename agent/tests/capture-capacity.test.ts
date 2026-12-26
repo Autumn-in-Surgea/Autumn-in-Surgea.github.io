@@ -56,7 +56,7 @@ describe("占村后的驻属名额", () => {
     expect(unitAt(full, village)?.homeCityId).toBe(home.id);
   });
 
-  it("满员阻挡的到期训练在转属时交付一次，维护费随部队交付转为实际开支", () => {
+  it("满员阻挡的到期训练在转属时交付一次，维护费从下回合开始", () => {
     const { full, captor, home } = blockedOrder("rider");
     expect(full.cities[0].training?.readyRound).toBe(full.round);
     expect(unitAt(full, home)).toBeUndefined();
@@ -66,7 +66,8 @@ describe("占村后的驻属名额", () => {
     expect(captured.cities[0].training).toBeUndefined();
     expect(getCityStats(captured, captured.cities[0]).units).toBe(2);
     expect(getPendingUpkeep(captured, 0)).toBe(0);
-    expect(getActiveUpkeep(captured, 0)).toBe(getActiveUpkeep(full, 0) + 1);
+    expect(getActiveUpkeep(captured, 0)).toBe(getActiveUpkeep(full, 0));
+    expect(getActiveUpkeep(nextRound(captured), 0)).toBe(getActiveUpkeep(full, 0) + 1);
     expect(captured.players[0].resources).toBe(full.players[0].resources);
     expect(nextRound(captured).units.filter(u => u.type === "rider")).toHaveLength(1);
   });

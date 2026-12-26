@@ -62,7 +62,22 @@ describe("mandatory city upgrade choices", () => {
     expect(html).not.toContain("可重复");
   });
 
-  it("shows the time and rate of each order and charges for deployed armor immediately", () => {
+  it("点开驻军所在城市时，直接提示所有招募按钮不可用的共同原因", () => {
+    const game = battlefield(), city = game.cities[0];
+    game.options.quickMode = false;
+    game.players[0].technologies = [];
+    const guard = addUnit(game, 0, "warrior", city.x, city.y);
+    const render = () => renderToStaticMarkup(createElement(SelectionControls, {
+      game, city, tileId: city.y * game.options.size + city.x, hasDestinations: false,
+      onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
+    }));
+    expect(render()).toContain('class="hud-selection-empty">请先腾出城市中心');
+    guard.x++;
+    expect(render()).not.toContain("请先腾出城市中心");
+    expect(render()).toContain("出场当回合免收");
+  });
+
+  it("shows the time and rate of each order and grants one free turn to deployed armor", () => {
     const game = battlefield(), city = game.cities[0];
     game.options.quickMode = false;
     const html = renderToStaticMarkup(createElement(SelectionControls, {
@@ -74,9 +89,10 @@ describe("mandatory city upgrade choices", () => {
     expect(html).toContain("炮兵，8 星，需 3 回合，交付后维护费每回合 2 星");
     queueLevels(city, 5);
     const deployed = applyAction(game, { type: "CITY_REWARD", cityId: city.id, reward: "giant" }).state;
-    expect(getActiveUpkeep(deployed, 0)).toBe(3);
+    expect(getActiveUpkeep(deployed, 0)).toBe(0);
     const ended = applyAction(deployed, { type: "END_TURN" }).state;
-    expect(ended.players[0].resources).toBe(game.players[0].resources - 3);
+    expect(ended.players[0].resources).toBe(game.players[0].resources);
+    expect(getActiveUpkeep(applyAction(ended, { type:"END_TURN" }).state,0)).toBe(3);
   });
 
   it("keeps one-time choices with the city when it changes hands", () => {

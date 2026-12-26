@@ -50,6 +50,7 @@ describe("故事事件与存档", () => {
     get().start({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "imperia" });
     const view = () => getCampaignView(get().game!, 0)!;
     const opening = get().eventNotice;
+    expect(opening?.message).toMatch(/白鹭号已靠岸.*相差七分/);
     expect(opening).toMatchObject({ title: view().title, message: expect.stringContaining(view().description) });
     const choice = { type: "STORY_CHOICE", choiceId: view().choices[0].id } as const;
     expect(get().command(choice)).toBe(false);

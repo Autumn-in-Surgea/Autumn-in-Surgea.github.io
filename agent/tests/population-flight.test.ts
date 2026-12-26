@@ -77,10 +77,12 @@ describe("population flight witnesses", () => {
     expect(populationFlightSeconds(next)).toBeGreaterThan(flightTiming(next, first, 0).flight);
   });
 
-  it("keeps our own surveyed harvest visible but requires a simultaneous view of a foreign flight", () => {
+  it("requires a view of our own harvest but requires a simultaneous view of a foreign flight", () => {
     const home = battlefield();
     home.players[0].visible = [];
     home.tiles[14].resource = "fruit";
+    expect(applyAction(home, {type:"HARVEST", tileId:14}).ok).toBe(false);
+    home.players[0].visible = [13, 14];
     const result = applyAction(home, { type: "HARVEST", tileId: 14 });
     expect(result.ok).toBe(true);
     expect(recordPopulationFlights(home, result.state, result.populationGains)).toHaveLength(1);

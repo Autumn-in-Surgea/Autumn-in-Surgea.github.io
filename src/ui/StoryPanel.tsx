@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, ChevronRight, Clock3, Flag, History, Landmark, MapPinned, ScrollText, UsersRound, Waves,
+  ArrowRight, BookOpen, ChevronDown, ChevronRight, Clock3, Flag, History, Landmark, MapPinned, ScrollText, UsersRound, Waves,
 } from "lucide-react";
 import { getScore, getSpendableStars, diplomaticStatus, validateAction } from "../game";
 import { getCampaignView, type CampaignView as Chapter } from "../game/story/campaign";
+import { getDossier, worldBulletin, type Dispatch } from "../game/story/dispatches";
 import { HEROES, HERO_IDS } from "../game/story/heroes";
 import { roadCuts } from "../game/story/roadCuts";
 import type { Action, GameState, HeroId } from "../game/types";
@@ -75,12 +76,31 @@ interface PanelProps {
   onClose: () => void;
 }
 
+function testimony(game: GameState) {
+  const nation = getNation(game.players[0].civilization);
+  return nation && game.story ? getDossier(game.story, nation.id, 0) : [];
+}
+
+function Transcript({ page, showHero }: { page: Dispatch; showHero?: (id: HeroId) => void }) {
+  return (
+    <div className="story-transcript">
+      <p>{page.scene}</p>
+      {page.lines.map(([id, line], i) => <div key={i}>
+        {showHero ? <button type="button" onClick={() => showHero(id)} aria-label={`查看人物 ${HEROES[id].name}`}>
+          <HeroFace id={id} /></button> : <HeroFace id={id} />}
+        <p><b>{HEROES[id].name}</b>{line}</p>
+      </div>)}
+    </div>
+  );
+}
+
 function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelProps, "game" | "busy" | "onCommand"> & {
   chapter: Chapter;
   showHero: (id: HeroId) => void;
 }) {
   const { lead, choices, history, progress, target, stage, deadline, task } = chapter;
   const finished = game.status === "finished";
+  const page = testimony(game).at(-1);
   const previous = history.find(item => item.playerId === 0);
   return (
     <div className="story-task">
@@ -96,6 +116,12 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             </button>
           )}
         </header>
+        {page && <details key={stage} className="dispatch" open>
+          <summary><BookOpen size={17} aria-hidden="true" />{page.place}
+            <small>白鹭号手记</small><ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <Transcript page={page} showHero={showHero} />
+        </details>}
         <p className="story-description">{chapter.description}</p>
         <section className="story-objective">
           <header><Flag size={18} aria-hidden="true" /><strong>{stage > 3 ? "结局" : "本章目标"}</strong>
@@ -119,6 +145,8 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             {progress} / {target}
           </div>}
         </section>
+      </article>
+      <aside>
         {choices.length > 0 && !finished && (
           <section className="story-choices" aria-label="故事抉择">
             <header><strong>议案</strong><span>可支配 <ResourceIcon /> {getSpendableStars(game, 0)}</span></header>
@@ -136,8 +164,6 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             })}
           </section>
         )}
-      </article>
-      <aside>
         <WorldTide chapter={chapter} />
         <section>
           <h4><Landmark size={18} aria-hidden="true" />{game.players[0].name} · 国情</h4>
@@ -197,21 +223,32 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
 }
 
 function Timeline({ game, chapter }: { game: GameState; chapter: Chapter }) {
-  if (!chapter.history.length) return <p>暂无纪事</p>;
+  const pages = testimony(game);
   return (
-    <ol className="story-history">
-      {chapter.history.map(({ playerId, text, round }, i) => {
+    <div className="story-archive">
+      <section aria-label="白鹭号手记">
+        <h3>白鹭号手记</h3>
+        {pages.map((page, i) => <details className="dispatch" key={i} open={!chapter.history.length}>
+          <summary>{stageName(i + 1)} · {page.place} <ChevronDown size={15} aria-hidden="true" /></summary>
+          <Transcript page={page} />
+        </details>)}
+      </section>
+      <ol className="story-history">
+      {chapter.history.map(({ playerId, text, round, bulletin }, i) => {
         const player = playerId === null ? null : game.players[playerId];
         const nation = player && getNation(player.civilization);
         return (
           <li key={chapter.history.length - i} data-local={playerId === 0}>
             <span>{chapter.history[i - 1]?.round !== round && `第 ${round} 回合`}</span>
             {nation ? <NationEmblem nation={nation} /> : <Waves aria-hidden="true" />}
-            <div><strong>{player?.name ?? "世界潮汐"}</strong><p>{text}</p></div>
+            <div><strong>{player?.name ?? "世界潮汐"}</strong><p>{text}</p>
+              {bulletin !== undefined && game.story && <p className="history-bulletin">{worldBulletin(game.story, bulletin)}</p>}
+            </div>
           </li>
         );
       })}
-    </ol>
+      </ol>
+    </div>
   );
 }
 

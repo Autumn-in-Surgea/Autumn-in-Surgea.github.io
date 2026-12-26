@@ -1,6 +1,6 @@
 .diplomacy-body {
-  --favour: #9ed9bf;
-  --opposition: #ffb3a1;
+  --favour: #17634f;
+  --opposition: #a44236;
   --hairline: color-mix(in srgb, var(--menu-edge) 63%, transparent);
   font-size: var(--font-size-small);
   line-height: 1.5;

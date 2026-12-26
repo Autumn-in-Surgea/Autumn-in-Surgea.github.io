@@ -99,6 +99,7 @@ describe("real development, transport and support actions", () => {
   it("adds production adjacency population and loses it when the supplier is destroyed", () => {
     let game = battlefield();
     own(game, at(3, 1));
+    addUnit(game, 0, "warrior", 2, 2);
     game.cities[0].level = 10;
     game.tiles[at(2, 1)].resource = "crop";
     game = act(game, { type: "BUILD", tileId: at(2, 1), building: "farm" });
@@ -111,6 +112,7 @@ describe("real development, transport and support actions", () => {
   it("allows the current forest factory and gives two population per adjacent mine", () => {
     let game = battlefield();
     own(game, at(3, 1));
+    addUnit(game, 0, "warrior", 2, 2);
     game.cities[0].level = 10;
     Object.assign(game.tiles[at(2, 1)], {
       terrain: "mountain",
@@ -170,6 +172,7 @@ describe("real development, transport and support actions", () => {
     const city = addCity(game, 5, 1, 0);
     game.cities[0].level = 10;
     city.level = 10;
+    addUnit(game, 0, "warrior", 3, 2);
     for (const x of [2, 3, 4])
       game = act(game, { type: "ROAD", tileId: at(x, 1) });
     expect(
@@ -545,6 +548,7 @@ describe("remaining development branches and reusable ruins", () => {
   it("builds forestry and mathematics production with real population gains", () => {
     let game = battlefield();
     own(game, at(3, 1));
+    addUnit(game, 0, "warrior", 2, 2);
     game.cities[0].level = 10;
     game.tiles[at(2, 1)].terrain = "forest";
     game = act(game, {

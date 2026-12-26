@@ -63,16 +63,16 @@ export function observedActionTile(
     if (current && isUnitVisible(after, current, 0)) return tileAt(after, current).id;
     return null;
   }
-  // We can work on surveyed land outside our troops' sight. An opponent's
-  // construction or training order requires an actual witness.
-  const known = before.currentPlayer === 0 ? after.players[0].explored : after.players[0].visible;
+  // An order can remove the road that let us see its destination.
+  const seen = (id: number) => after.players[0].visible.includes(id) ||
+    (before.currentPlayer === 0 && before.players[0].visible.includes(id));
   if ("tileId" in action)
-    return known.includes(action.tileId) ? action.tileId : null;
+    return seen(action.tileId) ? action.tileId : null;
   if ("cityId" in action) {
     const city = after.cities.find((item) => item.id === action.cityId);
     if (city) {
       const id = tileAt(after, city).id;
-      if (known.includes(id)) return id;
+      if (seen(id)) return id;
     }
   }
   return null;

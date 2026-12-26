@@ -27,7 +27,7 @@ export function useNumberMotion<T extends HTMLElement>(value: number) {
         textShadow: `0 0 .48em ${light}`, offset: .39 },
       { transform: `translateY(${direction * 0.035}em) scale(.985)`, textShadow: "0 0 .15em #c1946835", offset: .73 },
       { transform: "none", opacity: 1, textShadow: "none" },
-    ], { duration: 255, easing: "ease-out" });
+    ], { duration: 179, easing: "ease-out" });
     return () => animation.cancel();
   }, [disabled, value]);
   return element;

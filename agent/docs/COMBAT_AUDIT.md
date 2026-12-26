@@ -4,7 +4,7 @@
 
 ## 兵种面板
 
-配置位于 `src/game/data/config.ts`。星数为可在城中训练或由木筏升级的实际费用。乘员决定木筏、侦察船、鱼雷艇和炮舰的当前生命和上限，升级不回血。单位数据以专页和公开总表交叉核对。[原作 Warrior](https://wiki.polytopia.com/wiki/warrior) · [工兵](https://wiki.polytopia.com/wiki/defender) · [翼骑兵](https://wiki.polytopia.com/wiki/knight) · [突击步兵](https://wiki.polytopia.com/wiki/swordsman) · [战地军医](https://wiki.polytopia.com/wiki/mind-bender) · [地下突击队](https://polytopia.fandom.com/wiki/Dagger) · [陆海单位总表](https://polytopia.fandom.com/wiki/List_of_Units)
+配置位于 `src/game/data/config.ts`。星数为可在城中训练或由木筏升级的实际费用。乘员决定木筏、侦察船、鱼雷艇和炮舰的当前生命和上限，升级不回血。单位数据以专页和公开总表交叉核对。[原作 Warrior](https://wiki.polytopia.com/wiki/warrior) · [工兵](https://wiki.polytopia.com/wiki/defender) · [翼骑兵](https://wiki.polytopia.com/wiki/knight) · [突击步兵](https://wiki.polytopia.com/wiki/swordsman) · [战地军医](https://wiki.polytopia.com/wiki/mind-bender) · [游击队](https://polytopia.fandom.com/wiki/Dagger) · [陆海单位总表](https://polytopia.fandom.com/wiki/List_of_Units)
 
 | 单位 | 获取 | 生命上限 | 攻 | 防 | 移动 | 射程 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -16,16 +16,16 @@
 | 炮兵 | 8 星 | 10 | 4 | 0 | 1 | 3 |
 | 翼骑兵 | 8 星 | 10 | 3.5 | 1 | 3 | 1 |
 | 战地军医 | 5 星 | 10 | 0 | 1 | 1 | 1 |
-| 便衣侦探 | 8 星 | 5 | 2 | 0.5 | 2 | 1 |
-| 地下突击队 | 渗透 | 10 | 2 | 2 | 1 | 1 |
+| 间谍 | 8 星 | 5 | 2 | 0.5 | 2 | 1 |
+| 游击队 | 渗透 | 10 | 2 | 2 | 1 | 1 |
 | 近卫装甲师 | 升级奖励 | 40 | 5 | 4 | 1 | 1 |
 | 木筏 | 陆军登船 | 乘员 | 0 | 1 | 2 | 0 |
 | 侦察船 | 5 星升级 | 乘员 | 2 | 1 | 3 | 2 |
 | 鱼雷艇 | 5 星升级 | 乘员 | 3 | 3 | 3 | 1 |
 | 炮舰 | 15 星升级 | 乘员 | 3 | 2 | 2 | 3 |
 | 无畏舰 | 近卫装甲师登船 | 40 | 4 | 4 | 2 | 1 |
-| 小艇 | 便衣侦探登船 | 5 | 2 | 0.5 | 2 | 1 |
-| 海盗 | 渗透或地下突击队登船 | 10 | 2 | 2 | 2 | 1 |
+| 小艇 | 间谍登船 | 5 | 2 | 0.5 | 2 | 1 |
+| 海盗 | 渗透或游击队登船 | 10 | 2 | 2 | 2 | 1 |
 
 ## 普通交战
 
@@ -47,7 +47,7 @@
 ## 特殊行动与范围伤害
 
 - 突进允许先移动再攻，轻骑兵可在攻击后撤退一次，翼骑兵击杀后可续攻。近战单位击杀后进入可通行的目标格。无畏舰按此规则推进，在终点对仍存活的邻敌践踏一次，登陆时使用舰形态的攻击值。此处依据开发商对无畏舰的近战定位、移动与登陆践踏说明，以及公开近战进格通则推导。己方实现有水面追击和追击登陆的回归用例。[官方海军更新](https://store.steampowered.com/news/posts/?appids=874390&enddate=1702320399&feed=steam_community_announcements) · [近战进格](https://polytopia.fandom.com/wiki/Combat) · [撤退](https://wiki.polytopia.com/wiki/unit-abilities/escape)
-- 便衣侦探渗透按满生命的 2 攻击力伤害驻军，最多生成五支地下突击队或海盗。先选空出的城中心，再选渗透方已解锁地形防御的空格。具有同一优先级的格子按领土顺序选取，原作同优先级格子的具体排序尚未核实。[便衣侦探技能](https://wiki.polytopia.com/wiki/cloak)
+- 间谍渗透按满生命的 2 攻击力伤害驻军。本作规定 1、3、5 级起分别召集至多 2、3、4 支游击队或海盗。按行动前的占位排除所有已占格，再按距城心的格数、地形防御和地块编号排序，详见[海军与渗透](RULES_REFERENCE.md#海军间谍与探索)。侦察船允许登陆。
 - 炮舰溅射和无畏舰践踏逐个按受影响单位的防御、生命计算直接伤害，再减半。本项目采用整数生命，减半后向下取整。例如满血炮舰对无加成的满血猎兵按单独主目标计算为 10，对相邻该猎兵溅射为 5。对无加成的满血工兵按单独主目标计算为 7，溅射为 3。官方 Wiki 的炮舰专页写减半后向下取整，迁移前 Wiki 的战斗页却写保留半点。单次显示常常相同，连续两次奇数伤害减半可能相差 1 点。核实此项须在同一原作版本重放多次命中的局面。[炮舰专页](https://wiki.polytopia.com/wiki/bomber) · [战斗公式与范围伤害](https://polytopia.fandom.com/wiki/Combat)
 
 从仓库根目录运行 `npm test -- agent/tests/combat-audit.test.ts agent/tests/movement-combat.test.ts agent/tests/advanced-rules.test.ts`。这些测试覆盖本项目的规则命令、预览、反馈和状态变化。特殊部族独有的中毒、冰冻和多节部队超出本项目普通部族基准。

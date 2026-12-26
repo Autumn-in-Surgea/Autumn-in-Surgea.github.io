@@ -1,38 +1,38 @@
 @import "./typography.css";
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --font-size-large: 20px;
   --font-size-small: 14px;
   --motion-ease: cubic-bezier(.45, 0, .35, 1);
   --motion-enter: cubic-bezier(.21, .64, .28, 1);
   --menu-max-inline: max(700px, min(1080px, 96vw));
-  --chrome-deep: #091c19;
-  --chrome-ink: #12332b;
-  --chrome-raised: #265649;
-  --chrome-hover: #376b57;
-  --chrome-brass: #b99658;
-  --chrome-gilt: #f1d598;
-  --chrome-rule: #766c49;
-  --menu-ink: #f3ecd8;
-  --menu-muted: #becabe;
-  --menu-brass: #e7c787;
-  --menu-edge: #556a57;
-  --menu-field: #0e2722;
-  --menu-panel: #193b31;
-  --menu-hover: #2d5747;
-  --menu-inset: #e3d39c26;
-  --menu-button: linear-gradient(#254d40, #193b32);
-  --menu-selected: linear-gradient(#356653, #224b3e);
-  --metal: linear-gradient(165deg, #f4dda6, #dcb572 52%, #ca9e5d);
-  --frame-shadow: 0 5px 18px #05140fc4, inset 0 0 0 2px #0a201c, inset 0 0 0 3px #c3a36552;
+  --chrome-deep: #edf2f0;
+  --chrome-ink: #fffefa;
+  --chrome-raised: #125849;
+  --chrome-hover: #e7f1ec;
+  --chrome-brass: #b39054;
+  --chrome-gilt: #146456;
+  --chrome-rule: #cdd9d4;
+  --menu-ink: #203d39;
+  --menu-muted: #546c68;
+  --menu-brass: #895918;
+  --menu-edge: #d2dcd6;
+  --menu-field: #fff;
+  --menu-panel: #f2f6f3;
+  --menu-hover: #e5f1e9;
+  --menu-inset: #d7b6783d;
+  --menu-button: linear-gradient(165deg, #fff, #f4f7f4);
+  --menu-selected: linear-gradient(150deg, #227762, #105549);
+  --metal: linear-gradient(165deg, #ffe8ab, #efc77d 72%, #e5b769);
+  --frame-shadow: 0 14px 40px #173e3526, 0 2px 5px #173e3510, inset 0 1px white;
   --grain: url("../assets/weave.svg");
   --ink: var(--menu-ink);
   --muted: var(--menu-muted);
-  --jade: #a3dfb5;
+  --jade: #17715b;
   --line: var(--menu-edge);
   --gold: var(--menu-brass);
-  --rust: #ffb6a1;
+  --rust: #ab4837;
   font-family: var(--font-body);
   font-size: var(--font-size-small);
   font-weight: 500;
@@ -40,27 +40,6 @@
   color: var(--menu-ink);
   background: var(--chrome-deep);
   touch-action: pan-x pan-y;
-  scrollbar-color: var(--menu-edge) var(--chrome-deep);
-}
-/* Functional pages use neutral surfaces. Only the title and board chrome use green. */
-:where(.menu-page, .map-editor, dialog:not(.menu-tools)) {
-  --chrome-deep: #111418;
-  --chrome-ink: #20252a;
-  --chrome-raised: #363c41;
-  --chrome-hover: #454d53;
-  --chrome-rule: #515355;
-  --menu-ink: #f0eee8;
-  --menu-muted: #bcbfc1;
-  --menu-edge: #464b50;
-  --menu-field: #171b1f;
-  --menu-panel: #262c31;
-  --menu-hover: #363d43;
-  --menu-inset: #ffffff0a;
-  --menu-button: linear-gradient(#343b41, #2b3035);
-  --menu-selected: linear-gradient(#45443f, #353330);
-  --ink: var(--menu-ink);
-  --muted: var(--menu-muted);
-  --line: var(--menu-edge);
   scrollbar-color: var(--menu-edge) var(--chrome-deep);
 }
 * {
@@ -88,12 +67,12 @@ button {
   cursor: pointer;
   border: 0;
   transition:
-    background-color 135ms var(--motion-ease),
-    border-color 135ms var(--motion-ease),
-    color 135ms var(--motion-ease),
-    transform 180ms var(--motion-enter),
-    box-shadow 135ms var(--motion-ease),
-    opacity 135ms var(--motion-ease);
+    background-color 94ms var(--motion-ease),
+    border-color 94ms var(--motion-ease),
+    color 94ms var(--motion-ease),
+    transform 126ms var(--motion-enter),
+    box-shadow 94ms var(--motion-ease),
+    opacity 94ms var(--motion-ease);
   color: inherit;
 }
 button:disabled {
@@ -174,17 +153,17 @@ a {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 13px 20px;
-  border-radius: 3px;
+  padding: 12px 20px;
+  border-radius: 10px;
   font-size: var(--font-size-small);
   font-weight: 600;
   min-height: 44px;
 }
 .primary {
-  background: var(--grain), var(--metal);
-  color: #192c22;
-  border: 1px solid #fae3a8;
-  box-shadow: inset 0 0 0 2px #d5b673, inset 0 0 0 3px #79551f8a, 0 2px 0 #593e22;
+  background: var(--menu-selected);
+  color: #fffef7;
+  border: 1px solid #185e51;
+  box-shadow: inset 0 1px #ffffff45, 0 2px #10483c, 0 4px 10px #1447391c;
   font-weight: 700;
   letter-spacing: .07em;
 }
@@ -315,13 +294,14 @@ a {
   padding: 15px 25px;
   gap: 24px;
 }
+.page-loading .spinner { width: 30px; height: 30px; border-top-color: var(--chrome-gilt); }
 .spinner {
   border: 2px solid #cabc9d45;
   border-top-color: #fff;
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  animation: spin 960ms cubic-bezier(0.45, 0.34, 0.55, 0.66) infinite;
+  animation: spin 672ms cubic-bezier(0.45, 0.34, 0.55, 0.66) infinite;
 }
 .toast {
   position: absolute;
@@ -331,7 +311,7 @@ a {
   max-width: min(500px, 80vw);
   border: 1px solid var(--menu-edge);
   border-radius: 8px;
-  background: #1c2025f7;
+  background: #fffefbfa;
   box-shadow: 0 4px 25px #243c4226;
   z-index: 100;
   display: flex;
@@ -340,7 +320,7 @@ a {
   padding: 12px 15px;
   font-size: var(--font-size-small);
   color: var(--menu-ink);
-  animation: toast-in 200ms var(--motion-enter);
+  animation: toast-in 140ms var(--motion-enter);
   line-height: 1.7;
 }
 .toast button {
@@ -424,33 +404,33 @@ a {
 }
 .toggle {
   display: block;
-  width: 34px;
-  height: 19px;
+  width: 42px;
+  height: 24px;
   border-radius: 20px;
-  background: var(--chrome-deep);
+  background: #c5d0cb;
   box-shadow: inset 0 0 0 1px var(--menu-edge);
   position: relative;
   flex-shrink: 0;
-  transition: background-color 135ms var(--motion-ease);
+  transition: background-color 94ms var(--motion-ease);
 }
 .toggle:after {
   content: "";
   position: absolute;
   left: 3px;
   top: 3px;
-  width: 13px;
-  height: 13px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--menu-muted);
-  transition: transform 205ms cubic-bezier(.19,1.58,.36,1);
+  background: white;
+  box-shadow: 0 1px 4px #28544742;
+  transition: transform 144ms cubic-bezier(.19,1.58,.36,1);
 }
 .toggle.on {
-  background: #397456;
-  box-shadow: inset 0 0 0 1px var(--chrome-brass);
+  background: #197861;
+  box-shadow: inset 0 0 0 1px #155c4b;
 }
 .toggle.on:after {
-  transform: translateX(15px);
-  background: var(--metal);
+  transform: translateX(18px);
 }
 .text-action {
   display: flex;
@@ -556,7 +536,7 @@ a {
 }
 .fatal pre {
   white-space: pre-wrap;
-  color: #ffb6a1;
+  color: #ab4837;
   background: var(--menu-panel);
   padding: 20px;
   border-radius: 10px;
@@ -580,8 +560,8 @@ a {
   inset: 0;
   z-index: 100;
   display: grid;
-  place-items: center;
-  background: var(--chrome-deep);
+  place-content: center; justify-items: center; gap: 12px;
+  background: linear-gradient(#fffffaed, #fffdf5ee), url("../assets/autumn-harbour.webp") center / cover;
   color: var(--menu-ink);
 }
 .menu-pending {
@@ -594,7 +574,7 @@ a {
   border-radius: 6px;
   background: var(--chrome-deep);
   color: var(--menu-ink);
-  animation: show-loading 120ms 180ms both;
+  animation: show-loading 84ms 126ms both;
 }
 @keyframes show-loading {
   from { opacity: 0; }
@@ -602,7 +582,7 @@ a {
 }
 .scene-error {
   padding: 20vh 15vw;
-  color: #ffb6a1;
+  color: #ab4837;
 }
 .scene-error h2 {
   margin-bottom: 20px;
@@ -868,7 +848,7 @@ a {
 .setup-error {
   padding: 10px;
   background: var(--menu-panel);
-  color: #ffb6a1;
+  color: #ab4837;
   border-radius: 5px;
   margin-top: 15px;
   font-size: var(--font-size-small);
@@ -928,7 +908,7 @@ a {
   align-items: center;
 }
 .radial-tech.researched {
-  background: #38534a;
+  background: #daefe5;
   color: var(--menu-ink);
   border-color: var(--menu-brass);
   opacity: 1;
@@ -1100,3 +1080,6 @@ a {
 .fatal h1 {
   font-size: var(--font-size-large);
 }
+.effects-volume { display: flex; align-items: center; gap: 16px; padding: 0 12px 12px 44px; }
+.effects-volume input { flex: 1; min-width: 0; height: 28px; accent-color: #197864; }
+.effects-volume output { font-variant-numeric: tabular-nums; width: 3.6em; text-align: right; }

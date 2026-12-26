@@ -58,7 +58,7 @@ export function playInterfaceClick(event: ReactMouseEvent<HTMLDivElement>) {
       { scale: "1.024 1.056", offset: .39, easing: "ease-in-out" },
       { scale: ".995 .986", offset: .72, easing: "ease-out" },
       { scale: "1" },
-    ], { duration: 225 }));
+    ], { duration: 158 }));
   });
 }
 
@@ -89,7 +89,7 @@ function leaveWindow(element: HTMLElement, surface: WindowSurface) {
   layer.className = "interface-window-exit";
   layer.dataset.surface = surface;
   layer.append(snapshot);
-  showEffect(root, layer, 290);
+  showEffect(root, layer, 196);
   const scrollRegions = element.querySelectorAll(".menu-page-scroll, .event-notice-message");
   snapshot.querySelectorAll(".menu-page-scroll, .event-notice-message").forEach((item, i) => {
     item.scrollTop = scrollRegions[i].scrollTop;

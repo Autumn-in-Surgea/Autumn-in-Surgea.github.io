@@ -84,7 +84,7 @@ export function TechTreeViewport({
       const rect = view.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientHeight : 1;
-      zoomAt(view, treeSize, Math.exp(-event.deltaY * unit * 0.002), anchor, anchor);
+      zoomAt(view, treeSize, Math.exp(-event.deltaY * unit * 0.00245), anchor, anchor);
     }
     view.addEventListener("wheel", wheel, { passive: false });
     return () => {

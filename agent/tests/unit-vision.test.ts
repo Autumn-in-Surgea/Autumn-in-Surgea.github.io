@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyAction, distance, getAttackTargets, getCityStats, getReachableTiles, getUnitSightTiles, getUnitVision,
   isTerritoryResourceAvailable, isUnitVisible, previewCombat, tileAt, updateVisibility,
-  type Action, type GameState,
+  type Action, type GameState, type UnitType, UNITS,
 } from "../../src/game";
+import { friendlyRoadClaims, searchMovement } from "../../src/game/rules/movement";
+import { sightByPlayer, surveyByPlayer } from "../../src/game/rules/sight";
 import { observe } from "../../src/game/ai/knowledge";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { addCity, addUnit, battlefield, newGame } from "./helpers";
@@ -17,6 +19,35 @@ function act(s: GameState, action: Action) {
 }
 
 describe("永久地图与实时视野", () => {
+  it("所有兵种在平地、道路、山地及水面的视野与逐格满移动力搜索一致，搜索不改写探雾范围", () => {
+    const s = battlefield();
+    for (const type of Object.keys(UNITS) as UnitType[]) {
+      const naval = UNITS[type].skills.includes("water");
+      for (const origin of naval ? ["shallow", "deep"] as const : ["plain", "mountain", "road"] as const) {
+        s.units = [];
+        const u = addUnit(s, 0, type, 5, 5);
+        if (naval) u.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
+        for (const t of s.tiles) {
+          if (t.cityId) continue;
+          t.terrain = naval ? "shallow" : "plain";
+          t.road = !naval;
+        }
+        const tile = tileAt(s, u);
+        tile.road = origin === "road";
+        tile.terrain = origin === "road" ? "plain" : origin;
+        const direct = surveyByPlayer(s);
+        const before = structuredClone(direct);
+        const occupancy = friendlyRoadClaims(s, 0);
+        const search = searchMovement(s, u, false, false, { occupancy, sight: true });
+        const expected = new Set(s.tiles.filter(t => distance(t, u) <= getUnitVision(s, u)).map(t => t.id));
+        for (const id of search.reachable) expected.add(id);
+        expect(new Set(getUnitSightTiles(s, u)), type + origin).toEqual(expected);
+        expect(new Set(sightByPlayer(s, direct)[0])).toEqual(new Set([...before[0], ...expected]));
+        expect(direct).toEqual(before);
+      }
+    }
+  });
+
   it.each(["free", "fair", "story"] as const)("%s 开局及旧版全图可见存档按现有单位、城和使馆计算视野", scenario => {
     const s = newGame({ scenario, civilization: "imperia" });
     const stale = structuredClone(s);
@@ -166,7 +197,7 @@ describe("永久地图与实时视野", () => {
     expect(isTerritoryResourceAvailable(near, tile, 0)).toBe(false);
   });
 
-  it("离开视野的已探索领土仍可采集、建造和铺路", () => {
+  it("离开视野的已探索领土要先恢复视野才能采集、建造和铺路", () => {
     const s = battlefield();
     s.cities[0].borderExpanded = true;
     for (const id of [at(3, 1), at(3, 2), at(3, 3)]) {
@@ -177,6 +208,11 @@ describe("永久地图与实时视野", () => {
     s.tiles[at(3, 2)].resource = "crop";
     updateVisibility(s);
     expect(s.players[0].visible).not.toContain(at(3, 1));
+    expect(applyAction(s, { type: "HARVEST", tileId: at(3, 1) }).ok).toBe(false);
+    expect(applyAction(s, { type: "BUILD", tileId: at(3, 2), building:"farm" }).ok).toBe(false);
+    expect(applyAction(s, { type: "ROAD", tileId: at(3, 3) }).ok).toBe(false);
+    addUnit(s, 0, "warrior", 2, 2);
+    updateVisibility(s);
     const harvest = act(s, { type: "HARVEST", tileId: at(3, 1) });
     const build = act(harvest, { type: "BUILD", tileId: at(3, 2), building: "farm" });
     const road = act(build, { type: "ROAD", tileId: at(3, 3) });

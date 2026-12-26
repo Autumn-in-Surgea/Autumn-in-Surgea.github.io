@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, ChevronDown, Eye, Handshake, LockKeyhole, Mail, Swords } from "lucide-react";
+import { Telescope, Building2, ChevronDown, Eye, Handshake, LockKeyhole, Mail, Swords } from "lucide-react";
 import {
   assessRelations, attitudeName, diplomaticStatus, getEmbassyCost, getIncomeBreakdown,
   getSpendableStars, replyTurnsLeft, validateAction,
@@ -146,7 +146,10 @@ export function DiplomacyPanel({ game, onClose, onCommand }: {
           <span>可支配 <ResourceIcon /><AnimatedNumber value={getSpendableStars(game, 0)} /></span>
         </div>
         {others.length ? others.map(other => <DiplomacyRow key={other.id} other={other}
-          game={game} busy={busy} onCommand={onCommand} />) : <p>探索地图，结识其他阵营。</p>}
+          game={game} busy={busy} onCommand={onCommand} />) : <div className="empty-ledger">
+            <Telescope size={32} aria-hidden="true" /><strong>尚未遇见其他阵营</strong>
+            <p>派单位探开迷雾。与邻国相遇后，可在这里查看关系、提议和平或设立使馆。</p>
+          </div>}
         <details className="diplomacy-guide">
           <summary>关系、和约、视野与使馆 <ChevronDown size={16} aria-hidden="true" /></summary>
           <p>数值表示对方对我国的态度。每轮取影响最大的三项，最多变化 {relationStep} 点。箭头表示按当前局势预计的变化。</p>

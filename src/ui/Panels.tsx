@@ -11,6 +11,7 @@ import {
 import {
   TECHNOLOGIES,
   getActiveUpkeep,
+  getDeferredUpkeep,
   getIncomeBreakdown,
   getPendingUpkeep,
   getSpendableStars,
@@ -36,12 +37,13 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
   const player = game.players[0];
   const { total: income, cities, diplomacy, campaign, heroes } = getIncomeBreakdown(game, 0);
   const upkeep = getActiveUpkeep(game, 0);
+  const deferred = getDeferredUpkeep(game, 0);
   const pending = getPendingUpkeep(game, 0);
   const spendable = getSpendableStars(game, 0);
   const overspending = !!player.allowOverspend;
   const toggle: Action = { type: "SET_OVERSPEND", enabled: !overspending };
   const netIncome = income - upkeep;
-  const projected = netIncome - pending;
+  const projected = netIncome - pending - deferred;
   return (
     <Modal title="星星" onClose={onClose} menuSurface>
       <dl className="star-budget">
@@ -62,7 +64,7 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
           <dt>人物</dt><dd><AnimatedNumber value={heroes} prefix={heroes > 0 ? "+" : undefined} /></dd>
         </div>}
         {game.options.quickMode === false && (
-          <div className="setting-row"><dt>现役维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
+          <div className="setting-row"><dt>本回合维护费</dt><dd><AnimatedNumber value={-upkeep} /></dd></div>
         )}
         <div className="setting-row"><dt>当前净收入</dt><dd data-deficit={netIncome < 0}><AnimatedNumber value={netIncome} prefix={netIncome > 0 ? "+" : undefined} /></dd></div>
         <div className="setting-row"><dt><strong>可支配星星</strong></dt><dd><strong><AnimatedNumber value={spendable} /></strong></dd></div>
@@ -79,6 +81,9 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
         </button>
         <section className="upkeep-forecast" aria-label="交付后收支预估">
           <dl className="star-budget">
+            {deferred > 0 && <div className="setting-row">
+              <dt>新到部队 · 下回合起</dt><dd><AnimatedNumber value={-deferred} suffix=" 星/回合" /></dd>
+            </div>}
             <div className="setting-row">
               <dt>{pending < 0 ? "交付后节省维护费" : "交付后新增维护费"}</dt>
               <dd><AnimatedNumber value={-pending} suffix=" 星/回合" /></dd>
@@ -90,6 +95,7 @@ export function StarBudgetPanel({ game, busy, onClose, onCommand }: {
               </dd>
             </div>
           </dl>
+          <p>训练与改装完成的当回合免收维护费，从下回合起计费。</p>
           {projected < 0 && (
             <p className="upkeep-warning" role="status">
               <TriangleAlert size={17} aria-hidden="true" />

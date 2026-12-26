@@ -22,7 +22,7 @@ describe("单位视野合并探雾范围和整回合可达格", () => {
   it.each(["free", "fair", "story"] as const)("%s 骑兵看穿封锁和控制区，移动、攻击和换回合不缩小视野", scenario => {
     const s = battlefield();
     s.options.scenario = scenario;
-    s.players[0].explored = [];
+    s.players[0].explored = [at(5, 5), at(6, 5), at(7, 5)];
     for (let x = 3; x <= 8; x++) Object.assign(s.tiles[at(x, 5)], { road: true, owner: 0 });
     const rider = addUnit(s, 0, "rider", 3, 5);
     const blocker = addUnit(s, 1, "warrior", 4, 5);
@@ -220,7 +220,7 @@ describe("同盟军驻留", () => {
   });
 });
 
-describe.each(["scout", "bomber"] as const)("%s 水上限定", type => {
+describe.each(["scout", "bomber"] as const)("%s 登陆规则", type => {
   function atSea() {
     const s = battlefield();
     const ship = addUnit(s, 0, type, 5, 5);
@@ -232,11 +232,23 @@ describe.each(["scout", "bomber"] as const)("%s 水上限定", type => {
     return { s, ship, port };
   }
 
-  it("保留水道和桥下通行，载员、换位和 AI 寻路都不能使战舰上岸", () => {
+  it("保留水道和桥下通行，侦察船可登陆或换位，炮舰限制水域", () => {
     const { s, ship, port } = atSea();
     const shore = s.tiles[at(5, 6)], sea = s.tiles[at(7, 5)];
     updateVisibility(s);
     expect(getMovementPath(s, ship.id, sea.id)).toEqual([port.id, at(6, 5), sea.id]);
+    if (type === "scout") {
+      expect(getMovementPath(s, ship.id, shore.id)).toEqual([port.id, shore.id]);
+      const landing = applyAction(s, { type: "MOVE", unitId: ship.id, to: shore.id });
+      expect(landing.ok).toBe(true);
+      expect(landing.state.units[0]).toMatchObject({ type: "warrior", moved: true, attacked: true });
+      expect(landing.state.units[0].carried).toBeUndefined();
+      const guard = addUnit(s, 0, "warrior", shore.x, shore.y);
+      const swap = applyAction(s, { type:"MOVE", unitId:guard.id, to:port.id });
+      expect(swap.ok).toBe(true);
+      expect(swap.state.units.map(u => u.type)).toEqual(["warrior","raft"]);
+      return;
+    }
     expect(movementCost(s, ship, port, shore)).toBe(Infinity);
     expect(getMovementPath(s, ship.id, shore.id)).toEqual([]);
     expect(canApplyAction(s, { type: "MOVE", unitId: ship.id, to: shore.id })).toBe(false);

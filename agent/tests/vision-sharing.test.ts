@@ -86,6 +86,11 @@ describe("bilateral control of unit sight", () => {
     expect(sight).toEqual(expect.arrayContaining([coast, end]));
     expect(sight).not.toContain(beyond);
     const opened = apply(s, share(1));
+    expect(opened.players[1].explored).not.toContain(end);
+    expect(opened.players[1].visible).not.toContain(end);
+    opened.players[1].explored.push(...sight.filter(id => !opened.players[1].explored.includes(id)));
+    opened.players[1].stats.explored = opened.players[1].explored.length;
+    updateVisibility(opened);
     const expected = new Set([...before, ...sight]);
     expect(new Set(opened.players[1].visible)).toEqual(expected);
     opened.players[1].visible = [...before]; // A stale snapshot must recompute both sources.

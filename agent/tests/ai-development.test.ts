@@ -1,10 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, getActiveUpkeep, getIncome, getPendingUpkeep, runAiTurnDetailed } from "../../src/game";
+import { applyAction, BUILDINGS, getActiveUpkeep, getDeferredUpkeep, getIncome, getPendingUpkeep, runAiTurnDetailed } from "../../src/game";
 import { chooseAiAction } from "../../src/game/ai/ai";
-import { getMaintenanceBudget } from "../../src/game/ai/economy";
-import { observe } from "../../src/game/ai/knowledge";
+import { chooseEconomic, getMaintenanceBudget } from "../../src/game/ai/economy";
+import { buildThreatMap, observe } from "../../src/game/ai/knowledge";
+import { AI_PROFILES, getArmyTarget } from "../../src/game/ai/profiles";
+import { createCampaign } from "../../src/game/story/campaign";
 import type { GameState } from "../../src/game/types";
 import { addCity, addUnit, battlefield, newGame } from "./helpers";
+
+describe("故事计分局的守备与建设", () => {
+  it("按可见威胁增兵，统治局仍按原目标备战", () => {
+    const game = newGame({ scenario: "story", civilization: "imperia", aiCount: 4,
+      difficulty: "normal", mode: "score", maxRounds: 30 });
+    const p = game.players[0];
+    p.visible = [];
+    const peaceful = getArmyTarget(game);
+    expect(peaceful).toBe(Math.ceil(23 * 1.5));
+    p.visible = [...p.explored];
+    expect(getArmyTarget(game)).toBeGreaterThan(peaceful);
+    p.visible = [];
+    game.options.mode = "conquest";
+    expect(getArmyTarget(game)).toBe(Math.ceil(23 * AI_PROFILES.normal.armyPerCity));
+  });
+
+  it("边城遇袭不应拖累安全省份的长期投资，战线换边时工地跟着换", () => {
+    const game = battlefield();
+    Object.assign(game.options, { scenario: "story", mode: "score", maxRounds: 30, quickMode: true });
+    game.round = 18;
+    const p = game.players[0];
+    // Remove the free one-off monuments from the list of alternatives.
+    Object.assign(p, { civilization: "imperia", resources: 20, metPlayers: [],
+      builtMonuments: Object.values(BUILDINGS).filter(b => b.monument).map(b => b.id) });
+    game.players[1].civilization = "nosta";
+    const a = game.cities.find(c => c.owner === 0)!, b = addCity(game, 6, 6, 0);
+    for (const city of [a,b]) {
+      addUnit(game, 0, "warrior", city.x, city.y).homeCityId = city.id;
+      addUnit(game, 0, "warrior", city.x + 1, city.y).homeCityId = city.id;
+    }
+    game.story = createCampaign(game);
+    const k = observe(game), threats = buildThreatMap(game, k, true);
+    for (const [front, interior] of [[a,b], [b,a]]) {
+      threats.cityPressure.clear();
+      threats.cityPressure.set(front.id, 14);
+      const action = chooseEconomic(game, k, threats, AI_PROFILES.normal);
+      expect(action).toMatchObject({ type: "BUILD", building: "temple" });
+      expect(interior.territory).toContain(action?.type === "BUILD" && action.tileId);
+    }
+  });
+});
 
 function surveyed(techs: string[], cash: number) {
   const game = battlefield();
@@ -30,8 +73,9 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     const expansion = runAiTurnDetailed(game);
     expect(expansion.actions).toContainEqual({ type: "TRAIN", unitType: "warrior", cityId: capital.id });
     expect(getPendingUpkeep(expansion.state, 0)).toBe(0);
-    expect(getActiveUpkeep(expansion.state, 0)).toBe(2);
-    expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0)).toBe(1);
+    expect(getActiveUpkeep(expansion.state, 0)).toBe(1);
+    expect(getDeferredUpkeep(expansion.state, 0)).toBe(1);
+    expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0) - getDeferredUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0)).toBe(1);
   });
 
   it.each(nations)("harvests the %s pair when the garrison stays in the capital", civilization => {

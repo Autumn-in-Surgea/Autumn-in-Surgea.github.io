@@ -222,6 +222,8 @@ export interface Unit extends Position {
   capturedTurn: number | null;
   escapeUsed: boolean;
   independent?: boolean;
+  /** Training, refit or reinforcement delivery. No bill on that turn. */
+  deployedRound?: number;
   /** Unpaid upkeep disables this unit through its next turn, then gives one turn to reactivate. */
   upkeep?: "suspended" | "reactivation";
   /** A converted unit's partial turn does not count toward its suspension. */

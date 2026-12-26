@@ -77,9 +77,11 @@ function peak(p:Pen,nation:NationId,rock=false) {
   }
 }
 
+export const mountainScale = 1.2;
+
 export function peaks(p:Pen,nation:NationId,layout:number,part:LandLayer) {
   if(part==="native"||part==="standing"||part==="developed") {
-    p.at(60,60,1,()=>{
+    p.at(60,60,mountainScale,()=>{
       const d=layout%2===1?-1:1;
       shadow(p,6,-4,75,62);
       place(p,16*d+8,16*d-8,0,layout>1?.76:.68,()=>peak(p,nation));
@@ -88,7 +90,7 @@ export function peaks(p:Pen,nation:NationId,layout:number,part:LandLayer) {
     });
   }
   if(part==="native"||part==="removed"){
-    p.at(60,60,1,()=>{
+    p.at(60,60,mountainScale,()=>{
       place(p,-6,22,0,.45,()=>peak(p,nation,true));
       place(p,-27,1,0,.29,()=>peak(p,nation,true));
     });

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   getAttackTargets,
@@ -22,7 +22,8 @@ import {
   TechPanel,
   DiplomacyPanel,
 } from "./Panels";
-import { playSound } from "./sound";
+import { actionCue, observedCue, playSound } from "./sound";
+import { freshPlaybackEvents } from "../workers/combatEvents";
 import SettingsPanel from "./SettingsPanel";
 
 type Panel = "tech" | "diplomacy" | "settings" | "stars" | { story: HeroId | undefined } | null;
@@ -64,6 +65,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
   const busy = aiBusy || !!playbackStep || !!eventNotice;
   const [panel, setPanel] = useState<Panel>(null),
     [aimedOrder, setAimedOrder] = useState<TargetOrder | null>(null);
+  const [fastReplay, setFastReplay] = useState(false);
+  useEffect(() => { if (!aiBusy) setFastReplay(false); }, [aiBusy]);
   const [presentedResult, setPresentedResult] = useState<string | null>(null);
   const [selectionRequest, setSelectionRequest] = useState(0);
   // A replay can move a previously selected opponent away from the selected tile.
@@ -140,19 +143,14 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
       openActionTile(pendingUpgrade.y * game.options.size + pendingUpgrade.x, "upgrade");
       return;
     }
-    if (command(action) && settings.sound)
-      playSound(
-        action.type === "MOVE"
-          ? "move"
-          : action.type === "ATTACK"
-            ? "attack"
-            : action.type === "END_TURN"
-              ? "turn"
-              : action.type === "RESEARCH"
-                ? "research"
-                : "click",
-      );
-  }, [command, game, openActionTile, pendingUpgrade, settings.sound]);
+    if (!command(action)) { playSound("deny"); return; }
+    const after = useGameStore.getState().game!;
+    const effects = freshPlaybackEvents(game, after);
+    playSound(actionCue(action, game));
+    if (effects.some(e => e.type === "death")) playSound("loss", false, .21);
+    else if (effects.some(e => e.type === "upgrade") && action.type !== "CITY_REWARD")
+      playSound("level", false, .23);
+  }, [command, game, openActionTile, pendingUpgrade]);
   function nextUnit() {
     if (busy || game.currentPlayer !== 0) return;
     const available = getUnitsWithAvailableActions(game);
@@ -179,7 +177,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         perform(order.action);
       } else {
         setAimedOrder(order);
-        if (settings.sound) playSound("click");
+        playSound("select");
       }
       return;
     }
@@ -196,8 +194,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
     const selectingGround = id === selectedTile && unit?.id === selectedUnit;
     select(id, selectingGround ? null : unit?.id ?? null);
     setAimedOrder(null);
-    if (settings.sound) playSound("click");
-  }, [busy, game, perform, previewedOrder, reachable, select, selectedTile, selectedUnit, settings.sound, targetOrders]);
+    playSound("select");
+  }, [busy, game, perform, previewedOrder, reachable, select, selectedTile, selectedUnit, targetOrders]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -225,6 +223,21 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  const heard = useRef(0);
+  const turn = useRef(game.round);
+  useEffect(() => {
+    if (game.status === "playing" && game.currentPlayer === 0 && turn.current !== game.round) {
+      turn.current = game.round;
+      playSound("ready", false, .045);
+    }
+    if (!playbackStep || playbackStep.focusTile === null || heard.current === playbackStep.id) return;
+    heard.current = playbackStep.id;
+    const cue = observedCue(playbackStep, game);
+    if (cue) playSound(cue, true);
+  }, [game, playbackStep]);
+  useEffect(() => {
+    if (presentedResult && game.status === "finished") playSound(game.winner === 0 ? "victory" : "defeat");
+  }, [presentedResult, game.status, game.winner]);
   const resultKey = `${sessionId}-${game.options.seed}-${game.round}-${game.winner}`;
   const onResultReady = useCallback(() => setPresentedResult(resultKey), [resultKey]);
 
@@ -244,6 +257,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
           onResultReady={onResultReady}
           resetKey={resetKey}
           reducedMotion={reducedMotion}
+          replayRate={aiBusy && fastReplay && !reducedMotion ? 2 : 1}
           showCityDetails={settings.cityDetails === "map"}
           showResourceHints={settings.showResources}
           showVision={settings.showVision}
@@ -252,6 +266,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         />
       </div>
       <GameHUD
+        fastReplay={fastReplay}
+        onToggleReplay={reducedMotion ? undefined : () => setFastReplay(fast => !fast)}
         selectedUnit={selection}
         selectionRequest={selectionRequest}
         upgradePending={!!pendingUpgrade}

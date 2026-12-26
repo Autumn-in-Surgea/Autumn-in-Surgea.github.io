@@ -294,6 +294,8 @@ describe("故事议程", () => {
     let s = start();
     // 打通扬浦、望川到大台的驿道，随后占住大台西侧的必经道路。
     s.players[0].resources = 30;
+    for (const x of [21, 24, 26]) addUnit(s, 0, "warrior", x, 27);
+    updateVisibility(s);
     for (let x = 20; x < 27; x++) {
       const road = applyAction(s, { type: "ROAD", tileId: 27 * s.options.size + x });
       expect(road.ok, road.error).toBe(true);

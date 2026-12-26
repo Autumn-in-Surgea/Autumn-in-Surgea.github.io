@@ -70,7 +70,7 @@ describe("unit upkeep", () => {
     }
   });
 
-  it("forecasts both queues and starts billing on delivery, never while training", () => {
+  it("forecasts both queues and starts billing after the delivery turn, never while training", () => {
     const game = upkeepBattlefield();
     const city = game.cities[0];
     city.level = 2;
@@ -91,9 +91,11 @@ describe("unit upkeep", () => {
     expect(opponentTurn.players[0].resources).toBe(balance);
     const delivered = apply(opponentTurn, END);
     expect(getPendingUpkeep(delivered, 0)).toBe(0);
-    expect(getActiveUpkeep(delivered, 0)).toBe(5);
+    expect(getActiveUpkeep(delivered, 0)).toBe(0);
     expect(delivered.players[0].resources).toBe(balance + 4);
-    expect(apply(delivered, END).players[0].resources).toBe(balance + 4 - 5);
+    expect(apply(delivered, END).players[0].resources).toBe(balance + 4);
+    const next = apply(apply(delivered, END), END);
+    expect(apply(next, END).players[0].resources).toBe(next.players[0].resources - 5);
   });
 
   it("pays affordable fees in numeric recruitment order regardless of roster order", () => {

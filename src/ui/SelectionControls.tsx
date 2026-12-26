@@ -10,7 +10,7 @@ import {
   canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
   getMovement, getTerrainDefense,
   getNavalUpgradeOrderCost, getNavalUpgradeRefund, getTrainingOrderCost, getTrainingRefund,
-  getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep, getUnitSightTiles,
+  getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep, getUnitSightTiles, guerrillaLimit,
   getUpgradeRewards, getVisibleResource, hasTech, isTerritoryResourceHarvestable, isUnitVisible,
   previewCombat, validateAction,
 } from "../game";
@@ -214,7 +214,7 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
     for (const c of game.cities) {
       if (c.owner === null || c.owner === 0 || Math.max(Math.abs(c.x - tile.x), Math.abs(c.y - tile.y)) > 1) continue;
       if (!game.players[0].visible.includes(c.y * game.options.size + c.x)) continue;
-      commands.push({ action: { type: "INFILTRATE", unitId, cityId: c.id }, label: `渗透${c.name}`, icon: Eye });
+      commands.push({ action: { type: "INFILTRATE", unitId, cityId: c.id }, label: `渗透${c.name}`, icon: Eye, secondaryText: `最多 ${guerrillaLimit(c.level)} 支游击队` });
     }
   }
   if (!unit.heroId && hasTech(game.players[0], "freeSpirit")) {
@@ -407,10 +407,12 @@ export function SelectionControls({
   const nation = faction && getNation(faction.civilization);
   const canAct = !busy && game.currentPlayer === 0 && game.status === "playing";
 
-  function commandButton({ action, label, icon, cost, note, variant, secondaryText, upkeep }: Command) {
-    const reason = game.status !== "playing" ? "对局已结束。"
-      : !canAct ? "等待己方回合。" : validateAction(observed, action);
-    const fee = upkeep !== undefined ? `交付后维护费每回合 ${upkeep} 星` : undefined;
+  const disabledReason = (action: Action) => game.status !== "playing" ? "对局已结束。"
+    : !canAct ? "等待己方回合。" : validateAction(observed, action);
+
+  function commandButton({ action, label, icon, cost, note, variant, secondaryText, upkeep }: Command,
+    reason = disabledReason(action)) {
+    const fee = upkeep !== undefined ? `交付后维护费每回合 ${upkeep} 星，出场当回合免收` : undefined;
     const price = cost ? (cost < 0 ? `返还 ${-cost} 星` : `${cost} 星`) : undefined;
     const ariaLabel = [label, price, secondaryText, fee]
       .filter(Boolean).join("，");
@@ -441,9 +443,15 @@ export function SelectionControls({
   let commands: Command[] = [];
   if (unitVisible?.owner === 0) {
     if (!swapping) commands = unitCommands(observed, unitVisible, tile, knownCity);
+    // An observer may be standing on the very resource it made actionable.
+    if (!preview && !knownCity && tile.owner === 0 && tile.resource && tile.resource !== "starfish" &&
+        player.visible.includes(tileId)) {
+      commands.push(...tileDevelopment(observed, tile).filter(({ action }) =>
+        action.type === "HARVEST" || (action.type === "BUILD" && BUILDINGS[action.building].resource === tile.resource)));
+    }
   } else if (selectedCity?.owner === 0) {
     commands = cityCommands(observed, selectedCity);
-  } else if ((!unitVisible || player.peaceWith.includes(unitVisible.owner)) && !knownCity && explored) {
+  } else if ((!unitVisible || player.peaceWith.includes(unitVisible.owner)) && !knownCity && explored && player.visible.includes(tileId)) {
     commands = [
       ...tileDevelopment(observed, tile),
       ...tileManagement(observed, tile),
@@ -464,7 +472,12 @@ export function SelectionControls({
     : unitVisible?.owner === 0 && unitVisible.upkeep === "reactivation"
       ? "本回合未激活将解散" : undefined;
   const refit = unitVisible?.owner === 0 ? unitVisible.navalTraining : undefined;
-  const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus;
+  const reasons = commands.map(({ action }) => disabledReason(action));
+  // Disabled buttons have no hover on touch screens. Explain the common constraint once.
+  const trainingStatus = canAct && selectedCity?.owner === 0 && !selectedCity.training &&
+    reasons[0] && reasons.every(reason => reason === reasons[0]) ? reasons[0].replace(/。$/, "") : null;
+  const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus ?? trainingStatus ??
+    (explored && tile.owner === 0 && !player.visible.includes(tileId) ? "没有视野，暂不能开发" : null);
   const choices = selectedCity?.owner === 0 ? getUpgradeRewards(selectedCity) : [];
   const armorUpkeep = getUnitUpkeep(game, { type: "giant" });
 
@@ -491,7 +504,7 @@ export function SelectionControls({
         {unitVisible && knownCity && !preview && (
           <HudAction icon={Building2} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
         )}
-        {commands.map(commandButton)}
+        {commands.map((command, index) => commandButton(command, reasons[index]))}
         {((!commands.length && ((!heroId && !knownCity) || preview || hasDestinations)) || actionStatus) && (
           <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "点选其他地块")}</span>
         )}
@@ -574,7 +587,7 @@ function selectionDetails(
           ["防御", multiplier === 1 ? def.defense : `${def.defense} × ${multiplier}`],
           ["移动", getMovement(game, unit)],
           ["射程", def.range],
-          ...(upkeep ? [["维护费", <AnimatedNumber value={unit.upkeep ? 0 : upkeep} suffix={unit.upkeep ? " 星" : " 星 / 回合"} />] as const] : []),
+          ...(upkeep ? [["维护费", unit.deployedRound === game.round ? "本回合免收" : <AnimatedNumber value={unit.upkeep ? 0 : upkeep} suffix={unit.upkeep ? " 星" : " 星 / 回合"} />] as const] : []),
         ]} />
       </>
     );

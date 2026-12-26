@@ -3,8 +3,9 @@ import { DirectionalLight, Matrix4, OrthographicCamera, Vector3 } from "three";
 import { STORY_CITIES, STORY_SIZE } from "../../src/game/map/storyGeography";
 import {
   alignShadowTarget, detailBudget, distantBudget, mapCameraDirection, mapCameraDistance,
-  preferDistantModels, sceneryTileIds, shadowSpan, sunlightOffset,
+  openingFrame, openingScenery, preferDistantModels, sceneryTileIds, shadowSpan, sunlightOffset,
 } from "../../src/scene/boardView";
+import { newGame } from "./helpers";
 
 function boardProjection(side: number, zoom: number, target = new Vector3()) {
   const camera = new OrthographicCamera(-640, 640, 420, -420, .1, 240);
@@ -17,6 +18,33 @@ function boardProjection(side: number, zoom: number, target = new Vector3()) {
 }
 
 describe("board camera stability", () => {
+  it.each([{ width: 360, height: 685 }, { width: 1360, height: 830 }])(
+    "draws the home garrison, capital and nearby resources on the first frame at $width px", size => {
+      const game = newGame({ civilization: "imperia", size: 24 });
+      const known = new Set(game.players[0].explored);
+      const city = game.cities.find(c => c.capitalOf === 0)!;
+      const opening = openingScenery(game, size, false, known);
+      expect(opening.simple).toBe(false);
+      expect(opening.ids).toContain(city.y * 24 + city.x);
+      expect(opening.ids).toEqual(expect.arrayContaining(city.territory));
+      expect(opening.ids.every(id => known.has(id))).toBe(true);
+      expect(opening.ids.some(id => game.tiles[id].resource)).toBe(true);
+      const frame = openingFrame(game, size, false);
+      expect(frame.target.toArray()).toEqual([city.x - 11.5, 0, city.y - 11.5]);
+      expect(opening.zoom).toBe(frame.zoom);
+    },
+  );
+
+  it("opens a full story-map preview with all cities in the distant budget", () => {
+    const game = newGame({ scenario: "story", civilization: "imperia", aiCount: 4 });
+    const size = { width: 390, height: 480 };
+    const view = openingScenery(game, size, true, new Set(game.players[0].explored));
+    expect(view.simple).toBe(true);
+    expect(view.ids.length).toBeLessThanOrEqual(distantBudget);
+    expect(view.ids).toEqual(expect.arrayContaining(game.cities.map(c => c.y * STORY_SIZE + c.x)));
+    expect(openingFrame(game, size, true).target.toArray()).toEqual([0,0,0]);
+  });
+
   it("keeps explored cities in the decoration budget at every zoom and pan", () => {
     const size = STORY_SIZE, offset = (size - 1) / 2;
     const cities = new Map(STORY_CITIES.map(c => [c.x + c.y * size, c.name]));

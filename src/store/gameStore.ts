@@ -1,7 +1,9 @@
 import { create } from "zustand";
+import { client } from "../client/native";
 import { applyAction, createGame, getUnitsWithAvailableActions, isUnitVisible, tileAt } from "../game";
 import type { Action, EventNotice, GameOptions, GameState, PopulationGain } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
+import { getDossier, worldBulletin } from "../game/story/dispatches";
 import { getNation } from "../nations/registry";
 import { deserializeGame, readTurnUndo, serializeGame, type TurnUndo } from "./save";
 import { aiWorker } from "../workers/aiClient";
@@ -17,6 +19,7 @@ export { deserializeGame, serializeGame } from "./save";
 export type { MatchHistoryEntry } from "./matchHistory";
 
 const saveError = "存档失败，请导出存档。";
+const saveSuccess = client ? "对局已保存到本机。" : "对局已保存到此浏览器。";
 
 /** Read the actual end-of-round situation, even if the player resumed an
  * AI turn from a checkpoint after an offer had already been delivered. */
@@ -41,6 +44,8 @@ function turnBulletin(game: GameState) {
 const SETTINGS_KEY = "four-shades-of-autumn.settings.v1";
 export interface Settings {
   sound: boolean;
+  volume: number;
+  haptics: boolean;
   storyBriefing: boolean;
   reducedMotion: boolean;
   showHints: boolean;
@@ -50,6 +55,8 @@ export interface Settings {
 }
 const defaultSettings: Settings = {
   sound: true,
+  volume: 72,
+  haptics: true,
   storyBriefing: true,
   reducedMotion: false,
   showHints: false,
@@ -64,7 +71,10 @@ function readSettings(): Settings {
     ) as Partial<Settings>;
     return {
       storyBriefing: saved.storyBriefing !== false,
-      sound: saved.sound ?? defaultSettings.sound,
+      sound: saved.sound !== false,
+      volume: typeof saved.volume === "number" && saved.volume >= 0 && saved.volume <= 100
+        ? saved.volume : defaultSettings.volume,
+      haptics: saved.haptics !== false,
       reducedMotion: saved.reducedMotion ?? defaultSettings.reducedMotion,
       showHints: saved.showHints ?? defaultSettings.showHints,
       showResources: typeof saved.showResources === "boolean" ? saved.showResources : defaultSettings.showResources,
@@ -230,7 +240,7 @@ export const useGameStore = create<Store>((set, get) => {
       const report = getCampaignView(next, 0);
       if (report) notices.push({
         title: `世界潮汐 · 第 ${next.round} 回合`,
-        message: report.world,
+        message: [report.world, worldBulletin(next.story, next.story.reports.length - 1)].filter(Boolean).join("\n\n"),
       });
     }
     // Unrelated orders still run individually. Only publish the resulting
@@ -252,14 +262,17 @@ export const useGameStore = create<Store>((set, get) => {
       : undefined;
     const checkpoint = visible || before.currentPlayer === 0 ||
       next.currentPlayer !== before.currentPlayer || next.status === "finished";
-    const saved = !checkpoint || persist(next, notices);
+    // Between checkpoints the AI keeps its latest state locally. An unseen
+    // order cannot start a presentation, so don't repaint the entire map.
+    if (!checkpoint) return;
+    const saved = persist(next, notices);
     set({
       ...selection,
       game: next,
       canUndo: !!turnUndo && turnUndo !== "spent",
       playbackStep: step,
       eventNotice: step ? null : notices[0] ?? null,
-      notice: checkpoint ? (saved ? "" : "存档失败，请导出存档。") : get().notice,
+      notice: saved ? "" : "存档失败，请导出存档。",
     });
     return finished;
   }
@@ -384,10 +397,10 @@ export const useGameStore = create<Store>((set, get) => {
       cancel();
       const nation = getNation(game.players[0].civilization);
       const campaign = getCampaignView(game, 0);
-      if (nation) notices.push(campaign ? {
+      if (nation) notices.push(campaign && game.story ? {
         title: campaign.title,
         nationId: nation.id,
-        message: `${campaign.description}\n\n议案截止 · 第 ${campaign.deadline} 回合`,
+        message: `${getDossier(game.story, nation.id, 0)[0].scene}\n\n${campaign.description}\n\n议案截止 · 第 ${campaign.deadline} 回合`,
       } : { ...nation.notices.opening, nationId: nation.id });
       collectNotices(game, 0);
       const saved = persist(game, notices);
@@ -509,17 +522,18 @@ export const useGameStore = create<Store>((set, get) => {
     save: () => {
       const game = get().game;
       if (!game) {
-        if (latestSave() || get().savedMatches.length) set({ notice: "对局已保存到此浏览器。" });
+        if (latestSave() || get().savedMatches.length) set({ notice: saveSuccess });
         return true;
       }
       const saved = persist(game, notices);
-      set({ notice: saved ? "对局已保存到此浏览器。" : "本地保存失败，请导出存档。" });
+      set({ notice: saved ? (client ? "正在保存到本机…" : saveSuccess) : "本地保存失败，请导出存档。" });
       return saved;
     },
     saveAndFlush: async () => {
       if (!get().save()) return false;
       const saved = await archive.flush();
       if (!saved) set({ notice: saveError });
+      else if (get().notice === "正在保存到本机…") set({ notice: saveSuccess });
       return saved;
     },
     exportSave: () => {

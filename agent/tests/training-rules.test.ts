@@ -7,6 +7,7 @@ import {
   canEditTraining,
   DEFAULT_OPTIONS,
   getActiveUpkeep,
+  getDeferredUpkeep,
   getCityUnitCount,
   getNavalUpgradeOrderCost,
   getNavalUpgradeRefund,
@@ -84,23 +85,25 @@ describe("training speed rules", () => {
     const game = battlefield();
     game.options.quickMode = false;
     const enemy = addUnit(game, 1, "warrior", 1, 2);
-    game.players[0].resources = UNITS[type].cost + fee - 1;
-    expect(applyAction(game, train(game, type)).error).toContain("预留维护费");
+    game.players[0].resources = UNITS[type].cost - 1;
+    expect(applyAction(game, train(game, type)).error).toContain("星星不足");
     game.players[0].resources++;
     const after = apply(game, train(game, type));
     expect(after.cities[0].training).toBeUndefined();
-    expect(getActiveUpkeep(after, 0)).toBe(fee);
+    expect(getActiveUpkeep(after, 0)).toBe(0);
+    expect(getDeferredUpkeep(after, 0)).toBe(fee);
     expect(after.units.find(u => u.owner === 0)).toMatchObject({ type, moved: true, attacked: true });
     const enemyTurn = apply(after, END);
     expect(enemyTurn.players[0].resources).toBe(0);
     expect(enemyTurn.units).toHaveLength(2);
     const delivered = apply(enemyTurn, END);
+    expect(getActiveUpkeep(delivered, 0)).toBe(fee);
     const recruit = delivered.units.find((unit) => unit.owner === 0)!;
     expect(recruit).toMatchObject({ type, x: 1, y: 1, moved: false, attacked: false });
     expect(previewCombat(delivered, recruit.id, enemy.id).canAttack).toBe(true);
   });
 
-  it("delivers artillery in three rounds and only then charges its two-star upkeep", () => {
+  it("delivers artillery in three rounds and defers its two-star upkeep for the delivery turn", () => {
     const game = battlefield();
     game.options.quickMode = false;
     let state = apply(game, train(game, "catapult"));
@@ -115,8 +118,12 @@ describe("training speed rules", () => {
     expect(state.cities[0].training).toBeUndefined();
     expect(state.units[0]).toMatchObject({ type: "catapult", moved: false, attacked: false });
     expect(getPendingUpkeep(state, 0)).toBe(0);
-    expect(getActiveUpkeep(state, 0)).toBe(2);
-    expect(apply(state, END).players[0].resources).toBe(state.players[0].resources - 2);
+    expect(getActiveUpkeep(state, 0)).toBe(0);
+    expect(getDeferredUpkeep(state, 0)).toBe(2);
+    const opponent = apply(deserializeGame(serializeGame(state)), END);
+    expect(opponent.players[0].resources).toBe(state.players[0].resources);
+    const next = apply(opponent, END);
+    expect(apply(next, END).players[0].resources).toBe(next.players[0].resources - 2);
   });
 
   it("charges once, locks the order at end of turn, and delivers on the next owning turn", () => {
@@ -325,11 +332,11 @@ describe("training speed rules", () => {
     expect(observedActionTile(before, after, END, [])).toBe(center);
   });
 
-  it("refits a scout immediately and reserves its first two stars of upkeep", () => {
+  it("refits a scout immediately and defers its first two stars of upkeep", () => {
     const { game, raft } = dockedRaft();
     const order: Action = { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "scout" };
-    game.players[0].resources = UNITS.scout.cost + 1;
-    expect(applyAction(game, order).error).toContain("预留维护费");
+    game.players[0].resources = UNITS.scout.cost - 1;
+    expect(applyAction(game, order).error).toContain("星星不足");
     game.players[0].resources++;
     const upgraded = apply(game, order);
     expect(upgraded.units[0]).toMatchObject({
@@ -337,7 +344,8 @@ describe("training speed rules", () => {
     });
     expect(upgraded.units[0].navalTraining).toBeUndefined();
     expect(getPendingUpkeep(upgraded, 0)).toBe(0);
-    expect(getActiveUpkeep(upgraded, 0)).toBe(2);
+    expect(getActiveUpkeep(upgraded, 0)).toBe(0);
+    expect(getDeferredUpkeep(upgraded, 0)).toBe(2);
     expect(getReachableTiles(upgraded, raft.id)).toEqual([]);
     const opponentTurn = apply(upgraded, END);
     expect(opponentTurn.players[0].resources).toBe(0);
@@ -355,7 +363,7 @@ describe("training speed rules", () => {
     expect(delivered.units[0].navalTraining).toBeUndefined();
   });
 
-  it("bills a gunboat only on delivery after its three-turn refit", () => {
+  it("bills a gunboat one turn after its three-turn refit", () => {
     const { game, raft } = dockedRaft();
     let state = apply(game, { type: "UPGRADE_NAVAL", unitId: raft.id, unitType: "bomber" });
     for (const refund of [15, 10, 5]) {
@@ -368,8 +376,12 @@ describe("training speed rules", () => {
     expect(state.units[0]).toMatchObject({ type: "bomber", moved: false, attacked: false });
     expect(state.units[0].navalTraining).toBeUndefined();
     expect(getPendingUpkeep(state, 0)).toBe(0);
-    expect(getActiveUpkeep(state, 0)).toBe(3);
-    expect(apply(state, END).players[0].resources).toBe(state.players[0].resources - 3);
+    expect(getActiveUpkeep(state, 0)).toBe(0);
+    expect(getDeferredUpkeep(state, 0)).toBe(3);
+    const opponent = apply(deserializeGame(serializeGame(state)), END);
+    expect(opponent.players[0].resources).toBe(state.players[0].resources);
+    const next = apply(opponent, END);
+    expect(apply(next, END).players[0].resources).toBe(next.players[0].resources - 3);
   });
 
   it("keeps a refitting raft targetable and restores a ready ship after its own due turn", () => {
@@ -431,7 +443,8 @@ describe("training speed rules", () => {
     expect(immediate.units[0].type).toBe("scout");
     expect(immediate.units[0].navalTraining).toBeUndefined();
     expect(getPendingUpkeep(immediate, 0)).toBe(0);
-    expect(getActiveUpkeep(immediate, 0)).toBe(2);
+    expect(getActiveUpkeep(immediate, 0)).toBe(0);
+    expect(getDeferredUpkeep(immediate, 0)).toBe(2);
     const cancelled = apply(amended, { type: "CANCEL_NAVAL_UPGRADE", unitId: raft.id });
     expect(cancelled.players[0].resources).toBe(100);
     expect(cancelled.units[0].navalTraining).toBeUndefined();

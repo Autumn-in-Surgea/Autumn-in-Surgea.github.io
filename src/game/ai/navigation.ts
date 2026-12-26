@@ -1,6 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { movementCost } from "../rules/engine";
+import { roadTile } from "../rules/movement";
 import { cityBaseTax } from "../rules/cityEconomy";
 import type { City, GameState, Tile, Unit } from "../types";
 import { expanding, frontierTiles, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
@@ -10,9 +11,10 @@ import { AI_PROFILES } from "./profiles";
 class MinHeap {
   entries: [number, number][] = [];
   push(id: number, cost: number) {
-    const a = this.entries; a.push([id, cost]); let i = a.length - 1;
+    const a = this.entries, entry: [number, number] = [id, cost];
+    a.push(entry); let i = a.length - 1;
     while (i) { const p = (i - 1) >> 1; if (a[p][1] <= cost) break; a[i] = a[p]; i = p; }
-    a[i] = [id, cost];
+    a[i] = entry;
   }
   pop(): [number, number] | undefined {
     const a = this.entries, top = a[0], last = a.pop();
@@ -195,11 +197,21 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
   while (heap.entries.length) {
     const [id, cost] = heap.pop()!;
     if (cost !== values.get(id)) continue;
-    const target = s.tiles[id];
+    const target = s.tiles[id], connects = roadTile(target);
+    // Incoming edges from ordinary ground cost the same for this destination,
+    // as do edges from water. Road-to-road travel depends on both garrisons.
+    let fromLand: number | undefined, fromWater: number | undefined;
     for (const from of neighbors(s.tiles, s.options.size, target)) {
       if (!k.known.has(from.id)) continue;
-      const next = cost + routeCost(s, k, u, from, target);
-      if (!Number.isFinite(next) || next >= (values.get(from.id) ?? Infinity)) continue;
+      const best = values.get(from.id) ?? Infinity;
+      if (best <= cost) continue;
+      let step: number;
+      if (connects && roadTile(from)) step = routeCost(s, k, u, from, target);
+      else if (isWater(from) && (navalOnly || from.building !== "bridge"))
+        step = fromWater ??= routeCost(s, k, u, from, target);
+      else step = fromLand ??= routeCost(s, k, u, from, target);
+      const next = cost + step;
+      if (!Number.isFinite(next) || next >= best) continue;
       values.set(from.id, next); heap.push(from.id, next);
     }
   }

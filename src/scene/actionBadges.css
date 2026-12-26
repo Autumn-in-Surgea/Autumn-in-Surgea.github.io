@@ -64,12 +64,12 @@ button.map-action-badge { pointer-events: auto; }
   font-weight: 700;
   white-space: nowrap;
   transform-origin: 50% 100%;
-  animation: map-action-arrive 310ms ease-out,
-    map-action-float 2.7s 310ms var(--motion-ease) infinite;
+  animation: map-action-arrive 217ms ease-out,
+    map-action-float 2.25s 217ms var(--motion-ease) infinite;
   transition:
-    scale 260ms cubic-bezier(.21,1.8,.36,1),
-    box-shadow 160ms var(--motion-ease),
-    border-color 160ms var(--motion-ease);
+    scale 182ms cubic-bezier(.21,1.8,.36,1),
+    box-shadow 112ms var(--motion-ease),
+    border-color 112ms var(--motion-ease);
 }
 .map-action-tag::after {
   content: "";
@@ -100,7 +100,7 @@ button.map-action-badge { pointer-events: auto; }
   padding: 3px;
   border-radius: 50%;
   box-shadow: inset 0 1px 0 #fff2, 0 2px 3px #15212a66;
-  animation: map-action-arrive 310ms ease-out;
+  animation: map-action-arrive 217ms ease-out;
 }
 .map-action-badge[data-action="training"] .map-action-tag::after { content: none; }
 @keyframes map-action-arrive {
@@ -112,7 +112,7 @@ button.map-action-badge { pointer-events: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .map-action-layer:not([data-reduced-motion]) button.map-action-badge:active .map-action-tag {
     scale: 1.04 .86;
-    transition-duration: 55ms;
+    transition-duration: 38ms;
   }
 }
 @keyframes map-action-float {

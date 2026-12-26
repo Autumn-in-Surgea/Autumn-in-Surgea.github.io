@@ -149,7 +149,7 @@ describe("standard economy and city reward levels", () => {
       expect(isTerritoryResourceAvailable(game, { ...tile, ruin: true }, 0)).toBe(false);
 
       player.visible = player.visible.filter((id) => id !== tile.id);
-      expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(true);
+      expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(false);
       player.explored = player.explored.filter((id) => id !== tile.id);
       expect(isTerritoryResourceAvailable(game, tile, 0)).toBe(false);
       player.explored.push(tile.id);

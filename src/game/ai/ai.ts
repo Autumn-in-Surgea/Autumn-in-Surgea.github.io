@@ -7,6 +7,7 @@ import {
 } from "../rules/engine";
 import type { Action, GameState, Unit } from "../types";
 import { bestAssault } from "./assault";
+import { roadLink } from "./development";
 import { proposePeace, reconsiderPeace, respondToPeace, visionSharingOrders } from "./diplomacy";
 import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
 import { buildThreatMap, expanding, incomingDamage, observe } from "./knowledge";
@@ -104,7 +105,8 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   };
   decide();
   if (s.story && active()) {
-    const project = getCampaignProject(k.view, canApplyAction);
+    const project = getCampaignProject(k.view, canApplyAction,
+      () => roadLink(k.view, k, getSpendableStars(s, player))?.tileId);
     if (project) perform(project, "economy");
   }
   let realign = reconsiderPeace(k);
@@ -234,8 +236,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         const rounds = getUnitTrainingRounds(s, unitType);
         if (s.options.mode === "score" && s.round + rounds > s.options.maxRounds) continue;
         const extraUpkeep = getUnitUpkeep(s, { type: unitType }) - previousUpkeep;
-        const currentExtraUpkeep = rounds === 0 ? extraUpkeep : 0;
-        if (UNITS[unitType].cost + currentExtraUpkeep > available || extraUpkeep > recurringRoom) continue;
+        if (UNITS[unitType].cost > available || extraUpkeep > recurringRoom) continue;
         if (profile.coordinated && extraUpkeep > 0 && recurringRoom <= extraUpkeep &&
           !enemyShips.length && navy.some(n => n.type !== "raft" || n.navalTraining)) continue;
         const action = { type: "UPGRADE_NAVAL", unitId, unitType } as const;

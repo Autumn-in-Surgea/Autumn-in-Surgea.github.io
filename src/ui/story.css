@@ -16,16 +16,16 @@
   color: var(--menu-ink);
   text-align: left;
   line-height: 1.27;
-  border-inline-start: 1px solid #ffffff24;
-  background: #0002;
+  border-inline-start: 1px solid #19493b1f;
+  background: #14392f09;
 }
-.story-tracker:hover { background: #ffffff0e; }
+.story-tracker:hover { background: #195d3910; }
 .story-tracker .story-face { width: 34px; border-width: 1px; }
 .story-tracker-text { display: grid; min-width: 0; gap: 1px; }
-.story-tracker small { color: #c7c3bb; font-size: 12px; }
+.story-tracker small { color: #516b62; font-size: 12px; }
 .story-tracker :is(small, strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .story-tracker strong { font-size: 15px; }
-.story-tracker b { margin-left: auto; white-space: nowrap; font-size: 13px; color: #aae5c5; }
+.story-tracker b { margin-left: auto; white-space: nowrap; font-size: 13px; color: #156553; }
 .story-tracker[data-ready="true"] b { color: var(--chrome-gilt); }
 .story-tracker > svg { flex: none; color: var(--menu-brass); }
 .story-event-label { display: none; }
@@ -68,7 +68,7 @@
 }
 .story-skill .story-face { width: 36px; border-width: 1px; }
 .story-skill > span { display: grid; gap: 3px; }
-.story-skill small { font-size: 12px; color: #ffdf94; }
+.story-skill small { font-size: 12px; color: #ffe2a4; }
 .hud-selection-actions .story-skill[data-pair=true] { white-space: nowrap; }
 @media (max-width: 425px) {
   .hud-selection-actions .story-skill[data-pair=true] {
@@ -174,7 +174,7 @@
 .story-content button:focus-visible, .story-tabs button:focus-visible { outline-offset: -2px; }
 .story-task, .story-world {
   display: grid;
-  grid-template-columns: minmax(0,1.85fr) minmax(0,1fr);
+  grid-template-columns: minmax(0,1.3fr) minmax(0,1fr);
   align-items: start;
   gap: clamp(18px, 4cqi, 40px);
 }
@@ -197,10 +197,10 @@
   margin-left: auto;
   font-size: 14px;
 }
-.story-objective [data-due="true"] { color: #ffb59f; }
+.story-objective [data-due="true"] { color: #a33b2d; }
 .story-progress { display: flex; align-items: center; gap: 12px; margin-top: 9px; font-weight: 700; }
 .story-progress progress { flex: 1; min-width: 0; accent-color: var(--jade); height: 13px; }
-.story-choices { margin-top: 18px; }
+.story-task aside .story-choices { padding-top: 0; }
 .story-choices header span svg { color: var(--menu-brass); }
 .story-choices button {
   display: grid;
@@ -220,7 +220,7 @@
 .story-choices button:disabled { opacity: 1; background: var(--menu-panel); box-shadow: none; }
 .story-choices button > span { grid-column: 1; color: var(--menu-muted); font-size: 14px; }
 .story-choices button > svg { grid-area: 1 / 2 / 3 / 3; color: var(--menu-brass); }
-.story-choices em { grid-column: 1 / -1; color: #ffb59f; font-size: 14px; font-style: normal; }
+.story-choices em { grid-column: 1 / -1; color: #a33b2d; font-size: 14px; font-style: normal; }
 .story-tide {
   display: flex;
   align-items: start;
@@ -262,7 +262,7 @@
   .story-content .story-nation h3 { font-size: 16px; }
 }
 
-.story-status[data-negative="true"] { color: #ffbfa4; font-size: 14px; }
+.story-status[data-negative="true"] { color: #a33b2d; font-size: 14px; }
 .story-task aside small { color: var(--menu-muted); font-size: 14px; }
 /* Keep the district register readable inside either half of the atlas. */
 .story-districts {
@@ -318,7 +318,7 @@
   flex: none;
   width: 36px;
   height: 36px;
-  color: #ffbda2;
+  color: #a33b2d;
   border-radius: 6px;
 }
 button.city-road-locator:hover { background: #ffcda317; }

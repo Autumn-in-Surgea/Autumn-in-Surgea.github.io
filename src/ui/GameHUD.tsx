@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ArrowUp, BookOpen, Building2, Check, Compass, Handshake, ScanEye, Settings2, Trophy, Undo2, UsersRound, X } from "lucide-react";
+import { ArrowUp, BookOpen, Building2, Check, Compass, FastForward, Handshake, ScanEye, Settings2, Trophy, Undo2, UsersRound, X } from "lucide-react";
 import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
 import type { Action, GameState, HeroId, Unit } from "../game/types";
 import { getNation } from "../nations/registry";
@@ -13,6 +13,8 @@ import { StoryTracker } from "./StoryPanel";
 import "../styles/game-hud.css";
 
 interface Props {
+  fastReplay?: boolean;
+  onToggleReplay?: () => void;
   selectionRequest: number;
   selectedUnit?: Unit;
   upgradePending: boolean;
@@ -30,7 +32,7 @@ interface Props {
 
 export function GameHUD({
   selectionRequest, selectedUnit, upgradePending, game, onCommand, onTech, onDiplomacy,
-  onSettings, onStars, onStory, onNextUnit, hasDestinations, target,
+  onSettings, onStars, onStory, onNextUnit, hasDestinations, target, fastReplay, onToggleReplay,
 }: Props) {
   const {
     selectedTile, busy, playbackStep, eventNotice, aiError,
@@ -175,7 +177,14 @@ export function GameHUD({
           <HudAction icon={BookOpen} label="科技" title="科技树 (T)" onClick={onTech} />
           <HudAction icon={Undo2} label="撤回" title="撤回上一步 · 每回合一次" onClick={undo}
             disabled={locked || !canUndo || game.currentPlayer !== 0} />
-          <button type="button" className="hud-end-turn" data-upgrade={upgradePending}
+          {busy && onToggleReplay ? (
+            <button key="replay" type="button" className="hud-end-turn hud-fast-replay"
+              aria-label="加速对手回放" aria-pressed={!!fastReplay} disabled={!!eventNotice}
+              title={fastReplay ? "恢复常速" : "本轮对手回放加速至两倍"} onClick={onToggleReplay}>
+              <FastForward aria-hidden="true" size={21} />
+              <strong>{fastReplay ? "2× 回放" : "快进"}</strong>
+            </button>
+          ) : <button key="end" type="button" className="hud-end-turn" data-upgrade={upgradePending}
             title={turnHint} aria-description={turnHint} disabled={!canEndTurn}
             onClick={() => onCommand({ type: "END_TURN" })}
           >
@@ -183,7 +192,7 @@ export function GameHUD({
               ? <span className="spinner" aria-hidden="true" />
               : upgradePending ? <ArrowUp size={21} aria-hidden="true" /> : <Check size={21} aria-hidden="true" />}
             <strong>{busy ? "等待对手" : upgradePending ? "选择奖励" : "结束回合"}</strong>
-          </button>
+          </button>}
         </nav>
       </footer>
     </>

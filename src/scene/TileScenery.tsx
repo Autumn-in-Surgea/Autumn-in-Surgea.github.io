@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Box3, Group, Vector3 } from "three";
 import type { City, GameState, Tile } from "../game/types";
-import { getVisibleResource, isTerritoryResourceAvailable } from "../game/rules/engine";
+import { getVisibleResource, isTerritoryResourceAvailable, isUnitVisible } from "../game/rules/engine";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
 import { siteLandscape } from "./landscape";
@@ -42,31 +42,38 @@ function PressedModel({ at, amount, children }: { at: number; amount: number; ch
 
 // Shift scenery into the rear half of a busy tile. Leave the road geometry
 // and the unit's logical position fixed, including during a march.
-function MakeRoom({ city, occupied, animate, children }: {
-  city: boolean; occupied: boolean; animate: boolean; children: ReactNode;
+function MakeRoom({ city, occupied, wide, animate, children }: {
+  city: boolean; occupied: boolean; wide: boolean; animate: boolean; children: ReactNode;
 }) {
   const group = useRef<Group>(null);
   const amount = useRef(Number(occupied));
-  const last = useRef(-1);
+  const pair = useRef(Number(wide));
+  const settled = useRef(false);
   useFrame((_, dt) => {
     if (!group.current) return;
-    const target = Number(occupied);
-    if (last.current === target) return;
-    const d = target - amount.current;
-    const t = amount.current = !animate || Math.abs(d) < .002 ? target : amount.current + d * (1 - Math.exp(-17 * dt));
-    last.current = t;
-    group.current.scale.setScalar(1 - (city ? .23 : .34) * t);
-    group.current.position.set((city ? -.125 : -.172) * t, 0, (city ? -.125 : -.19) * t);
+    const target = Number(occupied), extra = Number(wide);
+    if (settled.current && amount.current === target && pair.current === extra) return;
+    const weight = animate ? 1 - Math.exp(-25 * dt) : 1;
+    const approach = (v: number, to: number) => Math.abs(to - v) < .002 ? to : v + (to - v) * weight;
+    const t = amount.current = approach(amount.current, target);
+    // The extra clearance for a pair eases out even if a single unit immediately takes its place.
+    const w = pair.current = approach(pair.current, extra);
+    group.current.scale.setScalar(1 - (city ? .23 : .34) * t - .12 * w);
+    group.current.position.set((city ? -.125 : -.172) * t - .233 * w, 0,
+      (city ? -.125 : -.19) * t - .117 * w);
+    settled.current = true;
   });
   return <group ref={group}>{children}</group>;
 }
 
-function Scenery({
+function renderScenery({
   game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate, pressAt,
   occupied = false,
 }: ModelProps & { animate: boolean; pressAt?: number; landscape?: ReactNode; standingStock?: boolean }) {
+  const wide = occupied && !tile.building && !city && !!getVisibleResource(game, tile, 0) &&
+    game.units.some(u => u.companionId && u.x === tile.x && u.y === tile.y && isUnitVisible(game, u, 0));
   const arrange = (children: ReactNode) =>
-    <MakeRoom occupied={occupied} animate={animate} city={!!city}>{children}</MakeRoom>;
+    <MakeRoom occupied={occupied} wide={wide} animate={animate} city={!!city}>{children}</MakeRoom>;
   const pressed = (node: ReactNode, amount: number) => pressAt === undefined || !animate ? node :
     <PressedModel at={pressAt} amount={amount}>{node}</PressedModel>;
   if (city) return arrange(pressed(<CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />,city.level >= 5 ? .068 : .1));
@@ -85,11 +92,11 @@ function Scenery({
     return arrange(<>{ground}{stock && <NativeStock tile={tile} section="remaining" simple={simple} />}{pressed(building,.107)}</>);
   }
   const resource = getVisibleResource(game, tile, 0);
-  const available = checkResourceAvailability && !!resource && isTerritoryResourceAvailable(game, tile, 0);
+  const available = checkResourceAvailability && showResourceHints && !!resource && isTerritoryResourceAvailable(game, tile, 0);
   const detail = <>
     {resource || tile.ruin ? ground : pressed(ground,.068)}
     {standingStock ? <NativeStock simple={simple} tile={tile} section="extracted" /> :
-      resource && pressed(<Resources simple={simple} tile={tile} highlight={available && showResourceHints && !occupied} />,.16)}
+      resource && pressed(<Resources simple={simple} tile={tile} highlight={available} />,.16)}
     {tile.ruin && pressed(<RuinModel />,.095)}
   </>;
   return resource || tile.ruin || tile.terrain === "mountain" || tile.terrain === "forest" ? arrange(detail) : detail;
@@ -147,7 +154,7 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, spring, previou
   </StructureClipHeight.Provider>;
 }
 
-export function TileScenery(props: ModelProps & {
+export function renderTileScenery(props: ModelProps & {
   reducedMotion: boolean;
   change?: StructureChange;
   pressAt?: number;
@@ -158,7 +165,7 @@ export function TileScenery(props: ModelProps & {
   const road = hasRoadModel(tile) && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
     size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
   const animate = !props.simple && !reducedMotion;
-  const scene = <Scenery {...props} animate={animate} />;
+  const scene = renderScenery({ ...props, animate });
   const lighthouse = tile.lighthouse && (animate && props.pressAt !== undefined
     ? <PressedModel at={props.pressAt} amount={.08}><LighthouseModel /></PressedModel> : <LighthouseModel />);
   if (!change || reducedMotion) return <>{road}{scene}{lighthouse}</>;
@@ -191,9 +198,10 @@ export function TileScenery(props: ModelProps & {
         explored={previousExplored} tier={previousTier} />} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
       spring={animate && !!(tile.cityId || tile.building || tile.resource) && tile.building !== "bridge" && tile.building !== "port"}
-      previous={<Scenery game={previousGame} tile={oldTile} city={previousCity} tier={previousTier}
-        simple={props.simple} animate={animate} checkResourceAvailability={false} showResourceHints={false}
-        landscape={changingGround(!!previousSite)} standingStock={continuingStock} knownTiles={previousExplored} />}
-      next={<Scenery {...props} pressAt={undefined} animate={animate} checkResourceAvailability={false} landscape={changingGround(!!site)} standingStock={continuingStock} />} /> : scene}
+      previous={renderScenery({ game: previousGame, tile: oldTile, city: previousCity, tier: previousTier,
+        simple: props.simple, animate, checkResourceAvailability: false, showResourceHints: false,
+        landscape: changingGround(!!previousSite), standingStock: continuingStock, knownTiles: previousExplored })}
+      next={renderScenery({ ...props, pressAt: undefined, animate, checkResourceAvailability: false,
+        landscape: changingGround(!!site), standingStock: continuingStock })} /> : scene}
   </>;
 }

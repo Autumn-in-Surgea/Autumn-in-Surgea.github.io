@@ -3,6 +3,7 @@ import { ChevronRight, Eye, Footprints, Heart, LocateFixed, Sparkles } from "luc
 import { getUnitSightTiles, isUnitVisible, UNITS } from "../game";
 import type { GameState, HeroId } from "../game/types";
 import { findHeroUnit, getHeroSkill, getHeroStatus, HEROES, HERO_IDS } from "../game/story/heroes";
+import { keepsakes } from "../game/story/dispatches";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
 import { HeroPortrait } from "./HeroPortrait";
@@ -107,6 +108,10 @@ export function StoryHeroes({ game, id, onChange, onLocate, busy }: HeroTabs & {
             <span><strong>与{HEROES[partner].name}同行</strong><small>共享生命与行动</small></span>
             <ChevronRight size={19} aria-hidden="true" />
           </button>}
+          <section className="hero-keepsake">
+            <h4>{keepsakes[id].item}</h4>
+            <p>{keepsakes[id].story}</p>
+          </section>
           <p className="hero-perks">独立编制 · 免维护 · 免疫劝降</p>
         </div>
       </article>

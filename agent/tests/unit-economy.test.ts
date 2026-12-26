@@ -66,12 +66,13 @@ it("陆军训练与舰船改装独立排期，交付、存档、退款与 AI 预
   expect(getTrainingRefund(second, second.cities[0])).toBe(Math.floor(UNITS.archer.cost / 2));
   expect(getNavalUpgradeRefund(second, second.units[0])).toBe(Math.floor(UNITS.scout.cost * 3 / 4));
   const third = nextRound(second);
-  expect(getActiveUpkeep(third, 0)).toBe(4);
+  expect(getActiveUpkeep(third, 0)).toBe(1);
+  expect(getMaintenanceBudget(third, observe(third)).recurringRoom).toBe(getIncome(third,0)-5);
   expect(getPendingUpkeep(third, 0)).toBe(1);
   const fifth = nextRound(nextRound(third));
-  expect(getActiveUpkeep(fifth, 0)).toBe(5);
+  expect(getActiveUpkeep(fifth, 0)).toBe(3);
   expect(getPendingUpkeep(fifth, 0)).toBe(0);
-  expect(apply(fifth, end).players[0].resources).toBe(fifth.players[0].resources - 5);
+  expect(apply(fifth, end).players[0].resources).toBe(fifth.players[0].resources - 3);
 });
 
 it("改成免维护的舰种时，预估节省原舰费用，交付后取消欠费状态", () => {
@@ -91,19 +92,19 @@ it("改成免维护的舰种时，预估节省原舰费用，交付后取消欠�
   expect(getActiveUpkeep(delivered, 0)).toBe(0);
 });
 
-it("改成即时交付的舰种时预留当回合维护差额并清除旧订单", () => {
+it("改成即时交付的舰种时免收本回合维护费并清除旧订单", () => {
   UNITS.bomber = { ...UNITS.bomber, trainingRounds: 0, upkeep: 3 };
   UNITS.raft = { ...UNITS.raft, upkeep: 1 };
   const { game, unitId } = dockyard();
   game.players[0].resources = UNITS.bomber.cost + 2;
   const ordered = apply(game, { type: "UPGRADE_NAVAL", unitId, unitType: "rammer" });
   const change = { type: "UPGRADE_NAVAL", unitId, unitType: "bomber" } as const;
-  expect(validateAction(ordered, change)).toContain("预留维护费");
-  ordered.players[0].resources++;
+  expect(validateAction(ordered, change)).toBeNull();
   const delivered = apply(ordered, change);
   expect(delivered.units[0].navalTraining).toBeUndefined();
   expect(delivered.units[0].type).toBe("bomber");
-  expect(getSpendableStars(delivered, 0)).toBe(0);
-  expect(getActiveUpkeep(delivered, 0)).toBe(3);
+  expect(getSpendableStars(delivered, 0)).toBe(2);
+  expect(getActiveUpkeep(delivered, 0)).toBe(0);
+  expect(getActiveUpkeep(nextRound(delivered), 0)).toBe(3);
   expect(nextRound(delivered).units[0].type).toBe("bomber");
 });

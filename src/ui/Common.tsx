@@ -35,6 +35,14 @@ export function Modal({
     };
   }, []);
 
+  // Removing a focused save, disabling an order or replacing a confirmation
+  // can leave focus on the document. Keep Escape and Tab in the topmost panel.
+  useEffect(() => {
+    if (!ref.current || document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
+    const panels = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+    if (panels[panels.length - 1] === ref.current) ref.current.focus({ preventScroll: true });
+  });
+
   function handleKey(event: KeyboardEvent<HTMLElement>) {
     // Full-screen menus own the keyboard while the board is underneath them.
     event.stopPropagation();

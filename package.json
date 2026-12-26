@@ -12,7 +12,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench:ai": "node agent/scripts/benchmark-ai.mjs",
-    "verify:pwa": "node agent/scripts/verify-pwa.mjs"
+    "bench:story": "node agent/scripts/benchmark-story.mjs",
+    "verify:pwa": "node agent/scripts/verify-pwa.mjs",
+    "client:build": "npm run build && node agent/scripts/package-client.mjs",
+    "client:android": "npm run build && node agent/scripts/package-android.mjs",
+    "test:client": "node --experimental-sqlite --test agent/tests/desktop-vault.test.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",
@@ -24,6 +28,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.181.0",

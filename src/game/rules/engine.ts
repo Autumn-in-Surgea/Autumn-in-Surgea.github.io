@@ -16,7 +16,7 @@ import { distance, generateMap, isWater, neighbors } from "../map/generate";
 import { openingNations, openingProfile } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
-import { isUnitVisible, sightByPlayer } from "./sight";
+import { isUnitVisible, sightByPlayer, surveyByPlayer } from "./sight";
 import {
   advanceRelations, initializeContacts, recordHostility, remember, revokeVisionSharing,
   setVisionSharing, sharesVisionWith, visionSharingError,
@@ -169,10 +169,17 @@ export function getPendingUpkeep(s: GameState, playerId: number): number {
   return extra;
 }
 
+/** Current exemptions still belong in the long-term budget. */
+export function getDeferredUpkeep(s: GameState, playerId: number): number {
+  if (s.options.quickMode !== false) return 0;
+  return s.units.reduce((sum, unit) => unit.owner === playerId && !unit.upkeep &&
+    unit.deployedRound === s.round ? sum + getUnitUpkeep(s, unit) : sum, 0);
+}
+
 export function getActiveUpkeep(s: GameState, playerId: number): number {
   if (s.options.quickMode !== false) return 0;
   return s.units.reduce((total, unit) =>
-    unit.owner === playerId && !unit.upkeep ? total + getUnitUpkeep(s, unit) : total, 0);
+    unit.owner === playerId && !unit.upkeep && unit.deployedRound !== s.round ? total + getUnitUpkeep(s, unit) : total, 0);
 }
 
 export function getSpendableStars(s: GameState, playerId: number): number {
@@ -196,8 +203,18 @@ export const isAtPeace = (s: GameState, a: number, b: number): boolean =>
   s.players[a].peaceWith.includes(b);
 export const getPendingUpgradeCity = (s: GameState, playerId = s.currentPlayer): City | undefined =>
   s.cities.find((city) => city.owner === playerId && city.pendingRewardLevels.length > 0);
+// Callers can hand us a unit, tile or city as a Position. Never keep the
+// live object: otherwise an old promotion can follow a soldier across the map.
+function eventSnapshot(data: GameEvent): GameEvent {
+  const snapshot = { ...data };
+  if (data.at) snapshot.at = { x: data.at.x, y: data.at.y };
+  if (data.from) snapshot.from = { x: data.from.x, y: data.from.y };
+  if (data.notice) snapshot.notice = { ...data.notice };
+  if (data.combat) snapshot.combat = { ...data.combat };
+  return snapshot;
+}
 const event = (s: GameState, data: Omit<GameEvent, "id">): void => {
-  s.events.push({ ...data, id: s.nextId++ });
+  s.events.push(eventSnapshot({ ...data, id: s.nextId++ }));
   if (s.events.length > 80) s.events.shift();
 };
 function diplomaticMessage(s: GameState, recipient: number, message: string) {
@@ -243,6 +260,7 @@ function buildingPopulation(s: GameState, tile: Tile): number {
     : BUILDINGS[id].population;
 }
 export function getIncomeBreakdown(s: GameState, id: number) {
+  if (s.players[id]?.eliminated) return { cities: 0, diplomacy: 0, campaign: 0, heroes: 0, total: 0 };
   const cities = s.cities
     .filter((c) => c.owner === id)
     .reduce((a, c) => a + cityTax(s, c), 0);
@@ -337,15 +355,14 @@ function reveal(
   for (const t of area(s, at, radius)) set.add(t.id);
 }
 export function updateVisibility(s: GameState): void {
-  const sight = sightByPlayer(s);
+  const survey = surveyByPlayer(s);
   for (const p of s.players) {
-    p.visible = sight[p.id];
     if (p.explored.length === s.tiles.length) {
       p.stats.explored = s.tiles.length;
       continue;
     }
     const explored = new Set(p.explored);
-    for (const id of p.visible) explored.add(id);
+    for (const id of survey[p.id]) explored.add(id);
     // Expansion and diplomatic contact chart extra terrain only.
     for (const c of s.cities)
       if (c.owner === p.id && c.borderExpanded) reveal(s, explored, c, 2);
@@ -356,6 +373,8 @@ export function updateVisibility(s: GameState): void {
     p.explored = [...explored].sort((a, b) => a - b);
     p.stats.explored = p.explored.length;
   }
+  const sight = sightByPlayer(s, survey);
+  for (const p of s.players) p.visible = sight[p.id];
 }
 function discover(s: GameState, before: GameState, award = populationAward(s)): void {
   for (const p of s.players) {
@@ -408,14 +427,17 @@ function discover(s: GameState, before: GameState, award = populationAward(s)): 
     }
   }
 }
+export const guerrillaLimit = (level: number) => level >= 5 ? 4 : level >= 3 ? 3 : 2;
+
 function freshUnit(
   s: GameState,
   owner: number,
   type: UnitType,
   at: Position,
   homeCityId: string,
-  ready = false,
+  phase: "garrison" | "arrival" | "spent" = "spent",
 ): Unit {
+  const ready = phase !== "spent";
   return {
     id: `unit-${s.nextId++}`,
     owner,
@@ -426,6 +448,7 @@ function freshUnit(
     maxHp: UNITS[type].hp,
     kills: 0,
     veteran: false,
+    ...(phase !== "garrison" && s.options.quickMode === false && { deployedRound: s.round }),
     moved: !ready,
     attacked: !ready,
     homeCityId,
@@ -587,7 +610,7 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
     );
     const opening = openings[id];
     c.level = opening.cityLevel;
-    s.units.push(freshUnit(s, id, opening.unit, c, c.id, true));
+    s.units.push(freshUnit(s, id, opening.unit, c, c.id, "garrison"));
     const deposit = opening.fairDeposit;
     if (options.scenario !== "fair" || !deposit) return;
     if (options.mapType === "dryland" && (deposit.terrain === "shallow" || deposit.terrain === "deep")) return;
@@ -799,7 +822,7 @@ function canPlaceBuilding(
     t.cityId ||
     t.ruin ||
     t.building ||
-    !p.explored.includes(t.id) ||
+    !p.visible.includes(t.id) ||
     (d.tech && !hasTech(p, d.tech)) ||
     !d.terrain.includes(t.terrain)
   )
@@ -838,6 +861,7 @@ function canPlaceBuilding(
 
 function buildRestriction(s: GameState, tileId: number, id: BuildingId): string | null {
   const p = s.players[s.currentPlayer];
+  if (!p.visible.includes(tileId)) return "需先获得该地块的视野。";
   const cost = BUILDINGS[id]?.cost;
   if (cost === undefined || !canPlaceBuilding(s, s.tiles[tileId], id, p))
     return "不符合建筑地形、相邻建筑、科技或任务要求。";
@@ -850,7 +874,7 @@ export const canBuild = (s: GameState, tileId: number, id: BuildingId): boolean 
 const harvestRequirements = "采集需要对应科技、2 星与己方领土。";
 
 function harvestRestriction(s: GameState, tile: Tile | undefined, player: Player, preview = false): string | null {
-  if (!tile || !player.explored.includes(tile.id) || !tile.resource || tile.building)
+  if (!tile || !player.visible.includes(tile.id) || !tile.resource || tile.building)
     return "这里没有可采集资源。";
   if (tile.resource === "starfish") {
     const unit = unitAt(s, tile);
@@ -883,6 +907,7 @@ export function isTerritoryResourceHarvestable(s: GameState, tile: Tile, playerI
 }
 
 export function isTerritoryResourceAvailable(s: GameState, tile: Tile, playerId: number): boolean {
+  if (tile.resource === "starfish") return harvestRestriction(s, tile, s.players[playerId], true) === null;
   if (tile.owner !== playerId) return false;
   const resource = getVisibleResource(s, tile, playerId);
   if (resource === "crop" || resource === "ore") {
@@ -985,9 +1010,9 @@ export function validateAction(s: GameState, a: Action): string | null {
       if (u.navalTraining && (!canEditNavalUpgrade(s, u) || u.navalTraining.unitType === a.unitType)) {
         return "该改装计划不能更改。";
       }
-      const immediate = getUnitTrainingRounds(s, a.unitType) === 0;
-      const change = immediate ? getUnitUpkeep(s, { type: a.unitType }) - getUnitUpkeep(s, u) : 0;
-      return cashRestriction(s, p, getNavalUpgradeOrderCost(s, u, a.unitType), change);
+      const released = getUnitTrainingRounds(s, a.unitType) === 0 && u.deployedRound !== s.round
+        ? getUnitUpkeep(s, u) : 0;
+      return cashRestriction(s, p, getNavalUpgradeOrderCost(s, u, a.unitType), -released);
     }
     if (a.type === "CAPTURE") {
       const c = cityAt(s, u);
@@ -1020,8 +1045,7 @@ export function validateAction(s: GameState, a: Action): string | null {
       }
       if (d.tech && !hasTech(p, d.tech)) return "需要对应科技。";
       const rounds = getTrainingRounds(s, c, a.unitType);
-      const restriction = cashRestriction(s, p, getTrainingOrderCost(s, c, a.unitType),
-        rounds === 0 ? getUnitUpkeep(s, { type: a.unitType }) : 0);
+      const restriction = cashRestriction(s, p, getTrainingOrderCost(s, c, a.unitType));
       if (restriction) return restriction;
       const occupant = unitAt(s, c);
       if (occupant && (rounds === 0 || occupant.owner !== p.id))
@@ -1051,7 +1075,7 @@ export function validateAction(s: GameState, a: Action): string | null {
       const t = s.tiles[a.tileId],
         occupant = t && unitAt(s, t);
       return t &&
-        p.explored.includes(t.id) &&
+        p.visible.includes(t.id) &&
         hasTech(p, "roads") &&
         !t.road &&
         !t.cityId &&
@@ -1076,7 +1100,7 @@ export function validateAction(s: GameState, a: Action): string | null {
       if (
         !t ||
         t.owner !== p.id ||
-        !p.explored.includes(t.id) ||
+        !p.visible.includes(t.id) ||
         t.cityId ||
         blocksDevelopment(s, p, unitAt(s, t))
       )
@@ -1218,7 +1242,7 @@ function deliverReadyTraining(s: GameState, city: City): void {
     !order || city.owner !== s.currentPlayer || order.readyRound > s.round || unitAt(s, city) ||
     getCityUnitCount(s, city) >= getCityCapacity(city)
   ) return;
-  s.units.push(freshUnit(s, city.owner, order.unitType, city, city.id, true));
+  s.units.push(freshUnit(s, city.owner, order.unitType, city, city.id, "arrival"));
   delete city.training;
 }
 function nextTurn(s: GameState): void {
@@ -1254,6 +1278,7 @@ function nextTurn(s: GameState): void {
     if (u.owner === next) {
       if (u.navalTraining && u.navalTraining.readyRound <= s.round) {
         u.type = u.navalTraining.unitType;
+        u.deployedRound = s.round;
         delete u.navalTraining;
         clearExemptUpkeep(s, u);
       }
@@ -1305,6 +1330,7 @@ function finishTurn(s: GameState, player: Player, award: AwardPopulation): void 
       unit.upkeep = "reactivation";
       delete unit.upkeepTransferRound;
     } else {
+      if (unit.deployedRound === s.round) continue;
       const fee = getUnitUpkeep(s, unit);
       if (fee === 0) continue;
       if (player.resources >= fee) player.resources -= fee;
@@ -1409,7 +1435,8 @@ function board(s: GameState, u: Unit, from: Tile, to: Tile): void {
     u.veteran = carried.veteran;
     u.kills = carried.kills;
     delete u.carried;
-    u.attacked = true;
+    // Landing spends the whole turn, including a rider’s escape step.
+    exhaust(u);
   }
   clearExemptUpkeep(s, u);
 }
@@ -1517,11 +1544,23 @@ function updateAdjacentPopulation(
 // candidate move serializes over 40,000 visibility indexes. The tile fields
 // and the index arrays are flat. Keep every snapshot independently writable.
 function copyForAction(source: GameState): GameState {
-  if (!source.story) return structuredClone(source);
-  const { tiles, players, ...rest } = source;
+  const { tiles, players, cities, units, events, ...rest } = source;
   return {
     ...structuredClone(rest),
+    events: events.map(eventSnapshot),
     tiles: tiles.map(t => ({ ...t })),
+    cities: cities.map(c => {
+      const city = { ...c, territory: c.territory.slice(), pendingRewardLevels: c.pendingRewardLevels.slice(),
+        claimedRewards: c.claimedRewards.slice() };
+      if (c.training) city.training = { ...c.training };
+      return city;
+    }),
+    units: units.map(u => {
+      const unit = { ...u };
+      if (u.carried) unit.carried = { ...u.carried };
+      if (u.navalTraining) unit.navalTraining = { ...u.navalTraining };
+      return unit;
+    }),
     players: players.map(({ explored, visible, ...player }) => ({
       ...structuredClone(player), explored: explored.slice(), visible: visible.slice(),
     })),
@@ -1782,6 +1821,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       } else {
         delete ship.navalTraining;
         ship.type = a.unitType;
+        if (s.options.quickMode === false) ship.deployedRound = s.round;
         exhaust(ship);
       }
       break;
@@ -1979,6 +2019,9 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       recordHostility(s, p.id, c.owner!);
       p.resources += getCityIncome(s, c.id);
       c.infiltratedRound = s.round;
+      // Snapshot before the spy leaves and before combat. Neither a hidden
+      // defender nor a casualty may be replaced by a new squad on this action.
+      const occupied = new Set(s.units.map(unit => tileAt(s, unit).id));
       const target = unitAt(s, c);
       if (target) {
         const attacker = { ...u!, hp: 5, maxHp: 5 };
@@ -1986,13 +2029,12 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         removeDead(s, u!);
       }
       s.units = s.units.filter((t) => t.id !== u!.id);
-      const spawnPriority = (tile: Tile) =>
-        tile.cityId === c.id ? 2 : Number(hasTerrainDefense(p, tile));
-      const tiles = c.territory
-        .map((id) => s.tiles[id])
-        .filter((t) => !unitAt(s, t))
-        .sort((a, b) => spawnPriority(b) - spawnPriority(a));
-      for (const tile of tiles.slice(0, Math.min(5, c.level)))
+      const tiles = c.territory.filter(id => !occupied.has(id))
+        .map(id => s.tiles[id])
+        .sort((a, b) => distance(c, a) - distance(c, b) ||
+          Number(hasTerrainDefense(p, b)) - Number(hasTerrainDefense(p, a)) || a.id - b.id)
+        .slice(0, guerrillaLimit(c.level));
+      for (const tile of tiles)
         s.units.push(
           freshUnit(s, p.id, isWater(tile) ? "pirate" : "dagger", tile, ""),
         );
@@ -2000,7 +2042,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         type: "info",
         player: p.id,
         at: c,
-        message: `渗透${c.name}，夺取收入并召集部队。`,
+        message: `渗透${c.name}，夺取收入。${tiles.length ? `召集 ${tiles.length} 支游击队。` : "城内没有集结空位。"}`,
       });
       break;
     }
@@ -2189,7 +2231,7 @@ export function getAvailableActions(
   const buildable = Object.values(BUILDINGS).filter(
     (b) => (!b.tech || hasTech(p, b.tech)) && b.cost <= spendable,
   );
-  for (const tileId of p.explored) {
+  for (const tileId of p.visible) {
     const t = s.tiles[tileId];
     if (t.resource) offer({ type: "HARVEST", tileId });
     if (t.owner === id) {

@@ -152,7 +152,7 @@ describe("可见行动与跨回合事件", () => {
     throw new Error("守军未按期交付");
   });
 
-  it("我方已探索地区可施工，视野外的外国建筑不触发动画或镜头", () => {
+  it("我方恢复视野后才可施工，视野外的外国建筑不触发动画或镜头", () => {
     const s = battlefield();
     const own = addCity(s, 5, 5, 0);
     own.borderExpanded = true;
@@ -161,6 +161,9 @@ describe("可见行动与跨回合事件", () => {
     Object.assign(s.tiles[field], { resource: "crop", owner: 0 });
     updateVisibility(s);
     expect(s.players[0].visible).not.toContain(field);
+    expect(applyAction(s, { type: "BUILD", tileId:field, building:"farm" }).ok).toBe(false);
+    addUnit(s, 0, "warrior", 6, 5);
+    updateVisibility(s);
     const { after } = play(s, { type: "BUILD", tileId: field, building: "farm" });
     expect(planStructurePlayback(s, after).structures.has(field)).toBe(true);
     s.currentPlayer = 1;

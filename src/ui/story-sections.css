@@ -41,7 +41,7 @@
   border-top: 1px solid var(--menu-edge);
 }
 .story-poll { border-color: #ffdc954d; }
-.story-poll-effect { margin-top: 5px; color: #f2e6ca; }
+.story-poll-effect { margin-top: 5px; color: inherit; }
 .story-relief { font-size: 14px; }
 .story-relief strong { color: var(--menu-brass); }
 .story-nation header { flex-wrap: wrap; }
@@ -54,4 +54,48 @@
   .story-opening .story-facts { grid-template-columns: minmax(0, 1fr); }
   .story-task .story-objective, .story-choices button { padding: 10px 12px; }
   .story-choices button { column-gap: 4px; }
+}
+
+/* Handwritten evidence is optional to reread and never blocks orders. */
+.dispatch {
+  margin-block: 14px;
+  border: 1px solid #e2d6bd;
+  border-radius: 13px;
+  background: var(--grain), linear-gradient(116deg, #fff9ec, #fffcf4);
+  padding-inline: clamp(12px, 2cqi, 20px);
+}
+.dispatch summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: #79501f;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.dispatch summary::-webkit-details-marker { display: none; }
+.dispatch summary small { color: #806840; margin-inline-start: auto; font-size: 12px; font-weight: 500; letter-spacing: .12em; }
+.dispatch summary svg:last-child { margin-inline-start: auto; transition: rotate .12s; }
+.dispatch summary small + svg { margin-inline-start: 2px; }
+.dispatch[open] summary svg:last-child { rotate: 180deg; }
+.story-transcript { padding-block: 9px 14px; border-top: 1px solid #d6c09978; line-height: 1.72; }
+.story-transcript > p { color: #5d5039; margin-block-end: 8px; }
+.story-transcript > div { display: flex; align-items: start; gap: 8px; margin-top: 6px; }
+.story-transcript > div > p { padding-top: 4px; }
+.story-transcript button { border-radius: 50%; padding: 1px; }
+.story-transcript b { color: var(--chrome-gilt); margin-inline-end: .7em; white-space: nowrap; }
+.story-transcript .story-face { width: 35px; border: 1px solid #dec391; }
+.story-archive { max-inline-size: 830px; margin: auto; }
+.story-archive .dispatch { margin-block: 7px; }
+.story-archive .story-history { padding-top: 10px; }
+.history-bulletin { padding: 8px 0 4px; color: var(--menu-muted); }
+.story-objective { background: #f2f6f1; border-color: #539680; border-radius: 3px 11px 11px 3px; }
+.story-choices button, .story-opening, .story-tide { border-radius: 12px; }
+.hero-keepsake { padding: 12px 15px; border-radius: 12px; background: #faf4e6; }
+.story-content .hero-keepsake h4 { color: #865823; margin-bottom: 4px; font-size: 16px; }
+.hero-keepsake p { color: #584d39; font-size: 15px; line-height: 1.8; }
+@container (max-width: 500px) {
+  .dispatch, .story-transcript { font-size: 14px; }
+  .story-transcript .story-face { width: 32px; }
 }

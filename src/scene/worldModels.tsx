@@ -28,6 +28,27 @@ export function WorldModelLibrary({ game, children }: { game: GameState; childre
     models.cities.keep(new Set(keys));
     return () => models.cities.keep(new Set());
   }, [models, game]);
+  useEffect(() => {
+    // A first pinch into the 64×64 survey should not need to sculpt every
+    // town in the same frame. Spread known, distant models across idle slices.
+    if (!window.requestIdleCallback || game.cities.length < 8) return;
+    const known = new Set(game.players[0].explored);
+    let index = 0;
+    const prepare = (idle: IdleDeadline) => {
+      const stop = performance.now() + 3;
+      while (index < game.cities.length && idle.timeRemaining() > 1 && performance.now() < stop) {
+        const city = game.cities[index++];
+        const id = city.y * game.options.size + city.x;
+        if (!known.has(id)) continue;
+        const { key, modelSet, color, level, capital, walls, layout } =
+          cityModel(city, game.players, game.options.seed, game.tiles[id].terrainVariant);
+        models.cities.get(key, true, () => MODEL_SETS[modelSet].city(color, level, capital, walls, layout, true));
+      }
+      if (index < game.cities.length) handle = window.requestIdleCallback(prepare);
+    };
+    let handle = window.requestIdleCallback(prepare);
+    return () => window.cancelIdleCallback(handle);
+  }, [models, game]);
   useEffect(() => () => models.plates.dispose(),[models]);
   return <Library.Provider value={models}>{children}</Library.Provider>;
 }

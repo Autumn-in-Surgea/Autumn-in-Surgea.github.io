@@ -22,9 +22,10 @@ import { getTerrainAssets } from "../nations/models";
 import { boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { SceneQuality } from "./SceneQuality";
 import {
-  alignShadowTarget, mapCameraDirection, mapCameraDistance, mapCameraOffset,
+  alignShadowTarget, boardFitZoom, mapCameraDirection, mapCameraOffset, openingFrame, openingScenery,
   shadowSpan, sunlightOffset, preferDistantModels, sceneryTileIds,
 } from "./boardView";
+import { Overview, planOverview } from "./Overview";
 import { knownTerrainHeight, terrainCapOffset } from "./terrainElevation";
 import { TerrainInlays } from "./TerrainInlays";
 import { hasFieldSurface, quietSurface } from "./boardStyle";
@@ -32,7 +33,7 @@ import { heroCaption, labelBand, planQuietLabels, quietPixelsPerTile, type Plate
 import { TerritoryBorders } from "./TerritoryBorders";
 import { CityTerritoryOutline } from "./CityTerritoryOutline";
 import { ShippingLanes } from "./ShippingLanes";
-import { TileScenery } from "./TileScenery";
+import { renderTileScenery } from "./TileScenery";
 import { PopulationFlights } from "./PopulationFlights";
 import { populationFlightSeconds } from "./populationFlightMotion";
 import { getPopulationFlights } from "../store/populationPlayback";
@@ -96,6 +97,7 @@ export interface GameSceneProps {
   onPlaybackDone?: (id: number) => void;
   resetKey: number;
   reducedMotion?: boolean;
+  replayRate?: 1 | 2;
   showCityDetails?: boolean;
   showResourceHints?: boolean;
   showVision?: boolean;
@@ -110,11 +112,7 @@ export interface GameSceneProps {
 }
 
 const mapViewAngles = new THREE.Spherical().setFromVector3(mapCameraOffset);
-const panCoastSeconds = 0.175;
-
-function boardFitZoom(width: number, height: number, side: number) {
-  return Math.min(width / (side * 1.5), height / (side * 1.13));
-}
+const panCoastSeconds = 0.125;
 
 // The story map is much wider than the shadow frustum. Keep the sunlight
 // parallel and move the frustum by whole tiles, so panning does not cause
@@ -129,7 +127,7 @@ function BoardSun({ animated, tiles, game, selected }: {
   const refresh = useRef({ until: 0, last: -Infinity });
   useLayoutEffect(() => {
     // Include the selection bounce and the last settling frame after a replay.
-    refresh.current.until = clock.time + 460;
+    refresh.current.until = clock.time + 395;
   }, [game, tiles, selected, animated, clock]);
   useFrame(({ camera, size }) => {
     const light = sun.current;
@@ -142,7 +140,7 @@ function BoardSun({ animated, tiles, game, selected }: {
     const moved = !point.equals(target.position) || span !== view.right;
     const time = refresh.current;
     // Idle ships, fish and windmills need fewer shadow redraws than moving pieces.
-    if (!moved && !animated && clock.time > time.until && clock.time - time.last < 80) return;
+    if (!moved && !animated && clock.time > time.until && clock.time - time.last < 140) return;
     time.last = clock.time;
     light.shadow.needsUpdate = true;
     target.position.copy(point);
@@ -169,20 +167,19 @@ function CameraRig({
   cityPanel,
   playbackStep,
   reducedMotion,
+  replayRate = 1,
   editor,
   boardShells,
   onReplayFocus,
   onDrag,
 }: Pick<
   GameSceneProps,
-  "game" | "resetKey" | "preview" | "selectedTile" | "playbackStep" | "reducedMotion" | "editor"
+  "game" | "resetKey" | "preview" | "selectedTile" | "playbackStep" | "reducedMotion" | "replayRate" | "editor"
 > & { cityPanel: boolean; boardShells: RefObject<THREE.Group | null>; onReplayFocus: (id: number) => void; onDrag: () => void }) {
   const { camera, gl, size } = useThree();
   const cameraControls = useRef<OrbitControls | null>(null);
   const seed = game.options.seed;
   const n = game.options.size;
-  const focus =
-    game.cities.find((city) => city.capitalOf === 0) ?? game.cities[0];
   const automaticPan = useRef<{
     from: THREE.Vector3;
     to: THREE.Vector3;
@@ -213,8 +210,9 @@ function CameraRig({
     // Track the pointer directly. Apply the inertial tail only after release.
     controls.enableDamping = false;
     controls.screenSpacePanning = true;
-    controls.panSpeed = 1;
-    controls.zoomSpeed = 1;
+    // Keep direct manipulation 1:1 on touchscreens. Give mouse drags a short extra reach.
+    controls.panSpeed = 1.12;
+    controls.zoomSpeed = 1.38;
     controls.zoomToCursor = true;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
@@ -224,6 +222,7 @@ function CameraRig({
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.maxZoom = 226;
     const choosePanAction = (event: PointerEvent) => {
+      controls.panSpeed = event.pointerType === "touch" || isEditor ? 1 : 1.12;
       if (event.pointerType === "touch") {
         const mode = editorInput.current?.mode;
         controls.touches.ONE = mode && mode !== "pan" ? null : THREE.TOUCH.PAN;
@@ -255,7 +254,7 @@ function CameraRig({
     }
     const disconnectGestures = bindBoardGestures(canvas, onDrag, (vx, vy) => {
       if (!(camera instanceof THREE.OrthographicCamera) || !canvas.clientWidth || !canvas.clientHeight) return;
-      const speedScale = Math.min(1, 1050 / Math.hypot(vx, vy));
+      const speedScale = Math.min(controls.panSpeed, 1650 / Math.hypot(vx, vy));
       const dx = vx * speedScale * (camera.right - camera.left) / (camera.zoom * canvas.clientWidth);
       const dy = vy * speedScale * (camera.top - camera.bottom) / (camera.zoom * canvas.clientHeight);
       right.setFromMatrixColumn(camera.matrix, 0);
@@ -287,17 +286,12 @@ function CameraRig({
   useLayoutEffect(() => {
     const controls = cameraControls.current;
     if (!controls) return;
-    const offset = (n - 1) / 2;
-    const overview = preview || isEditor;
-    const x = overview ? 0 : (focus?.x ?? offset) - offset;
-    const z = overview ? 0 : (focus?.y ?? offset) - offset;
+    const frame = openingFrame(game, size, !!preview || isEditor);
     automaticPan.current = null;
     coastVelocity.current.set(0, 0, 0);
-    controls.target.set(x, 0, z);
-    camera.position.copy(controls.target).addScaledVector(mapCameraDirection, mapCameraDistance(n));
-    camera.zoom = overview
-      ? boardFitZoom(size.width, size.height, n)
-      : Math.min(158, Math.max(52, Math.min(size.width / (size.width < size.height ? 4.95 : 8.2), size.height / 5.9)));
+    controls.target.copy(frame.target);
+    camera.position.copy(frame.position);
+    camera.zoom = frame.zoom;
     camera.updateProjectionMatrix();
     controls.update();
     camera.updateMatrixWorld();
@@ -355,7 +349,7 @@ function CameraRig({
       from,
       to: point,
       elapsed: 0,
-      duration: Math.min(0.78, 0.32 + from.distanceTo(point) * 0.032),
+      duration: Math.min(0.43, 0.16 + from.distanceTo(point) * 0.021),
       replayId,
     };
   }, [camera, n, resetKey, replayTile, replayId, onReplayFocus]);
@@ -402,7 +396,7 @@ function CameraRig({
         from,
         to: point,
         elapsed: 0,
-        duration: Math.min(0.36, 0.17 + from.distanceTo(point) * 0.025),
+        duration: Math.min(0.245, 0.105 + from.distanceTo(point) * 0.016),
       };
     }
   }, [selectedTile, cityPanel, preview, isEditor, n, camera, gl, replayTile, size.height, size.top]);
@@ -422,7 +416,8 @@ function CameraRig({
       velocity.multiplyScalar(retention);
     }
     if (pan) {
-      pan.elapsed = reducedMotion ? pan.duration : Math.min(pan.duration, pan.elapsed + step);
+      const rate = pan.replayId === undefined ? 1 : replayRate;
+      pan.elapsed = reducedMotion ? pan.duration : Math.min(pan.duration, pan.elapsed + Math.min(delta, .085) * rate);
       const progress = pan.elapsed / pan.duration;
       panStep.current.lerpVectors(pan.from, pan.to, easeInOut(progress));
       camera.position.add(panStep.current).sub(controls.target);
@@ -457,6 +452,13 @@ const labelPixelsPerTile = 246;
 const labelFontSize = { city: 36, health: boardNumberFontSize };
 const ignoreLabelRaycast = () => {};
 
+// Keep the fine strokes of small labels while still filtering minified
+// glyphs during a pan. This is one shared sprite shader for all plaques.
+function labelSampling(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
+    "diffuseColor *= texture2D(map, vMapUv, -0.72);");
+}
+
 interface LabelDetails {
   cityDetails?: CityNameplateDetails;
   cityBackgroundOpacity?: number;
@@ -476,7 +478,7 @@ function paintLabel(
   const canvas = texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   const size = kind === "feedback" ? style.size * 2 : labelFontSize[kind];
-  const font = `600 ${size}px ${style.font}`;
+  const font = kind === "health" && !heroName ? `700 ${size}px Arial, sans-serif` : `600 ${size}px ${style.font}`;
   ctx.font = font;
   // Glyph bounds are relative to the active baseline. Measure with the drawing baseline.
   ctx.textBaseline = "alphabetic";
@@ -527,7 +529,7 @@ function paintLabel(
   const y = (titleHeight + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
   if (kind === "health" || kind === "city") {
     ctx.lineJoin = "round";
-    ctx.lineWidth = kind === "health" && !heroName ? 7 : 1.5;
+    ctx.lineWidth = kind === "health" && !heroName ? 8 : 1.5;
     ctx.strokeStyle = kind === "health" ? "#182523" : "#0a211bbb";
     ctx.strokeText(text, x, y);
   }
@@ -622,7 +624,7 @@ function Label({
   const placed = useRef(false);
   useFrame(({ camera, size }, delta) => {
     if (!plate && cityAnchor && sprite.current)
-      sprite.current.center.lerp(cityAnchor, reducedMotion ? 1 : 1 - Math.exp(-22 * delta));
+      sprite.current.center.lerp(cityAnchor, reducedMotion ? 1 : 1 - Math.exp(-32 * delta));
     if (minimumTextPixels && sprite.current && camera instanceof THREE.OrthographicCamera && size.height > 0 && camera.zoom > 0) {
       // On small editor overviews only the capitals and current selection fit.
       sprite.current.visible = !plate?.hidden && (!hideUntilZoom || camera.zoom >= hideUntilZoom);
@@ -635,7 +637,7 @@ function Label({
       sprite.current.scale.set(texture.image.width * scale, texture.image.height * scale, 1);
       if (plate) {
         const c = sprite.current.center;
-        const speed = reducedMotion || !placed.current ? 1 : 1 - Math.exp(-24 * delta);
+        const speed = reducedMotion || !placed.current ? 1 : 1 - Math.exp(-34 * delta);
         c.x += (.5 - plate.x / sprite.current.scale.x - c.x) * speed;
         c.y += (.5 + plate.y / sprite.current.scale.y - c.y) * speed;
       } else if (placed.current && !cityAnchor) sprite.current.center.set(.5, .5);
@@ -672,6 +674,7 @@ function Label({
       <spriteMaterial
         ref={materialRef}
         map={texture}
+        onBeforeCompile={labelSampling}
         transparent
         toneMapped={false}
         depthWrite={false}
@@ -822,9 +825,12 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
   );
 }
 
+// One immutable frame for all visible squares. Passing a full board through
+// every scenery layer makes the development renderer diff it for each tile.
+const TileFrame = createContext<GameState | null>(null);
+
 const TileView = memo(function TileView({
   tile,
-  game,
   cuts,
   knownTiles,
   selected,
@@ -853,7 +859,6 @@ const TileView = memo(function TileView({
   onHover,
 }: {
   tile: Tile;
-  game: GameState;
   cuts?: RoadCuts;
   knownTiles: ReadonlySet<number>;
   selected: boolean;
@@ -881,6 +886,7 @@ const TileView = memo(function TileView({
   hovered: boolean;
   onHover: (id: number | null) => void;
 }) {
+  const game = useContext(TileFrame)!;
   const explored = knownTiles.has(tile.id);
   const surface = knownTerrainHeight(tile, explored);
   const cityLabelOffset = city && city.owner !== null && city.level >= 5 ? 0.34 : 0.27;
@@ -906,22 +912,11 @@ const TileView = memo(function TileView({
     onHover(null);
     glCursor("grab");
   };
-  const scenery = <TileScenery
-    game={game}
-    tile={tile}
-    occupied={occupied}
-    city={city}
-    tier={tier}
-    knownTiles={knownTiles}
-    simple={simple}
-    checkResourceAvailability={checkResourceAvailability}
-    showResourceHints={showResourceHints && !dimmed}
-    change={change}
-    pressAt={pressAt}
-    issuedAt={issuedAt}
-    surfaceY={surface + terrainCapOffset}
-    reducedMotion={reducedMotion}
-  />;
+  const scenery = explored && renderTileScenery({
+    game, tile, occupied, city, tier, knownTiles, simple, checkResourceAvailability,
+    showResourceHints: showResourceHints && !dimmed, change, pressAt, issuedAt,
+    surfaceY: surface + terrainCapOffset, reducedMotion,
+  });
   return (
     <group
       position={[tile.x - offset, 0, tile.y - offset]}
@@ -1413,6 +1408,7 @@ function World({
   onPlaybackDone,
   resetKey,
   reducedMotion = false,
+  replayRate = 1,
   showCityDetails = false,
   showResourceHints = true,
   showVision = false,
@@ -1469,7 +1465,8 @@ function World({
     }
   }, [preview, game, explored, selectedTile, selectedUnit, cityById]);
   const cityPanel = selectedTile !== null && selectedCity?.owner === 0 && game.tiles[selectedTile].cityId === selectedCity.id;
-  const shortLandscape = useThree(({ size }) => size.height < 360 && size.width > size.height);
+  const viewport = useThree(state => state.size);
+  const shortLandscape = viewport.height < 360 && viewport.width > viewport.height;
   const positionedBadges = useMemo(() => {
     if (!shortLandscape || !cityPanel || selectedTile === null) return badges;
     // A phone in landscape may only have 110px between both bars. Move
@@ -1479,18 +1476,29 @@ function World({
       ...badge, column: badge.column ?? -1.15, position: [badge.position[0], y, badge.position[2]],
     });
   }, [badges, game.tiles, cityPanel, selectedTile, shortLandscape]);
-  const [view, setView] = useState<{ ids: number[]; simple: boolean; band: ViewBand }>({
-    ids: [],
-    simple: false,
-    band: "field",
+  const [view, setView] = useState<{ ids: number[]; simple: boolean; band: ViewBand }>(() => {
+    const { ids, simple, zoom } = openingScenery(game, viewport, preview, explored);
+    return { ids, simple, band: labelBand(zoom) };
   });
+  const specialSites = useMemo(() => {
+    const occupied = new Set<number>();
+    if (!preview) for (const unit of game.units) {
+      if (isUnitVisible(game, unit, 0, visible)) occupied.add(unit.y * game.options.size + unit.x);
+    }
+    return occupied;
+  }, [game, preview, visible]);
+  const overview = useMemo(() => {
+    if (!view.simple) return;
+    return planOverview(game, explored, specialSites, playingStep?.structures,
+      showResourceHints && !preview && game.currentPlayer === 0 && game.status === "playing");
+  }, [game, view.simple, preview, specialSites, explored, playingStep, showResourceHints]);
   const scan = useRef({
     position: new THREE.Vector3(), projection: new THREE.Matrix4(),
     zoom: -1, width: 0, height: 0, dirty: true,
   });
   useLayoutEffect(() => {
     scan.current.dirty = true;
-  }, [game.tiles, explored]);
+  }, [game.tiles, explored, overview]);
   useFrame(({ camera, size }) => {
     const current = scan.current;
     // The overscan is much larger than this threshold. Refresh after camera
@@ -1499,12 +1507,13 @@ function World({
     const band = labelBand(camera.zoom);
     const zoomChanged = Math.abs(camera.zoom - current.zoom) > camera.zoom * 0.035 || simple !== view.simple || band !== view.band;
     const travel = camera.position.distanceToSquared(current.position) * camera.zoom ** 2;
-    if (!current.dirty && !zoomChanged && travel < 12 ** 2 &&
+    if (!current.dirty && !zoomChanged && travel < 24 ** 2 &&
       current.width === size.width && current.height === size.height) return;
     current.position.copy(camera.position);
     current.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     Object.assign(current, { zoom: camera.zoom, width: size.width, height: size.height, dirty: false });
-    const ids = sceneryTileIds(game.tiles, explored, offset, current.projection, simple);
+    const candidates = simple && overview ? overview.detailed : explored;
+    const ids = sceneryTileIds(game.tiles, candidates, offset, current.projection, simple);
     setView((old) =>
       old.simple === simple && old.band === band &&
       old.ids.length === ids.length &&
@@ -1532,13 +1541,15 @@ function World({
   const displayTiles = useMemo(
     () =>
       [...renderedIds]
+        .filter(id => !overview || overview.detailed.has(id) || movable.has(id) || targetTiles.has(id) ||
+          selectedTile === id || swapTargetTile === id || hoveredTile === id || editor?.invalid === id)
         .map((id) => game.tiles[id])
         .filter((t): t is Tile => !!t),
-    [renderedIds, game.tiles],
+    [renderedIds, game.tiles, overview, movable, targetTiles, selectedTile, swapTargetTile, hoveredTile, editor],
   );
   // Stable unit keys are intentionally independent of the decoration viewport.
   // Three.js culls offscreen geometry; moving units no longer remount at endpoints.
-  const playback = useBoardClock(game.options.seed);
+  const playback = useBoardClock(game.options.seed, replay ? replayRate : 1);
   // Track the selection above viewport culling. Panning back to this square,
   // changing zoom or swapping its mesh must not restart the spring.
   const pressAt = useMemo(() => selectedUnit === null && selectedTile !== null
@@ -1594,7 +1605,7 @@ function World({
       if (replay) seconds = Math.max(seconds, populationFlightSeconds(game));
     }
     // A separate pause gives each replayed action a beat, even for an instant change.
-    playbackDeadline.current = { id, end: combat.issuedAt + seconds * 1000, pause: replay ? 140 : 0 };
+    playbackDeadline.current = { id, end: combat.issuedAt + seconds * 1000, pause: replay && !reducedMotion ? 64 : 0 };
   }, [combat, game, playingStep, reducedMotion, replay, siegeStarts]);
   useFrame(() => {
     const deadline = playbackDeadline.current;
@@ -1655,6 +1666,7 @@ function World({
         boardShells={boardShells}
         selectedTile={selectedTile}
         cityPanel={cityPanel}
+        replayRate={replayRate}
         playbackStep={playbackStep}
         reducedMotion={reducedMotion}
         onReplayFocus={setFocusedReplayId}
@@ -1690,39 +1702,49 @@ function World({
         <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />
         {editor?.outline && <CityTerritoryOutline territory={editor.outline} explored={explored} size={game.options.size} />}
         {selectedCity && <CityTerritoryOutline territory={selectedCity.territory} explored={explored} size={game.options.size} />}
-        {displayTiles.map((tile) => (
-          <TileView
-            key={tile.id}
-            tile={tile}
-            game={game}
-            knownTiles={explored}
-            selected={selectedTile === tile.id || swapTargetTile === tile.id}
-            pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
-            reachable={movable.has(tile.id)}
-            targeted={targetTiles.has(tile.id) || editor?.invalid === tile.id}
-            onClick={onTileClick}
-            offset={offset}
-            simple={view.simple}
-            reducedMotion={reducedMotion}
-            showCityNames={!preview || !!editor}
-            showCityDetails={showCityDetails}
-            plate={plates?.cities.get(tile.id)}
-            occupied={occupied.has(tile.id)}
-            cityAnchor={tile.cityId ? cityNameplateAnchor(tile, game.options.size, occupied) : undefined}
-            editor={!!editor}
-            checkResourceAvailability={!preview && game.status === "playing" && game.currentPlayer === 0}
-            showResourceHints={showResourceHints}
-            dimmed={sightBrightness(tile.id, sight) < 1}
-            city={tile.cityId ? cityById.get(tile.cityId) : undefined}
-            cuts={tile.cityId ? cuts : undefined}
-            siegeStart={tile.cityId ? siegeStarts.get(tile.cityId) : undefined}
-            tier={buildingTiers[tile.id]}
-            change={playingStep?.structures.get(tile.id)}
-            issuedAt={combat.issuedAt}
-            hovered={!previewingSwap && hoveredTile === tile.id}
-            onHover={setHoveredTile}
-          />
-        ))}
+        {overview && <Overview game={game} batches={overview.batches} sight={sight} />}
+        <TileFrame.Provider value={game}>
+          {displayTiles.map((tile) => overview && !overview.detailed.has(tile.id) ? (
+            <group key={tile.id} position={[tile.x-offset,0,tile.y-offset]}>
+              <SquareOutline reducedMotion={reducedMotion}
+                kind={targetTiles.has(tile.id) || editor?.invalid === tile.id ? "target" :
+                  selectedTile === tile.id || swapTargetTile === tile.id ? "selection" :
+                  movable.has(tile.id) ? "reachable" : "hover"}
+                height={knownTerrainHeight(tile,explored.has(tile.id)) + .06} />
+            </group>
+          ) : (
+            <TileView
+              key={tile.id}
+              tile={tile}
+              knownTiles={explored}
+              selected={selectedTile === tile.id || swapTargetTile === tile.id}
+              pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
+              reachable={movable.has(tile.id)}
+              targeted={targetTiles.has(tile.id) || editor?.invalid === tile.id}
+              onClick={onTileClick}
+              offset={offset}
+              simple={view.simple}
+              reducedMotion={reducedMotion}
+              showCityNames={!preview || !!editor}
+              showCityDetails={showCityDetails}
+              plate={plates?.cities.get(tile.id)}
+              occupied={occupied.has(tile.id)}
+              cityAnchor={tile.cityId ? cityNameplateAnchor(tile, game.options.size, occupied) : undefined}
+              editor={!!editor}
+              checkResourceAvailability={!preview && game.status === "playing" && game.currentPlayer === 0}
+              showResourceHints={showResourceHints}
+              dimmed={sightBrightness(tile.id, sight) < 1}
+              city={tile.cityId ? cityById.get(tile.cityId) : undefined}
+              cuts={tile.cityId ? cuts : undefined}
+              siegeStart={tile.cityId ? siegeStarts.get(tile.cityId) : undefined}
+              tier={buildingTiers[tile.id]}
+              change={playingStep?.structures.get(tile.id)}
+              issuedAt={combat.issuedAt}
+              hovered={!previewingSwap && hoveredTile === tile.id}
+              onHover={setHoveredTile}
+            />
+          ))}
+        </TileFrame.Provider>
         {visibleUnits.map((record) => (
           <AnimatedUnit
             key={record.unit.id}

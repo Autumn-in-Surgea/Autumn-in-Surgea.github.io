@@ -139,7 +139,7 @@ export function roadLink(s: GameState, k: Knowledge, budget: number) {
         const player = s.players[k.player];
         if (next.owner !== null && next.owner !== k.player && !(free && player.peaceWith.includes(next.owner))) continue;
         if (blocksDevelopment(s, player, k.occupants.get(next.id))) continue;
-        if (!free && (!layers[cost+1] || isWater(next) || next.terrain === "mountain")) continue;
+        if (!free && (!layers[cost+1] || !k.visible.has(next.id) || isWater(next) || next.terrain === "mountain")) continue;
         first.set(next.id, step >= 0 || free ? step : next.id);
         layers[cost + Number(!free)].push(next);
       }

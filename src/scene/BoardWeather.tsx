@@ -30,9 +30,15 @@ export const fogMaterial = new THREE.ShaderMaterial({
       vec2 edge = abs(cell-.5);
       float line = smoothstep(.484,.5,max(edge.x,edge.y));
       float grain = floor(mist*9.)/9.;
-      vec3 shade = mix(vec3(.56,.692,.68),vec3(.94,.91,.73),mix(mist,grain,.52));
-      shade += step(.63,mist)*.022;
-      gl_FragColor = vec4(shade*(1.-.025*line),1.);
+      vec3 shade = mix(vec3(.59,.724,.70),vec3(.982,.927,.744),mix(mist,grain,.36));
+      // Thin, paired wash lines and registration dots belong to the paper,
+      // not to the terrain. Fade them before they get smaller than a pixel.
+      float fade = 1. - smoothstep(.02,.05,fwidth(cell.x));
+      float stroke = abs(abs(mist-.305)-.034)/max(fwidth(mist),.0001);
+      float ink = 1. - smoothstep(.08,1.15,stroke);
+      float pin = 1. - smoothstep(.01,.021,length(.5-edge));
+      shade += step(.63,mist)*.018;
+      gl_FragColor = vec4(shade*(1.-.032*line-fade*(.067*ink+.16*pin)),1.);
       #include <colorspace_fragment>
     }`,
 });

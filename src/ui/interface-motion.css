@@ -18,7 +18,7 @@
   translate: -50% -50%;
   border-radius: 50%;
   background-color: #caa773;
-  animation: interface-turn-ink 650ms cubic-bezier(.4, 0, .2, 1) both;
+  animation: interface-turn-ink 455ms cubic-bezier(.4, 0, .2, 1) both;
 }
 
 @keyframes interface-turn-ink {
@@ -29,7 +29,7 @@
 }
 
 .menu-page[data-window-motion] {
-  animation: interface-page-enter 235ms ease-out;
+  animation: interface-page-enter 164ms ease-out;
 }
 
 @keyframes interface-page-enter {
@@ -39,11 +39,11 @@
 }
 
 dialog[data-window-motion][open] {
-  animation: interface-dialog-enter 240ms ease-out;
+  animation: interface-dialog-enter 168ms ease-out;
 }
 
 dialog[data-window-motion][open]::backdrop {
-  animation: interface-backdrop-enter 125ms ease-out both;
+  animation: interface-backdrop-enter 88ms ease-out both;
 }
 
 @keyframes interface-dialog-enter {
@@ -61,7 +61,7 @@ dialog[data-window-motion][open]::backdrop {
   position: fixed;
   z-index: 49;
   inset: 0;
-  animation: interface-window-fade 135ms cubic-bezier(.24,.2,.36,1) both;
+  animation: interface-window-fade 94ms cubic-bezier(.24,.2,.36,1) both;
 }
 
 .interface-window-exit[data-surface="notice"] {
@@ -75,7 +75,7 @@ dialog[data-window-motion][open]::backdrop {
 }
 
 .interface-window-exit > .interface-window-snapshot[data-window-motion] {
-  animation: interface-window-retreat 135ms cubic-bezier(.23,.50,.30,1) both;
+  animation: interface-window-retreat 94ms cubic-bezier(.23,.50,.30,1) both;
 }
 
 @keyframes interface-window-fade {
@@ -90,7 +90,7 @@ dialog[data-window-motion][open]::backdrop {
 
 .tech-details,
 .hud-selection-title {
-  animation: interface-panel-reveal 185ms cubic-bezier(.2,1.55,.34,1);
+  animation: interface-panel-reveal 130ms cubic-bezier(.2,1.55,.34,1);
 }
 
 @keyframes interface-panel-reveal {

@@ -69,22 +69,7 @@ export class Plates {
     ctx.scale(scale,scale);
     paint(new Pen(ctx),art);
     if(art.kind==="resource" && art.hint) {
-      // Stroke only the outside contour; preserve the interior line weight.
-      const mask = document.createElement("canvas");
-      mask.width=canvas.width;
-      mask.height=canvas.height;
-      const edge = mask.getContext("2d")!;
-      // Keep contact shadows out of the selection rim.
-      edge.drawImage(canvas,0,0);
-      edge.globalCompositeOperation="destination-in";
-      edge.drawImage(canvas,0,0);
-      edge.drawImage(canvas,0,0);
-      edge.globalCompositeOperation="source-in";
-      edge.fillStyle="#fff4bd";
-      edge.fillRect(0,0,mask.width,mask.height);
-      ctx.globalCompositeOperation="destination-over";
-      ctx.globalAlpha=.48;
-      for(let i=0;i<8;i++) ctx.drawImage(mask,1.0*Math.cos(i*Math.PI/4),1.0*Math.sin(i*Math.PI/4),120,100);
+      outlineResource(ctx, canvas);
     }
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
@@ -100,4 +85,33 @@ export class Plates {
     this.sheet.dispose();
     this.span.dispose();
   }
+}
+
+// Rasterise the rim only once per resource, behind all its shapes together.
+// Suppress low-alpha cast shadows. A fine keyline keeps the warm white edge
+// readable against snow, ripe crops and the brightest shore tiles.
+function outlineResource(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) {
+  const mask = document.createElement("canvas");
+  mask.width = canvas.width;
+  mask.height = canvas.height;
+  const edge = mask.getContext("2d")!;
+  edge.drawImage(canvas, 0, 0);
+  edge.globalCompositeOperation = "destination-in";
+  edge.drawImage(canvas, 0, 0);
+  edge.drawImage(canvas, 0, 0);
+  edge.globalCompositeOperation = "source-in";
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  function rim(radius: number, color: string, opacity: number) {
+    edge.fillStyle = color;
+    edge.fillRect(0, 0, mask.width, mask.height);
+    ctx.globalAlpha = opacity;
+    for (let i = 0; i < 16; i++) {
+      const angle = Math.PI * i / 8;
+      ctx.drawImage(mask, radius * Math.cos(angle), radius * Math.sin(angle), 120, 100);
+    }
+  }
+  rim(2.75, "#fffef2", .97);
+  rim(3.55, "#385d55", .31);
+  ctx.restore();
 }

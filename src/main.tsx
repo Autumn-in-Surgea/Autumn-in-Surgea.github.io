@@ -5,7 +5,7 @@ import "./styles/main.css";
 import "./styles/campaign.css";
 import { initializePwa } from "./pwa/register";
 
-initializePwa();
+if (!window.surgea) initializePwa();
 
 const root = document.getElementById("root")!;
 
@@ -56,7 +56,7 @@ class ErrorBoundary extends React.Component<
     return this.state.error ? (
       <main className="fatal">
         <h1>加载失败</h1>
-        <p>画面遇到异常。自动存档仍保留在浏览器中。</p>
+        <p>画面遇到异常。自动存档仍保留在本机。</p>
         <pre>{this.state.error}</pre>
         <button onClick={() => location.reload()}>重新载入</button>
       </main>

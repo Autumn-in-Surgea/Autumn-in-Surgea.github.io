@@ -15,7 +15,7 @@
   padding-inline-end: 8px;
   border-inline-end: 1px solid var(--hud-rule);
   font-size: 16px;
-  color: #f4e5bf;
+  color: #224c43;
 }
 .selection-detail-grid {
   display: flex;
@@ -115,7 +115,7 @@
 .unit-trait-dialog::backdrop { background: #070e1736; }
 .unit-trait-card { padding: 7px 10px 11px; }
 .unit-trait-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.unit-trait-card h2 { margin: 0; color: #f8e4b8; font-size: 16px; }
+.unit-trait-card h2 { margin: 0; color: #215044; font-size: 16px; }
 .unit-trait-card button {
   display: grid;
   min-inline-size: 32px;
@@ -206,8 +206,8 @@
   font-size: 13px;
   color: var(--hud-muted);
 }
-.city-stat-grid svg { color: #ecaf57; }
-.city-stat-grid > div:nth-child(2) svg { color: #89d5bf; }
+.city-stat-grid svg { color: #ae6c18; }
+.city-stat-grid > div:nth-child(2) svg { color: #197863; }
 .city-stat-grid > div:nth-child(3) svg { color: var(--hud-icon); }
 .city-stat-grid dd { margin: 0; font-size: 19px; font-weight: 700; }
 .city-stat-grid .city-slots {

@@ -239,6 +239,11 @@ export default function MapEditor({ onClose }: { onClose: () => void }) {
   }, [cancel, cityId, publish, redo, save, undo]);
 
   function exportFile() {
+    if (window.surgea) {
+      void window.surgea.exportFile("surgea-story-map", serializeDraft(current.current))
+        .catch(() => setFeedback("无法导出地图，请检查本机存储空间。"));
+      return;
+    }
     const url = URL.createObjectURL(new Blob([serializeDraft(current.current)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -275,10 +280,12 @@ export default function MapEditor({ onClose }: { onClose: () => void }) {
     overview();
   }
 
-  async function importFile(file: File) {
+  async function importFile(file?: File) {
     try {
-      if (file.size > MAX_SAVE_BYTES) throw new Error(`地图文件上限 ${MAX_SAVE_BYTES / 1_000_000} MB。`);
-      replaceDraft(deserializeDraft(await file.text()), "地图草稿");
+      if (!file && !window.surgea) return fileInput.current?.click();
+      if (file && file.size > MAX_SAVE_BYTES) throw new Error(`地图文件上限 ${MAX_SAVE_BYTES / 1_000_000} MB。`);
+      const raw = file ? await file.text() : await window.surgea!.choose("map");
+      if (raw !== null) replaceDraft(deserializeDraft(raw), "地图草稿");
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "地图无法载入。");
     }
@@ -322,7 +329,7 @@ export default function MapEditor({ onClose }: { onClose: () => void }) {
               event.currentTarget.value = "";
               if (file) void importFile(file);
             }} />
-          <button type="button" title="导入地图" aria-label="导入地图" onClick={() => fileInput.current?.click()}>
+          <button type="button" title="导入地图" aria-label="导入地图" onClick={() => void importFile()}>
             <Upload aria-hidden size={17} /><span>导入地图</span>
           </button>
           <button type="button" title="导出地图" aria-label="导出地图" onClick={exportFile}>

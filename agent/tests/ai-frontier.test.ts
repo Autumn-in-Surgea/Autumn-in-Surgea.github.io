@@ -83,9 +83,9 @@ describe("early expansion", () => {
     const rider = addUnit(s,0,"rider",5,5);
     const rival = addUnit(s,1,"warrior",6,5);
     rival.hp = 1;
-    addCity(s,8,5);
+    addCity(s,7,5);
     updateVisibility(s);
-    const village = 5 * s.options.size + 8;
+    const village = 5 * s.options.size + 7;
     expect(s.players[0].explored).not.toContain(village);
     const result = turn(s);
     expect(result.actions.slice(0,2)).toEqual([

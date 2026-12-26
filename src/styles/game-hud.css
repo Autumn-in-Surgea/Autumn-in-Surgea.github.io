@@ -1,15 +1,15 @@
 .app.is-playing {
-  --hud-bar-height: clamp(48px, 6.25dvh, 56px);
-  --hud-rule: var(--menu-brass);
+  --hud-bar-height: clamp(54px, 7dvh, 62px);
+  --hud-rule: #b6c9be;
   --hud-ink: var(--menu-ink);
   --hud-muted: var(--menu-muted);
-  --hud-icon: var(--menu-brass);
+  --hud-icon: #216656;
   --hud-content-width: min(100%, 1040px);
   --hud-top-inset: env(safe-area-inset-top, 0px);
   --hud-bottom-inset: env(safe-area-inset-bottom, 0px);
   --hud-command-icon-size: 22px;
   --hud-key-border: var(--menu-edge);
-  --hud-panel: linear-gradient(120deg, #1c4338, #102f28 66%, #112e25);
+  --hud-panel: linear-gradient(120deg, #fffef9, #f9fcf9 65%, #f4f8f4);
   --hud-left: max(4px, env(safe-area-inset-left));
   --hud-right: max(4px, env(safe-area-inset-right));
   font-variant-numeric: lining-nums tabular-nums;
@@ -34,9 +34,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: clamp(46px, 6dvh, 54px);
   padding-top: var(--hud-top-inset);
-  border-bottom: 1px solid #a98c55;
-  box-shadow: 0 2px 6px #0005;
-  background: linear-gradient(#262c31, #171c21);
+  border-bottom: 1px solid #bdcfc3;
+  box-shadow: 0 2px 6px #2c55451c;
+  background: #fffefa;
 }
 .hud-statbar[data-story=true] {
   grid-template-columns: minmax(0, 1fr) clamp(246px, 25vw, 385px) auto;
@@ -58,7 +58,7 @@
   white-space: nowrap;
   line-height: 1.1;
 }
-.hud-stat + .hud-stat { border-inline-start: 1px solid #ffffff20; }
+.hud-stat + .hud-stat { border-inline-start: 1px solid #dce5df; }
 .hud-stat strong {
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -73,9 +73,9 @@
   flex: none;
 }
 .hud-round-value { display: flex; align-items: baseline; gap: 3px; }
-.hud-stat > span, .hud-round-value > span { font-size: 14px; color: #cccecc; }
+.hud-stat > span, .hud-round-value > span { font-size: 14px; color: #526d64; }
 .hud-stat .hud-country { max-width: 7em; overflow: hidden; text-overflow: ellipsis; color: var(--chrome-gilt); font-weight: 700; }
-.hud-stat .hud-yield { font-size: clamp(14px, 1.9cqi, 17px); color: #a5e1b9; }
+.hud-stat .hud-yield { font-size: clamp(14px, 1.9cqi, 17px); color: #17674b; }
 @container (max-width: 820px) {
   .hud-stat .hud-country { display: none; }
 }
@@ -90,11 +90,11 @@
   flex: none;
   gap: clamp(2px, .6cqi, 5px);
 }
-.hud-yield[data-negative="true"] { color: #ffb59f; }
-.hud-stars svg { color: #ffcb54; }
+.hud-yield[data-negative="true"] { color: #aa3a32; }
+.hud-stars svg { color: #da9322; }
 .hud-stat .hud-crest { width: 34px; height: 36px; }
 .hud-crest img { filter: drop-shadow(0 2px 1px var(--chrome-deep)); }
-button.hud-stat:hover:not(:disabled) { background: #ffffff10; }
+button.hud-stat:hover:not(:disabled) { background: #2676570d; }
 button.hud-stat:disabled { opacity: 1; }
 .hud-stat:focus-visible { outline-offset: -2px; }
 button.hud-stars[data-overspend="true"] { box-shadow: inset 0 -2px #f2b8a1; }
@@ -107,20 +107,20 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   justify-content: center;
   gap: 6px;
   padding: 0;
-  border-left: 1px solid #ffffff21;
+  border-left: 1px solid #dce5df;
   color: var(--hud-ink);
   font-size: 14px;
   line-height: 1;
 }
 .hud-settings svg { color: var(--hud-icon); }
-.hud-settings:hover { background-color: #ffffff0d; }
+.hud-settings:hover { background-color: #26765711; }
 .hud-statbar :is(button:focus-visible) { outline-offset: -2px; }
 .hud-command-bar {
   bottom: 0;
   padding-bottom: var(--hud-bottom-inset);
-  border-top: 1px solid var(--chrome-brass);
-  background: var(--grain), var(--hud-panel);
-  box-shadow: 0 -2px 7px #061f1a59, inset 0 2px #fff1;
+  border-top: 1px solid var(--hud-rule);
+  background: var(--hud-panel);
+  box-shadow: 0 -2px 7px #153b3025, inset 0 2px #fff1;
 }
 .hud-command-inner {
   display: grid;
@@ -147,32 +147,34 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   position: relative;
   grid-auto-rows: max-content;
   padding-block: 1px;
-  border-radius: 3px;
+  border-radius: 9px;
 }
 .hud-command-inner > .hud-action[aria-pressed="true"] {
   color: var(--chrome-gilt);
-  background: linear-gradient(transparent,#e9bb6326);
+  background: linear-gradient(transparent,#1d705329);
   box-shadow: inset 0 -2px var(--chrome-brass);
 }
 .hud-command-inner > .hud-action[aria-pressed="false"],
-.hud-command-inner > .hud-action[aria-pressed="false"] svg { color: #c1cec8; }
+.hud-command-inner > .hud-action[aria-pressed="false"] svg { color: #536a60; }
 .hud-command-inner > .hud-end-turn {
-  color: #28281b;
-  background: var(--metal);
-  border: 1px solid #ffdfa5;
-  box-shadow: inset 0 0 0 2px #dcb776, inset 0 0 0 3px #79551f8a;
+  color: #fffdf1;
+  background: var(--menu-selected);
+  border: 1px solid #125b49;
+  box-shadow: inset 0 1px #fff4, 0 2px #0c4237;
 }
 .hud-command-inner > .hud-end-turn[data-upgrade="true"] {
-  background: linear-gradient(#b6edc8, #7fc89e); color: #103529; border-color: #cef6ce; box-shadow: inset 0 0 0 2px #537e6a;
+  background: var(--metal); color: #443419; border-color: #cd993d; box-shadow: inset 0 1px #ffeeaf, 0 2px #a17a39;
 }
 .hud-selection-inner .hud-action {
-  border-radius: 3px;
+  border-radius: 9px;
   border-color: var(--hud-key-border);
   background: var(--menu-button);
   box-shadow: 0 2px var(--chrome-deep);
 }
 .hud-selection-inner .hud-action[data-variant="accent"] {
   color: #fff8ea;
+  --hud-muted: #f2edda;
+  --hud-icon: #ffe7ae;
   background: var(--menu-selected);
   box-shadow: inset 0 0 0 2px var(--menu-inset);
 }
@@ -214,7 +216,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
 .hud-action:focus-visible, .hud-end-turn:focus-visible,
 .hud-selection-close:focus-visible, .hud-selection-details:focus-visible { outline-offset: -2px; }
 .hud-action-icon-row { display: flex; align-items: center; gap: 3px; }
-.hud-action-badge { display: flex; align-items: center; font-size: 12px; color: #efd395; }
+.hud-action-badge { display: flex; align-items: center; font-size: 12px; color: #885d1a; }
 .hud-action-badge .cost { color: inherit; font-size: inherit; padding: 0 3px; }
 .hud-command-inner .hud-mail .hud-action-badge {
   min-width: 18px;
@@ -225,7 +227,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   color: #fff9eb;
   background: #9e4033;
 }
-.hud-action-secondary { color: #e9d09e; font-size: 11px; font-weight: 600; }
+.hud-action-secondary { color: #885d1a; font-size: 11px; font-weight: 600; }
 .hud-action-upkeep { color: var(--hud-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
 
 .hud-drawer-stack {
@@ -249,20 +251,20 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   position: relative;
   z-index: 1;
   padding: 2px var(--hud-right) 0 var(--hud-left);
-  border-top: 1px solid var(--chrome-brass);
+  border-top: 1px solid var(--hud-rule);
   border-bottom: 1px solid var(--chrome-rule);
   background: var(--hud-panel);
   opacity: 0;
   transform: translate3d(0, 14px, 0);
-  transition: transform 120ms cubic-bezier(.3, 0, .65, 1),
-    opacity 120ms ease-out;
+  transition: transform 84ms cubic-bezier(.3, 0, .65, 1),
+    opacity 84ms ease-out;
 }
 .hud-selection[data-open="true"] {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   pointer-events: auto;
-  transition: transform 215ms cubic-bezier(.16, 1.58, .35, 1),
-    opacity 110ms ease-out;
+  transition: transform 150ms cubic-bezier(.16, 1.58, .35, 1),
+    opacity 77ms ease-out;
 }
 .hud-selection-inner {
   display: grid;
@@ -334,7 +336,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   display: grid;
   place-items: center;
   margin: 2px 0;
-  border-radius: 3px;
+  border-radius: 9px;
 }
 .hud-selection-details {
   grid-area: details;
@@ -343,7 +345,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   margin-inline: 5px;
   border-top: 1px solid #d0b78361;
   color: var(--hud-ink);
-  background: #04181254;
+  background: #ecf2ed;
 }
 
 .hud-feedback {
@@ -357,13 +359,13 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   justify-content: center;
   padding-inline: var(--hud-left) var(--hud-right);
   line-height: 1.2;
-  color: #f2e7cb;
-  background: #102e25;
+  color: #30574b;
+  background: #fffdf4;
   border-block: 1px solid var(--chrome-rule);
   font-size: 13px;
   pointer-events: auto;
   transform: translateX(-50%);
-  transition: bottom 150ms var(--motion-enter);
+  transition: bottom 105ms var(--motion-enter);
 }
 .hud-drawer-stack:has(.hud-selection[data-open="true"]) .hud-feedback {
   bottom: 100%;
@@ -378,7 +380,7 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   gap: 5px;
   margin: 0;
   padding: 4px 6px;
-  color: #f6efdd;
+  color: #114531;
   background: #61a78931;
   font-size: 12px;
   white-space: nowrap;
@@ -386,8 +388,8 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   border: 1px solid #96bfaa83;
 }
 .hud-combat-side[data-enemy="true"] {
-  color: #fff0db;
-  background: #a5615b50;
+  color: #882c21;
+  background: #d4745824;
   border-color: #b88574a8;
 }
 .hud-combat-side dt { font-weight: 700; }
@@ -485,3 +487,16 @@ button.hud-stars:hover, button.hud-stars:focus-visible { background: #c5ae7c24; 
   .hud-selection-details[data-unit] .selection-detail-grid > div { gap: 2px; padding-inline-end: 2px; }
   .hud-selection-details[data-unit] dd { font-size: 12px; }
 }
+
+.hud-command-inner > .hud-end-turn:not([data-upgrade="true"]) > svg { color: #ffdfa3; }
+.hud-command-inner > .hud-end-turn:disabled { opacity: .74; }
+.hud-command-inner > .hud-fast-replay { background: #46685f; }
+.hud-command-inner > .hud-fast-replay[aria-pressed="true"] {
+  background: #24594e;
+  box-shadow: inset 0 0 0 2px #e3bf74;
+}
+.hud-command-inner > .hud-fast-replay[aria-pressed="true"] > svg { fill: #ffdfa3; }
+.hud-statbar .hud-stat:not(.hud-stars) > svg:not(.hud-crest) { color: var(--hud-icon); }
+.hud-statbar .hud-stars > svg { color: #e4a420; stroke: #a26609; stroke-width: .7px; }
+.hud-statbar .hud-crest img { filter: drop-shadow(0 1px 1px #1f48353d); }
+.hud-selection[data-open="true"] { box-shadow: 0 -3px 12px #20423313; }

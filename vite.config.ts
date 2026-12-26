@@ -21,8 +21,8 @@ export default defineConfig({
         start_url: "./",
         scope: "./",
         display: "standalone",
-        background_color: "#0c231e",
-        theme_color: "#0c231e",
+        background_color: "#f8f7f0",
+        theme_color: "#f8f7f0",
         categories: ["games", "strategy"],
         icons: [
           {

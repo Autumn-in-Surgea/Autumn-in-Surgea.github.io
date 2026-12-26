@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, MapPinned } from "lucide-react";
-import { TECHNOLOGIES } from "../game";
+import { getSpendableStars, TECHNOLOGIES } from "../game";
 import type { GameState } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
 import { getHeroUnitName, HEROES, HERO_IDS } from "../game/story/heroes";
@@ -35,12 +35,15 @@ export function StoryOpening({ game }: { game: GameState }) {
           <dl className="story-facts">
             <div><dt>首都</dt><dd>{capital?.name} · {capital?.level} 级</dd></div>
             <div><dt>辖区</dt><dd>{cities.length} 城</dd></div>
-            <div><dt>国库</dt><dd>{player.resources} 星</dd></div>
+            <div><dt>国库</dt><dd>{player.resources} 星
+              {getSpendableStars(game, 0) < player.resources && <span className="opening-spendable">可用 {getSpendableStars(game, 0)}</span>}
+            </dd></div>
             {player.peaceWith.length > 0 && <div><dt>和约</dt><dd>{player.peaceWith.map(id => game.players[id].name).join("、")}</dd></div>}
             {game.options.mode === "score" && <div><dt>计分</dt><dd>五国同分开局</dd></div>}
           </dl>
         </div>
         <dl>
+          <div><dt>建议</dt><dd>{campaign.advice}</dd></div>
           <div><dt>人物</dt><dd>{units.map(getHeroUnitName).join("、")}</dd></div>
           {player.technologies.length > 0 && <div><dt>科技</dt><dd>{player.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、")}</dd></div>}
         </dl>

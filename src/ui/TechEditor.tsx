@@ -151,6 +151,10 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
     save({ ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, requires } : n) }, category);
   }
   function download() {
+    if (window.surgea) {
+      void window.surgea.exportFile("surgea-technology", serializeTechDraft(draft)).catch(() => setFailed(true));
+      return;
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([serializeTechDraft(draft)], { type: "application/json" }));
     link.download = "西陆经略-科技树草稿.json";

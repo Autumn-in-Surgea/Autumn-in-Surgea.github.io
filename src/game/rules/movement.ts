@@ -12,7 +12,7 @@ export function getMovement(s: GameState, u: Unit): number {
   return UNITS[u.type].movement + heroMoveBonus(s, u, skill(u, "water"));
 }
 
-const roadTile = (t: Tile) => t.road || !!t.cityId || t.building === "bridge";
+export const roadTile = (t: Tile) => t.road || !!t.cityId || t.building === "bridge";
 
 // Ground troops travel on the bridge deck. Ships stay in the channel.
 export function travelsByWater(unit: Unit, tile: Tile) {

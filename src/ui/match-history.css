@@ -16,7 +16,7 @@
 .match-history-actions .secondary, .match-history-entry .secondary {
   min-height: 44px;
   padding: 5px 13px;
-  border-radius: 4px;
+  border-radius: 9px;
   gap: 6px;
   white-space: nowrap;
 }
@@ -36,7 +36,7 @@
   list-style: none;
 }
 .match-history-entry {
-  --match-danger: #ffb7a0;
+  --match-danger: #a74734;
   --match-rule: 1px solid color-mix(in srgb, var(--menu-edge) 60%, transparent);
   position: relative;
   display: grid;
@@ -45,7 +45,7 @@
   gap: 6px 12px;
   background: color-mix(in srgb, var(--menu-field) 72%, transparent);
   border: 1px solid var(--menu-edge);
-  border-radius: 5px;
+  border-radius: 12px;
   padding: 14px 16px 2px;
   color: var(--menu-ink);
   font-variant-numeric: tabular-nums;
@@ -82,7 +82,7 @@
 }
 .menu-page[data-menu-surface] .match-continue.secondary:hover:not(:disabled) { background: var(--chrome-raised); }
 /* Let the board summary act as a single large target without nesting controls. */
-.match-continue::after { content: ""; position: absolute; inset: 0; border-radius: 5px; }
+.match-continue::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 /* A filter on the button would shrink the stretched target on pointer-down. */
 .menu-page[data-menu-surface] button.match-continue:active { filter: none; }
 .match-history-entry:has(.match-continue:active) { filter: brightness(.92); }
@@ -189,3 +189,6 @@
   block-size: 1px;
   opacity: 0;
 }
+
+.match-revisions { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 12px; }
+.match-revisions small { flex: 1 0 100%; color: var(--menu-muted); }

@@ -40,7 +40,7 @@ export function bindBoardGestures(
 
   function sample(event: PointerEvent) {
     const time = event.timeStamp;
-    while (panSamples.length > 1 && time - panSamples[0].time > 85) panSamples.shift();
+    while (panSamples.length > 1 && time - panSamples[0].time > 70) panSamples.shift();
     panSamples.push({ x: event.clientX, y: event.clientY, time });
   }
 
@@ -148,8 +148,8 @@ export function bindBoardGestures(
         const start = panSamples[0];
         const duration = last.time - start.time;
         const pause = event.timeStamp - last.time;
-        if (duration >= 8 && pause < 140) {
-          const speed = 1 - Math.max(0, pause - 45) / 95;
+        if (duration >= 8 && pause < 105) {
+          const speed = 1 - Math.max(0, pause - 32) / 73;
           onPanRelease((last.x - start.x) * speed * 1000 / duration, (last.y - start.y) * speed * 1000 / duration);
         }
       }

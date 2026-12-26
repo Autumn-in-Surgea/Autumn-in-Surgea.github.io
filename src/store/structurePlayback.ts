@@ -59,16 +59,15 @@ export function planStructurePlayback(before: GameState, after: GameState) {
   if (before === after) return { structures, structureDuration };
   const wasVisible = new Set(before.players[0].visible);
   const wasExplored = new Set(before.players[0].explored);
-  const visible = new Set(after.players[0].visible);
-  // A home order can change a surveyed farm, road or city outside troop
-  // sight. Only the live field of view can reveal an opponent's construction.
-  const observed = before.currentPlayer === 0 && after.currentPlayer === 0
-    ? after.players[0].explored.filter(id => {
-      const tile = after.tiles[id];
-      return tile.owner === 0 || (tile.owner === null && tile.road) ||
-        (visible.has(id) && (wasVisible.has(id) || !wasExplored.has(id)));
-    })
-    : after.players[0].visible.filter(id => wasVisible.has(id) || !wasExplored.has(id));
+  // Returning to a surveyed tile must not replay an unseen construction.
+  // A local demolition can contract the issuing unit's own reachable area.
+  const observed = new Set(after.players[0].visible.filter(id => wasVisible.has(id) || !wasExplored.has(id)));
+  if (before.currentPlayer === 0 && after.currentPlayer === 0) {
+    for (const id of wasVisible) {
+      const tile = before.tiles[id];
+      if (tile.owner === 0 || (tile.owner === null && tile.road)) observed.add(id);
+    }
+  }
   const oldTiers = buildTileTiers(before.cities, before.tiles.length);
   const newTiers = buildTileTiers(after.cities, after.tiles.length);
   const oldCities = new Map(before.cities.map(city => [city.id, city]));

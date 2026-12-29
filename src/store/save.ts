@@ -740,6 +740,9 @@ export function deserializeGame(raw: string): GameState {
   // (including unopened lighthouses) and derive contacts from current sources.
   const sight = sightByPlayer(state);
   for (const player of state.players) {
+    // Only migrate Nosta's former default. Preserve all custom save colours.
+    if (player.civilization === "nosta" && player.color.toLowerCase() === "#ffbc21")
+      player.color = getNation("nosta")!.color;
     player.visible = sight[player.id];
     if (player.explored.length === state.tiles.length) continue;
     const known = new Set(player.explored);

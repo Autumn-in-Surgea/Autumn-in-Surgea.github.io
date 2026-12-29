@@ -1,4 +1,6 @@
-import type { BufferGeometry } from "three";
+import { Color, type BufferGeometry } from "three";
+import { NATIONS } from "../nations/registry";
+import { setMiniatureColor } from "./miniature";
 
 interface CityMeshes {
   near?: BufferGeometry;
@@ -6,15 +8,25 @@ interface CityMeshes {
   users: number;
 }
 
-// Finish each new mesh once, before upload. Bring masonry and window
-// shadows closer in value while keeping saturated tiles and roofs distinct.
+// Read the same linear RGB values as the miniature vertex buffers. Never
+// apply the stone wash or window tint to faction enamel on a roof or flag.
+function rgb(r: number, g: number, b: number) {
+  return Math.round(r * 255) << 16 | Math.round(g * 255) << 8 | Math.round(b * 255);
+}
+const enamel = new Set(NATIONS.map(({ color }) => {
+  const { r, g, b } = setMiniatureColor(new Color(), color);
+  return rgb(r, g, b);
+}));
+
 function finishCity(mesh: BufferGeometry) {
   const colors = mesh.getAttribute("color");
   if (!colors) return mesh;
   for (let i = 0; i < colors.count; i++) {
     const r = colors.getX(i), g = colors.getY(i), b = colors.getZ(i);
-    if (b > g * 1.5 && b > r * 1.09) {
-      colors.setXYZ(i, .082 + .56*r, .062 + .64*g, .44 + .42*b);
+    if (enamel.has(rgb(r, g, b))) {
+      colors.setXYZ(i, .01 + .85*r, .01 + .85*g, .01 + .85*b);
+    } else if (b > g * 1.5 && b > r * 1.09) {
+      colors.setXYZ(i, .075 + .56*r, .082 + .64*g, .15 + .6*b);
     } else if ((g > r * 1.4 && b > r * 1.25) || (r > g * 2.1 && r > b * 1.8 && r > .31)) {
       colors.setXYZ(i, .03 + .83*r, .02 + .8*g, .008 + .76*b);
     } else {

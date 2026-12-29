@@ -73,7 +73,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
   const [fastReplay, setFastReplay] = useState(false);
   useEffect(() => { if (!aiBusy) setFastReplay(false); }, [aiBusy]);
   const [presentedResult, setPresentedResult] = useState<string | null>(null);
-  const [selectionRequest, setSelectionRequest] = useState(0);
+  const [selectionRequest, setSelectionRequest] = useState<{ id: number; trainingTile?: number }>({ id: 0 });
   // A replay can move a previously selected opponent away from the selected tile.
   const selection = useMemo(() => requestedUnit && selectedTile !== null
     ? game.units.find(unit => unit.id === requestedUnit &&
@@ -141,7 +141,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
       unit.y * game.options.size + unit.x === tileId)) return;
     select(tileId, kind === "upgrade" ? null : unitId);
     setAimedOrder(null);
-    setSelectionRequest((request) => request + 1);
+    setSelectionRequest(({ id }) => ({ id: id + 1, trainingTile: kind === "training" ? tileId : undefined }));
   }, [busy, game, select]);
   const perform = useCallback((action: Action) => {
     if (action.type === "END_TURN" && pendingUpgrade) {
@@ -321,7 +321,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         fastReplay={fastReplay}
         onToggleReplay={reducedMotion ? undefined : () => setFastReplay(fast => !fast)}
         selectedUnit={selection}
-        selectionRequest={selectionRequest}
+        selectionRequest={selectionRequest.id}
+        openTraining={selectionRequest.trainingTile === selectedTile}
         upgradePending={!!pendingUpgrade}
         game={game}
         onCommand={perform}
@@ -353,7 +354,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
             setPanel(null);
             setAimedOrder(null);
             select(tileId, unitId);
-            setSelectionRequest(request => request + 1);
+            setSelectionRequest(({ id }) => ({ id: id + 1 }));
           }}
         />
       )}

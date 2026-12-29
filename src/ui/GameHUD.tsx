@@ -17,6 +17,7 @@ interface Props {
   fastReplay?: boolean;
   onToggleReplay?: () => void;
   selectionRequest: number;
+  openTraining?: boolean;
   selectedUnit?: Unit;
   upgradePending: boolean;
   game: GameState;
@@ -32,7 +33,7 @@ interface Props {
 }
 
 export function GameHUD({
-  selectionRequest, selectedUnit, upgradePending, game, onCommand, onTech, onDiplomacy,
+  selectionRequest, openTraining, selectedUnit, upgradePending, game, onCommand, onTech, onDiplomacy,
   onSettings, onStars, onStory, onNextUnit, hasDestinations, target, fastReplay, onToggleReplay,
 }: Props) {
   const {
@@ -148,6 +149,7 @@ export function GameHUD({
             <div className="hud-selection-inner">
               {selection && (
                 <SelectionControls key={`${selection.tileId}-${selection.unit?.id}-${selection.request}`}
+                  openTraining={openTraining}
                   game={selection.game}
                   tileId={selection.tileId}
                   unit={selection.unit}

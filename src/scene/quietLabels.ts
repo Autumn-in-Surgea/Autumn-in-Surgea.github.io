@@ -23,7 +23,7 @@ export function heroCaption(unit: Unit) {
 }
 
 export function showBoardHealth(unit: Unit, hp = unit.hp) {
-  return !!unit.heroId || hp !== unit.maxHp;
+  return unit.type === "raft" || !!unit.heroId || hp !== unit.maxHp;
 }
 
 // Coordinates in the plane of the orthographic camera, in tile widths.
@@ -127,7 +127,8 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
     const h = .153 * scale;
     const short = { w, h, expanded: false };
     const full = name && { w: w + (name.length * .11 + .055) * scale, h: h + .022, expanded: true };
-    if (band === "overview" && !picked && unit.hp === unit.maxHp) {
+    // A raft's full HP is set by its passenger, so even the compact view needs the number.
+    if (band === "overview" && !picked && unit.hp === unit.maxHp && unit.type !== "raft") {
       units.set(unit.id, { x: 0, y: 0, expanded: false, hidden: true });
       continue;
     }

@@ -411,13 +411,14 @@ function CombatSide({ game, unit, incoming, enemy = false }: {
 }
 
 export function SelectionControls({
-  game, tileId, unit, city, target, busy = false, onCommand, hasDestinations, onSelectCity, onLocate, onHero,
+  game, tileId, unit, city, target, busy = false, openTraining, onCommand, hasDestinations, onSelectCity, onLocate, onHero,
 }: {
   game: GameState;
   tileId: number;
   unit?: Unit | null;
   city?: City | null;
   target?: Unit | null;
+  openTraining?: boolean;
   busy?: boolean;
   hasDestinations: boolean;
   onSelectCity: () => void;
@@ -527,7 +528,7 @@ export function SelectionControls({
     (explored && tile.owner === 0 && !player.visible.includes(tileId) ? "没有视野，暂不能开发" : null);
   const choices = selectedCity?.owner === 0 ? getUpgradeRewards(selectedCity) : [];
   const armorUpkeep = getUnitUpkeep(game, { type: "giant" });
-  const [trainingTab, setTrainingTab] = useState(false);
+  const [trainingTab, setTrainingTab] = useState(!!openTraining && !!selectedCity?.training);
   const rewardsOpen = choices.length > 0 && (!trainingTab || commands.length === 0);
   const warning = actionStatus && commands.length > 0 && !rewardsOpen;
 
@@ -581,7 +582,8 @@ export function SelectionControls({
       {selectedCity ? (
         <CityReadout game={game} city={selectedCity} crest={crest} onLocate={busy ? undefined : onLocate} />
       ) : (
-        <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
+        <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined}
+          data-raft={unitVisible?.type === "raft" && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
           {!preview && (unitVisible && !unitVisible.heroId ?
             <span className="hud-piece">
               <UnitPortrait nation={nation?.id} type={unitVisible.type} color={boardColorForOwner(game.players, unitVisible.owner)} />{crest}
@@ -639,7 +641,7 @@ function selectionDetails(
     return (
       <>
         <Details rows={[
-          [unit.heroId ? def.name : "特性", <UnitTraits skills={traits} heroId={unit.heroId} />],
+          [unit.heroId ? UNITS[unit.carried?.type ?? unit.type].name : "特性", <UnitTraits skills={traits} heroId={unit.heroId} />],
           ...(promotion ? [promotion] : []),
         ]} />
         <Details rows={[

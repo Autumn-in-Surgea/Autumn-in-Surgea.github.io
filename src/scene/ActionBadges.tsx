@@ -1,164 +1,19 @@
-import { BOARD_FACILITY_SCALE, cityRoofHeight } from "./buildingVisualTier";
-import { BOARD_UNIT_SCALE } from "./unitMetrics";
-import { pawnOffset } from "./boardStyle";
 import { useRef } from "react";
 import type { RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Award, ChevronsUp, Clock3, Compass, Flag, RotateCcw } from "lucide-react";
 import { Matrix4, Vector3 } from "three";
-import { validateAction } from "../game/rules/engine";
-import { VETERAN_KILLS_REQUIRED } from "../game/data/config";
-import type { GameState, Unit } from "../game/types";
-import { getHeroUnitName } from "../game/story/heroes";
-import { terrainHeight } from "./models";
-import { factionForOwner } from "../nations/registry";
-import { MODEL_SETS } from "./factionModels";
+import type { MapBadge, OpenBadge } from "./mapOrders";
+import { OrderMark } from "./OrderMark";
 import "./actionBadges.css";
 
-export type BadgeAction = "upgrade" | "capture" | "promote" | "examine" | "reactivate";
-export type OpenBadge = (
-  tileId: number,
-  action: BadgeAction,
-  unitId?: string,
-) => void;
-
-export type MapBadge = {
-  tileId: number;
-  position: [number, number, number];
-  column?: number;
-} & (
-  | { action: "upgrade"; cityName: string; unitId?: undefined }
-  | { action: "capture"; cityName: string; unitId: string }
-  | { action: "promote" | "examine" | "reactivate"; unitName: string; unitId: string }
-  | { action: "training"; cityName: string; unitId?: undefined }
-);
+export { getMapBadges } from "./mapOrders";
+export type { BadgeAction, MapBadge, OpenBadge } from "./mapOrders";
 
 const badgeKey = ({ tileId, action }: MapBadge) => `${tileId}:${action}`;
-const compactZoom = 27;
-
-const badgeStyles = {
-  upgrade: { icon: ChevronsUp, title: "升级" },
-  capture: { icon: Flag, title: "占领" },
-  promote: { icon: Award, title: "晋升" },
-  examine: { icon: Compass, title: "探索" },
-  reactivate: { icon: RotateCcw, title: "激活" },
-} as const;
-
-export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
-  if (
-    game.status !== "playing" ||
-    game.players[0].eliminated
-  )
-    return [];
-  const canAct = showActions && game.currentPlayer === 0;
-  const size = game.options.size;
-  const offset = (size - 1) / 2;
-  const visible = new Set(game.players[0].visible);
-  const garrisons = new Map(
-    game.units
-      .filter((unit) => unit.owner === 0)
-      .map((unit) => [unit.y * size + unit.x, unit]),
-  );
-  const cityBadges = new Map<number, MapBadge>();
-  const trainingBadges = new Map<number, MapBadge>();
-  const unitBadges: MapBadge[] = [];
-  const roofClearance = new Map<number, number>();
-
-  function unitPosition(tileId: number, unit: Unit): MapBadge["position"] {
-    const tile = game.tiles[tileId];
-    const garrisonShift = pawnOffset(game, tile);
-    const { modelSet } = factionForOwner(game.players, unit.owner);
-    // Keep action badges above the carving, including units garrisoning a tall city.
-    return [
-      unit.x - offset + garrisonShift,
-      terrainHeight(tile) + Math.max(MODEL_SETS[modelSet].labelHeight(unit.type,unit.heroId,unit.companionId) * BOARD_UNIT_SCALE + 0.34, roofClearance.get(tileId) ?? 0),
-      unit.y - offset + garrisonShift,
-    ];
-  }
-
-  for (const city of game.cities) {
-    const tileId = city.y * size + city.x;
-    if (!visible.has(tileId)) continue;
-    const floor = terrainHeight(game.tiles[tileId]);
-    const x = city.x - offset;
-    const z = city.y - offset;
-    const unit = garrisons.get(tileId);
-    const clearance = city.owner !== null && city.level >= 5
-      ? cityRoofHeight(city.level) * BOARD_FACILITY_SCALE + .13 : 1.05;
-    if (city.owner !== null && city.level >= 5) roofClearance.set(tileId, clearance);
-    const cityTop: MapBadge["position"] = [x - 0.12, floor + clearance, z - 0.12];
-    if (city.owner === 0 && city.training) {
-      const top = unit ? Math.max(cityTop[1], unitPosition(tileId, unit)[1]) : cityTop[1];
-      trainingBadges.set(tileId, {
-        action: "training", tileId, cityName: city.name,
-        position: [cityTop[0], top, cityTop[2]],
-      });
-    }
-    if (!canAct) continue;
-    if (city.owner === 0 && city.pendingRewardLevels.length > 0) {
-      cityBadges.set(tileId, {
-        action: "upgrade",
-        tileId,
-        cityName: city.name,
-        position: cityTop,
-      });
-    } else if (
-      city.owner !== 0 &&
-      unit &&
-      !validateAction(game, { type: "CAPTURE", unitId: unit.id })
-    ) {
-      cityBadges.set(tileId, {
-        action: "capture",
-        tileId,
-        cityName: city.name,
-        unitId: unit.id,
-        position: unitPosition(tileId, unit),
-      });
-    }
-  }
-  if (!canAct) return [...trainingBadges.values()];
-  const groups = new Map<number, MapBadge[]>();
-  for (const badge of cityBadges.values()) groups.set(badge.tileId, [badge]);
-  for (const [tileId, unit] of garrisons) {
-    if (!visible.has(tileId)) continue;
-    const append = (action: "promote" | "examine" | "reactivate") => {
-      const badge: MapBadge = {
-        action, tileId, unitId: unit.id,
-        unitName: getHeroUnitName(unit),
-        position: unitPosition(tileId, unit),
-      };
-      unitBadges.push(badge);
-      const group = groups.get(tileId);
-      if (group) group.push(badge);
-      else groups.set(tileId, [badge]);
-    };
-    if (unit.upkeep === "reactivation") {
-      // Keep the one-turn deadline visible even when the player has to raise the fee.
-      append("reactivate");
-      continue;
-    }
-    if (unit.kills >= VETERAN_KILLS_REQUIRED && !unit.veteran &&
-      !validateAction(game, { type: "PROMOTE", unitId: unit.id })) append("promote");
-    if (game.tiles[tileId].ruin &&
-      !validateAction(game, { type: "EXAMINE", unitId: unit.id })) append("examine");
-  }
-  for (const [tileId, actions] of groups) {
-    const training = trainingBadges.get(tileId);
-    if (actions.length === 1 && !training) continue;
-    const [x, y, z] = actions[0].position;
-    const height = Math.max(y, training?.position[1] ?? y, ...actions.map(badge => badge.position[1]));
-    const position: MapBadge["position"] = [x, height, z];
-    actions.forEach((badge, index) => {
-      badge.position = position;
-      badge.column = actions.length === 1 ? -0.85 : index * 2 - (actions.length - 1);
-    });
-    if (training) {
-      training.position = position;
-      training.column = actions.length === 1 ? 0.85 : actions.length + 0.45;
-    }
-  }
-  return [...cityBadges.values(), ...unitBadges, ...trainingBadges.values()];
-}
+const descriptions = {
+  upgrade: "选择升级奖励", promote: "可晋升老兵", capture: "可占领", examine: "可探索遗迹", harvest: "可采集海星",
+  logging: "正在伐木", training: "正在训练", refitting: "正在改装",
+};
 
 export interface MapBadgesProps {
   badges: MapBadge[];
@@ -166,51 +21,23 @@ export interface MapBadgesProps {
 }
 
 export function MapBadgeLayer({
-  badges,
-  badgeElements,
-  onOpen,
-  reducedMotion,
-}: MapBadgesProps & { onOpen?: OpenBadge; reducedMotion?: boolean }) {
+  badges, badgeElements, onOpen,
+}: MapBadgesProps & { onOpen?: OpenBadge }) {
   return (
-    <div
-      className="map-action-layer"
-      data-reduced-motion={reducedMotion || undefined}
-    >
-      {badges.map((badge) => {
-        const key = badgeKey(badge);
-        const setMarker = (element: HTMLElement | null) => {
-          if (element) badgeElements.current.set(key, element);
-          else badgeElements.current.delete(key);
-        };
-        if (badge.action === "training") return (
-          <span key={key} ref={setMarker} className="map-action-badge" data-action="training"
-            role="img" aria-label={`${badge.cityName}正在训练`}>
-            <span className="map-action-tag"><Clock3 aria-hidden="true" size={15} strokeWidth={2.1} /></span>
-          </span>
-        );
+    <div className="map-action-layer">
+      {badges.map(badge => {
         const { tileId, action, unitId } = badge;
-        const { icon: Icon, title } = badgeStyles[action];
-        const label = badge.action === "upgrade" ? `选择${badge.cityName}的升级奖励`
-          : badge.action === "capture" ? `查看占领${badge.cityName}的单位`
-          : badge.action === "promote" ? `查看可晋升老兵的${badge.unitName}`
-          : badge.action === "examine" ? `查看可探索遗迹的${badge.unitName}`
-          : `查看待重新激活的${badge.unitName}`;
-        return (
-          <button
-            key={key}
-            type="button"
-            className="map-action-badge"
-            data-action={action}
-            aria-label={label}
-            ref={setMarker}
-            onClick={() => onOpen?.(tileId, action, unitId)}
-          >
-            <span className="map-action-tag">
-              <Icon aria-hidden="true" size={16} strokeWidth={2.5} />
-              <span>{title}</span>
-            </span>
-          </button>
-        );
+        const key = badgeKey(badge);
+        return <button type="button" key={key} className="map-action-badge" data-action={action}
+          data-phase={badge.remaining !== undefined ? "working" : "ready"}
+          aria-label={`${badge.cityName ?? badge.unitName ?? ""}${action === "training" && badge.remaining === 0 ? "等待交付" : descriptions[action]}`}
+          ref={el => {
+            if (el) badgeElements.current.set(key, el);
+            else badgeElements.current.delete(key);
+          }}
+          onClick={() => onOpen?.(tileId, action, unitId)}>
+          <OrderMark badge={badge}/>
+        </button>;
       })}
     </div>
   );
@@ -232,7 +59,7 @@ export function projectMapBadge(
     Math.abs(screen.z) > 1
   )
     return false;
-  screen.x = ((screen.x + 1) * size.width) / 2 + (badge.column ?? 0) * (compact ? 18 : 36);
+  screen.x = ((screen.x + 1) * size.width) / 2 + (badge.column ?? 0) * (compact ? 11.5 : 17);
   screen.y = ((1 - screen.y) * size.height) / 2;
   return true;
 }
@@ -243,7 +70,9 @@ export function MapBadgePositions({
   badges,
   badgeElements,
   renderedIds,
-}: MapBadgesProps & { renderedIds: Set<number> }) {
+}: MapBadgesProps & {
+  renderedIds: Set<number>;
+}) {
   const point = useRef(new Vector3());
   const matrix = useRef(new Matrix4());
   const previous = useRef({
@@ -276,7 +105,7 @@ export function MapBadgePositions({
       width: size.width,
       height: size.height,
     });
-    const compact = camera.zoom < compactZoom;
+    const compact = camera.zoom < 57;
     for (const badge of badges) {
       const element = badgeElements.current.get(badgeKey(badge));
       if (!element) {

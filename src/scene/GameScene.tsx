@@ -1474,16 +1474,6 @@ function World({
   }, [preview, game, explored, selectedTile, selectedUnit, cityById]);
   const cityPanel = selectedTile !== null && selectedCity?.owner === 0 && game.tiles[selectedTile].cityId === selectedCity.id;
   const viewport = useThree(state => state.size);
-  const shortLandscape = viewport.height < 360 && viewport.width > viewport.height;
-  const positionedBadges = useMemo(() => {
-    if (!shortLandscape || !cityPanel || selectedTile === null) return badges;
-    // A phone in landscape may only have 110px between both bars. Move
-    // the selected city's badge beside its roof, keeping grouped badges apart.
-    const y = terrainHeight(game.tiles[selectedTile]) + .36;
-    return badges.map((badge): typeof badge => badge.tileId !== selectedTile ? badge : {
-      ...badge, column: badge.column ?? -1.15, position: [badge.position[0], y, badge.position[2]],
-    });
-  }, [badges, game.tiles, cityPanel, selectedTile, shortLandscape]);
   const [view, setView] = useState<{ ids: number[]; simple: boolean; band: ViewBand }>(() => {
     const { ids, simple, zoom } = openingScenery(game, viewport, preview, explored);
     return { ids, simple, band: labelBand(zoom) };
@@ -1680,7 +1670,7 @@ function World({
         onReplayFocus={setFocusedReplayId}
       />
       <MapBadgePositions
-        badges={positionedBadges}
+        badges={badges}
         badgeElements={badgeElements}
         renderedIds={renderedIds}
       />
@@ -1951,7 +1941,6 @@ export default function GameScene(props: GameSceneProps) {
               badges={badges}
               badgeElements={badgeElements}
               onOpen={props.onActionBadge}
-              reducedMotion={props.reducedMotion}
             />
           )}
         </Suspense>

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { UNITS, type City, type GameState, type Unit } from "../../src/game";
+import { applyAction, UNITS, type City, type GameState, type Unit } from "../../src/game";
 import { NATIONS } from "../../src/nations/registry";
 import { SelectionControls } from "../../src/ui/SelectionControls";
 import { rosterColumns, rosterRows, rosterSlots } from "../../src/ui/roster";
@@ -71,4 +71,32 @@ it("keeps wounded passengers' health in naval refit previews ahead of the disban
   const html = orders(game, 14, undefined, raft);
   expect(html.match(/生命 8\/15/g)).toHaveLength(3);
   expect(html).toMatch(/data-piece="scout".*data-piece="bomber".*解散/s);
+});
+
+it("names a raft by its passenger from boarding until a refit is delivered", () => {
+  const start = battlefield();
+  const artillery = addUnit(start, 0, "catapult", 1, 1);
+  Object.assign(start.tiles[14], { terrain: "shallow", building: "port" });
+  const game = applyAction(start, { type: "MOVE", unitId: artillery.id, to: 14 }).state;
+  const raft = game.units[0];
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮兵（木筏）<');
+  raft.navalTraining = { unitType: "bomber", orderedRound: 1, readyRound: 4, paidStars: UNITS.bomber.cost };
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮兵（木筏）<');
+  delete raft.navalTraining;
+  raft.type = "bomber";
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮舰<');
+});
+
+it("keeps the passenger visible in combat and hero selections only while the raft is visible", () => {
+  const game = battlefield();
+  const ally = addUnit(game, 0, "archer", 2, 1);
+  const raft = addUnit(game, 1, "raft", 3, 1);
+  game.tiles[15].terrain = "shallow";
+  raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
+  expect(orders(game, 14, undefined, ally, raft)).toContain("国民步兵（木筏）");
+  raft.heroId = "mio";
+  expect(orders(game, 15, undefined, raft)).toContain("朝雾澪（木筏）");
+  game.players[0].visible = [14];
+  expect(orders(game, 15, undefined, raft)).not.toContain("朝雾澪");
+  expect(orders(game, 14, undefined, ally, raft)).not.toContain("朝雾澪");
 });

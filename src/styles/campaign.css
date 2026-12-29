@@ -68,7 +68,7 @@
 }
 .menu-page .new-setup .civilization-grid--free { grid-template-columns: repeat(6,minmax(0,1fr)); }
 .menu-page .new-setup .nation-picker .civ-card {
-  --deep-ink: color-mix(in srgb, var(--civ) 47%, #152b2b);
+  --deep-ink: color-mix(in srgb, var(--civ) 38%, #152b2b);
   min-width: 0;
   justify-content: end;
   padding: 8px 0 10px;

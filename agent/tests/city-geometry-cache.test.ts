@@ -1,12 +1,26 @@
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute } from "three";
 import { expect, it, vi } from "vitest";
+import { NATIONS } from "../../src/nations/registry";
 import { CityGeometryCache } from "../../src/scene/cityGeometryCache";
+import { setMiniatureColor } from "../../src/scene/miniature";
 
 function mesh() {
   const geometry = new BufferGeometry();
   vi.spyOn(geometry, "dispose");
   return geometry;
 }
+
+it("keeps the five colours of enamel on the same hue as flags after the masonry wash", () => {
+  const cache = new CityGeometryCache();
+  const inks = NATIONS.map(n => setMiniatureColor(new Color(), n.boardColor));
+  const build = () => mesh().setAttribute("color", new Float32BufferAttribute(inks.flatMap(c => c.toArray()), 3));
+  const colors = cache.get("roofs", false, build).getAttribute("color");
+  inks.forEach((ink, i) => {
+    const roof = new Color().fromBufferAttribute(colors, i);
+    expect(roof.getHSL({ h: 0, s: 0, l: 0 }).h).toBeCloseTo(ink.getHSL({ h: 0, s: 0, l: 0 }).h, 3);
+    expect(roof.getHSL({ h: 0, s: 0, l: 0 }).s).toBeGreaterThan(.65);
+  });
+});
 
 it("softens light and dark masonry once per model, retaining the blue roof", () => {
   const cache = new CityGeometryCache();

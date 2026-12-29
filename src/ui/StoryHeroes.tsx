@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { ChevronRight, Eye, Footprints, Heart, LocateFixed, Sparkles } from "lucide-react";
-import { getUnitSightTiles, isUnitVisible, UNITS } from "../game";
+import { getUnitSightTiles, isUnitVisible } from "../game";
 import type { GameState, HeroId } from "../game/types";
-import { findHeroUnit, getHeroSkill, getHeroStatus, HEROES, HERO_IDS } from "../game/story/heroes";
+import { findHeroUnit, getHeroSkill, getHeroStatus, getUnitRoleName, HEROES, HERO_IDS } from "../game/story/heroes";
 import { keepsakes } from "../game/story/dispatches";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
@@ -79,7 +79,7 @@ export function StoryHeroes({ game, id, onChange, onLocate, busy }: HeroTabs & {
             <div className="hero-nation">
               {nation && <NationEmblem nation={nation} />}
               {nation?.name}
-              {unit && <span>· {UNITS[unit.type].name}</span>}
+              {unit && <span>· {getUnitRoleName(unit)}</span>}
             </div>
             <h3>{hero.name}</h3>
             <p>{hero.role}</p>

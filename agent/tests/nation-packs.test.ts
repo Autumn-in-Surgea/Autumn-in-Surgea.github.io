@@ -3,7 +3,8 @@ import { TECHNOLOGIES, UNITS } from "../../src/game";
 import { MODEL_SETS } from "../../src/nations/models";
 import { NATIONS, getNation } from "../../src/nations/registry";
 import { boardColorForOwner } from "../../src/scene/factionModels";
-import { battlefield } from "./helpers";
+import { deserializeGame, serializeGame } from "../../src/store/save";
+import { battlefield, newGame } from "./helpers";
 
 describe("nation resource packs", () => {
   it("gives each selectable nation its own emblem, board color and first-contact copy", () => {
@@ -22,6 +23,17 @@ describe("nation resource packs", () => {
     }
     game.players[0].civilization = "neutral";
     expect(boardColorForOwner(game.players, 0)).not.toBe(game.players[0].color);
+  });
+
+  it("restores current faction colours on the board and HUD, retaining a custom rival's ink", () => {
+    const game = newGame({ civilization: "nosta", scenario: "free" });
+    game.players[0].color = "#ffbc21";
+    game.players[1].color = "#623487";
+    const { players } = deserializeGame(serializeGame(game));
+    expect(players[0].color).toBe(getNation("nosta")!.color);
+    expect(players[0].color).toBe(boardColorForOwner(players, 0));
+    expect(players[0].color).not.toBe(game.players[0].color);
+    expect(players[1].color).toBe(game.players[1].color);
   });
 
   it.each(NATIONS)("registers offline assets and a valid opening for $name", nation => {

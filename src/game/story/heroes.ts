@@ -69,10 +69,16 @@ export function findHeroUnit(s: GameState, id: HeroId): Unit | undefined {
   return s.units.find(u => u.heroId === id || u.companionId === id);
 }
 
-export function getHeroUnitName(unit: Pick<Unit, "type" | "heroId" | "companionId">): string {
-  if (!unit.heroId) return UNITS[unit.type].name;
+export function getUnitRoleName(unit: Pick<Unit, "type" | "carried">, name?: string): string {
+  // Refitted ships also keep their passenger for landing, but have their own identity.
+  if (unit.type === "raft" && unit.carried) return `${name ?? UNITS[unit.carried.type].name}（${UNITS.raft.name}）`;
+  return name ?? UNITS[unit.type].name;
+}
+
+export function getHeroUnitName(unit: Pick<Unit, "type" | "carried" | "heroId" | "companionId">): string {
+  if (!unit.heroId) return getUnitRoleName(unit);
   const name = HEROES[unit.heroId].name;
-  return unit.companionId ? `${name} × ${HEROES[unit.companionId].name}` : name;
+  return getUnitRoleName(unit, unit.companionId ? `${name} × ${HEROES[unit.companionId].name}` : name);
 }
 
 export function getHeroSkill(s: GameState, id: HeroId): Pick<Hero, "skill" | "description"> {

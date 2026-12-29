@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../../src/game/data/config";
 import { NATIONS } from "../../src/nations/registry";
 import { Pen } from "../../src/scene/atlas/pen";
-import { OrthographicCamera, Vector3 } from "three";
+import { Color, OrthographicCamera, Vector3 } from "three";
 import { mapCameraOffset } from "../../src/scene/boardView";
 import { project } from "../../src/scene/atlas/iso";
 import { hub, millScale } from "../../src/scene/atlas/works";
@@ -34,6 +34,21 @@ function draw(art: Plate) {
 }
 
 describe("地图矢量图层", () => {
+  it("阵营标色不与物产和农田的颜料混淆", () => {
+    const art: Plate[] = (["crop", "ore", "animal", "fish", "fruit", "starfish"] as const)
+      .map(type => ({ kind:"resource", type }));
+    art.push({ kind:"facility", nation:"nosta", type:"farm", tier:3, color:"#000000" });
+    const swatches = new Set(art.flatMap(draw).flat().filter((v): v is string =>
+      typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)));
+    const vector = (hex: string) => new Vector3(...new Color(hex).convertLinearToSRGB().toArray());
+    expect(swatches.size).toBeGreaterThan(20);
+    for (const nation of NATIONS) {
+      const ink = vector(nation.boardColor);
+      const nearest = Math.min(...Array.from(swatches, color => vector(color).distanceTo(ink)));
+      expect(nearest, nation.name).toBeGreaterThan(.11);
+    }
+  });
+
   it("伐木场前两次到账各减少一棵树，完整林地不变", () => {
     for (const { id: nation } of NATIONS) for (const layout of [0,1,2,3]) {
       const forest = { kind:"forest", nation, layout, layer:"developed" } as const;

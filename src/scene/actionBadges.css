@@ -1,133 +1,36 @@
 .map-action-layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
+  position:absolute; inset:0; overflow:hidden; pointer-events:none;
 }
-.map-action-badge {
-  --badge-ink: #ffe2a1;
-  --badge-fill: #17392e;
-  --badge-edge: #d2aa61;
-  position: absolute;
-  visibility: hidden;
-  translate: -50% -100%;
-  display: grid;
-  place-items: center;
-  min-height: 32px;
-  padding: 0 2px 5px;
-  background: transparent;
-  color: var(--badge-ink);
-  border-radius: 10px;
-  line-height: 1;
+button.map-action-badge {
+  --face:#fff9df;
+  --ink:#184d46;
+  --diameter:30px;
+  position:absolute;
+  visibility:hidden;
+  translate:-50% -50%;
+  display:grid;
+  place-items:center;
+  width:34px; height:34px;
+  padding:0; min-height:0;
+  border:0; border-radius:50%;
+  background:transparent;
+  color:var(--ink);
+  pointer-events:auto;
 }
-button.map-action-badge { pointer-events: auto; }
-.map-action-badge[data-action="capture"] {
-  --badge-ink: #bef2cc;
-  --badge-fill: #12382b;
-  --badge-edge: #86b796;
-}
-.map-action-badge[data-action="promote"] {
-  --badge-ink: #eedcff;
-  --badge-fill: #312d38;
-  --badge-edge: #b79aca;
-}
-.map-action-badge[data-action="examine"] {
-  --badge-ink: #dbe8ee;
-  --badge-fill: #222d32;
-  --badge-edge: #88a2b1;
-}
-.map-action-badge[data-action="reactivate"] {
-  --badge-ink: #ffc4a2;
-  --badge-fill: #422b22;
-  --badge-edge: #be8965;
-}
-.map-action-badge[data-action="training"] {
-  --badge-ink: #f2dfab;
-  --badge-fill: #132f27f2;
-  --badge-edge: #ab9469;
-  min-height: 0;
-  padding: 0 2px 4px;
+.map-action-badge[data-phase=working] {
+  --ink:#fffbee; --face:#183f4a;
 }
 .map-action-tag {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 7px 4px 5px;
-  border: 1.5px solid var(--badge-edge);
-  border-radius: 4px;
-  background: var(--badge-fill);
-  box-shadow:
-    inset 0 1px 0 #fff2,
-    0 2px 4px #242b2940;
-  font-size: var(--font-size-small);
-  font-weight: 700;
-  white-space: nowrap;
-  transform-origin: 50% 100%;
-  animation: map-action-arrive 217ms ease-out,
-    map-action-float 2.25s 217ms var(--motion-ease) infinite;
-  transition:
-    scale 182ms cubic-bezier(.21,1.8,.36,1),
-    box-shadow 112ms var(--motion-ease),
-    border-color 112ms var(--motion-ease);
+  width:var(--diameter); height:var(--diameter);
+  display:grid; place-items:center;
+  position:relative;
+  background:var(--face);
+  border-radius:50%;
+  box-sizing:border-box; border:1.5px solid #174a40;
+  box-shadow:0 0 0 1px #fffbe1,0 2px 3px #203a3266;
 }
-.map-action-tag::after {
-  content: "";
-  position: absolute;
-  left: calc(50% - 3px);
-  bottom: -4px;
-  width: 6px;
-  height: 6px;
-  rotate: 45deg;
-  background: var(--badge-fill);
-  border-right: 1.5px solid var(--badge-edge);
-  border-bottom: 1.5px solid var(--badge-edge);
-}
-.map-action-badge:hover .map-action-tag,
-.map-action-badge:focus-visible .map-action-tag {
-  border-color: var(--badge-ink);
-  box-shadow:
-    0 0 0 2px var(--badge-fill),
-    0 3px 6px #242b2950;
-}
-.map-action-badge[data-compact] .map-action-tag {
-  padding: 4px;
-}
-.map-action-badge[data-compact] .map-action-tag > span {
-  display: none;
-}
-.map-action-badge[data-action="training"] .map-action-tag {
-  padding: 3px;
-  border-radius: 50%;
-  box-shadow: inset 0 1px 0 #fff2, 0 2px 3px #15212a66;
-  animation: map-action-arrive 217ms ease-out;
-}
-.map-action-badge[data-action="training"] .map-action-tag::after { content: none; }
-@keyframes map-action-arrive {
-  from { opacity: 0; transform: translateY(3px) scale(.82,.58); }
-  44% { opacity: 1; transform: translateY(-2px) scale(1.04,1.13); }
-  72% { transform: scale(1.02,.95); }
-  to { transform: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .map-action-layer:not([data-reduced-motion]) button.map-action-badge:active .map-action-tag {
-    scale: 1.04 .86;
-    transition-duration: 38ms;
-  }
-}
-@keyframes map-action-float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-2px);
-  }
-}
-.map-action-layer[data-reduced-motion] .map-action-badge .map-action-tag {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .map-action-layer .map-action-badge .map-action-tag {
-    animation: none;
-  }
-}
+.map-action-tag svg {width:72%; height:72%; display:block; pointer-events:none}
+.map-action-tag .order-ring {position:absolute;inset:0;width:100%;height:100%;color:#ffdb82;rotate:-90deg}
+.map-action-badge[data-compact] {--diameter:20px;width:23px;height:23px}
+.map-action-badge[data-compact] .map-action-tag {border-width:1px;box-shadow:0 0 0 1px #fffbe1,0 1px 2px #263c3866}
+.map-action-badge:is(:hover,:focus-visible) .map-action-tag {border-color:#955421;box-shadow:0 0 0 1px #ffdf76,0 2px 3px #203a3266}

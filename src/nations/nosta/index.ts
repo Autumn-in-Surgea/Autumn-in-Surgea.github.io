@@ -2,14 +2,17 @@ import emblem from "./logo.png";
 import portrait from "./portrait.png";
 import { type NationPack } from "../types";
 
+// Reserve a clear yellow for ownership. Grain, coins and ore use warmer amber.
+const color = "#ffe316";
+
 export const nation = {
   id: "nosta",
   name: "诺斯塔",
   english: "Nosta",
   capital: "丰化",
-  color: "#ffbc21",
-  boardColor: "#ffbc21",
-  lightColor: "#ffe2a0",
+  color,
+  boardColor: color,
+  lightColor: "#fff19e",
   description: "北方枯金的自治国度。",
   images: { emblem, portrait },
   modelSet: "nosta",

@@ -81,6 +81,27 @@
     line-height: 1.2;
   }
 }
+/* Leave the full passenger name and raft traits readable on phones. */
+@media (max-width: 530px) and (min-height: 481px) {
+  .hud-command-bar .hud-drawer-stack:has(.hud-selection-details[data-raft]) { --detail-row-size: 112px; }
+  .hud-selection-inner .hud-selection-details[data-raft] { grid-template-rows: 38px 34px 1fr; }
+  .hud-selection-inner .hud-selection-details[data-raft] .hud-selection-title { grid-column: 2 / -1; border: 0; }
+  .hud-selection-inner .hud-selection-details[data-raft] .selection-detail-grid:first-of-type {
+    grid-column: 1 / -1;
+    margin-right: 0;
+  }
+}
+@media (max-height: 480px) and (min-width: 550px) and (max-width: 880px) {
+  .hud-command-bar .hud-drawer-stack:has(.hud-selection-details[data-raft]) { --detail-row-size: 68px; }
+  .hud-selection-inner .hud-selection-details[data-raft] {
+    display: grid;
+    grid-template: 36px 1fr / auto auto minmax(0, 1fr);
+    gap: 0 4px;
+  }
+  .hud-selection-details[data-raft] .hud-selection-title { font-size: 14px; }
+  .hud-selection-details[data-raft] .selection-detail-grid:first-of-type > div { border: 0; padding-inline-end: 0; }
+  .hud-selection-details[data-raft] .selection-detail-grid:last-child { grid-column: 1 / -1; justify-content: space-around; }
+}
 .unit-traits {
   display: inline-flex;
   align-items: center;

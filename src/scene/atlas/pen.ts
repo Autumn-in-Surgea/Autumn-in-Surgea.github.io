@@ -50,5 +50,7 @@ export class Pen {
 }
 
 export function pin(p: Pen, color: string, x: number, y: number) {
-  p.path(`M${x-4} ${y-3}h8v5l-4 3l-4 -3Z`,color,"#f9da8c",1.35);
+  // A gold edge disappears against yellow enamel at board scale.
+  const bright = parseInt(color.slice(1, 3), 16) > 215 && parseInt(color.slice(3, 5), 16) > 190;
+  p.path(`M${x-4} ${y-3}h8v5l-4 3l-4 -3Z`,color,bright ? "#825224" : "#f9da8c",1.35);
 }

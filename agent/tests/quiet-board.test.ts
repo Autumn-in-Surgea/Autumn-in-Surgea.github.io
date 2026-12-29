@@ -142,6 +142,26 @@ describe("简明棋盘", () => {
     expect(showBoardHealth(unit, unit.maxHp)).toBe(true);
   });
 
+  it.each(["close", "field", "far", "overview"] as const)("木筏满血也保留敌我生命数字，未显示的敌军不占位（%s）", band => {
+    const game = battlefield();
+    const own = addUnit(game, 0, "raft", 2, 1);
+    const enemy = addUnit(game, 1, "raft", 3, 1);
+    own.hp = own.maxHp = 15;
+    own.carried = { type: "defender", maxHp: 15, veteran: false, kills: 0 };
+    enemy.carried = { type: "catapult", maxHp: 10, veteran: false, kills: 0 };
+    const explored = new Set([14, 15]);
+    for (const id of explored) game.tiles[id].terrain = "shallow";
+    const { units } = planQuietLabels(game, [own, enemy], explored, band, null, false);
+    expect(units.get(own.id)?.hidden).toBe(false);
+    expect(units.get(enemy.id)?.hidden).toBe(false);
+    expect(planQuietLabels(game, [own], explored, band, null, false).units.has(enemy.id)).toBe(false);
+    own.hp--;
+    expect(showBoardHealth(own, own.maxHp)).toBe(true);
+    own.hp++;
+    own.type = "scout";
+    expect(showBoardHealth(own)).toBe(false);
+  });
+
   it("城牌只避开画面中的兵人，选中时展开角色名", () => {
     const game = battlefield();
     const unit = addUnit(game, 0, "warrior", 1, 1);

@@ -1,6 +1,6 @@
 import type { Action, BuildingId, GameState, HeroId, Player } from "../types";
 import type { NationId } from "../../nations/types";
-import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
+import { BUILDINGS, LOGGING_YIELDS, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance } from "../map/generate";
 import { seededRandom } from "../map/random";
 import { quietRounds, relationValue } from "../rules/relations";
@@ -16,7 +16,8 @@ type Route = "open" | "local" | "late";
 interface Decision { round: number; route: Route; giftTo?: number }
 type Counts = Record<Assignment["measure"], number>;
 interface Mandate {
-  baseline: Counts;
+  // Imported sawmills count only until a vote or a deadline replaces this baseline.
+  baseline: Counts & { retiredMills?: number };
   decisions: Decision[];
 }
 
@@ -32,10 +33,11 @@ export interface CampaignState {
 interface Choice { id: string; label: string; effect: string; next?: string; cost: number }
 interface Entry { round: number; playerId: number | null; text: string; bulletin?: number }
 interface TaskDetails {
+  measure: Assignment["measure"];
   gain: number;
   assistance: string;
   votingRound?: number;
-  relief?: { description: string; objective: string; gain: number; target: number };
+  relief?: { measure: Assignment["measure"]; description: string; objective: string; gain: number; target: number };
 }
 export interface CampaignView {
   title: string;
@@ -356,10 +358,11 @@ function proposal(s: GameState, p: Player) {
     const site = origin?.owner === p.id ? origin : undefined;
     const bonus = hero && site && distance(hero, site) <= 2;
     const current = counts(s, p.id);
+    current.works += baseline.retiredMills ?? 0;
     const gain = current[measure] - baseline[measure];
     progress = Math.min(target, Math.max(0, gain + Number(!!bonus)));
     task = {
-      gain,
+      measure, gain,
       assistance: hero ? `${HEROES[lead].name} · ${city} 2 格内 +1` +
         (bonus ? "（已计入）" : site ? "（待抵达）" : "（城市易手）") : `${HEROES[lead].name}已离场`,
       votingRound: s.round <= ends[chapter - 1] ? ends[chapter - 1] + 1 : undefined,
@@ -370,7 +373,7 @@ function proposal(s: GameState, p: Player) {
     if (chapter === 2 && warning && !passed(1, warning)) {
       const relief = attainable(definition.relief, baseline.science);
       const alternative = current[relief.measure] - baseline[relief.measure];
-      task.relief = { description: relief.description, objective: goal(relief), gain: alternative, target: relief.target };
+      task.relief = { measure: relief.measure, description: relief.description, objective: goal(relief), gain: alternative, target: relief.target };
       if (alternative >= relief.target) progress = target;
     }
   }
@@ -509,7 +512,7 @@ export function getCampaignProject(s: GameState, legal: (state: GameState, actio
   const p = s.players[s.currentPlayer];
   const task = assignmentFor(p, s.story.mandates[p.id]);
   if (p.eliminated || !task || !["works", "ports", "links"].includes(task.measure)) return null;
-  const { progress, target } = proposal(s, p);
+  const { progress, target, task: details } = proposal(s, p);
   if (progress >= target) return null;
   const cities = s.cities.filter(c => c.owner === p.id);
   if (cities.some(c => isCityUnderSiege(s, c))) return null;
@@ -527,10 +530,15 @@ export function getCampaignProject(s: GameState, legal: (state: GameState, actio
   const sites = cities.sort((a, b) => connected(b) - connected(a))
     .flatMap(c => c.territory).filter(id => known.has(id)).map(id => s.tiles[id])
     .filter(t => t.owner === p.id && !t.cityId && !t.building && !t.ruin);
-  const projects: BuildingId[] = task.measure === "ports" ? ["port"] : ["farm", "mine", "lumberHut", "port"];
+  const projects: BuildingId[] = task.measure === "ports" ? ["port"] : ["farm", "mine", "port"];
+  // Works are counted when the vote is taken. A camp expires at the
+  // beginning of its final payout turn, before any choices can be made.
+  if (task.measure === "works" && (details?.votingRound ?? s.round) < s.round + LOGGING_YIELDS.length)
+    projects.push("lumberHut");
   for (const building of projects) for (const t of sites) {
     if (!BUILDINGS[building].terrain.includes(t.terrain)) continue;
     const action = { type: "BUILD", building, tileId: t.id } as const;
+    if (building === "lumberHut" && t.resource === "animal" && legal(s, { type: "HARVEST", tileId: t.id })) continue;
     if (legal(s, action)) return action;
   }
   return null;
@@ -557,7 +565,9 @@ export function isValidCampaign(s: GameState): boolean {
     if (!row || !row.baseline || !Array.isArray(row.decisions) ||
       (!p.eliminated && row.decisions.length < finished) ||
       row.decisions.length > Math.min(3, finished + 1)) return false;
-    const { science, levels, ships, works, ports, links } = row.baseline;
+    const { science, levels, ships, works, ports, links, retiredMills } = row.baseline;
+    if (retiredMills !== undefined && (!count(retiredMills, s.tiles.length) || retiredMills === 0 ||
+      (row.decisions.length !== 1 && row.decisions.length !== 2))) return false;
     if (!count(science, p.technologies.length) || !count(levels, worldLevels) ||
       !count(ships, s.tiles.length) || !count(works, s.tiles.length) || !count(ports, works) ||
       !count(links, s.cities.length)) return false;

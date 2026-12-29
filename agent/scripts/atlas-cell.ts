@@ -24,6 +24,7 @@ class Silhouette extends Pen {
 // Use exactly the same paths and registration as the match, at print resolution.
 export function cell(ctx: CanvasRenderingContext2D, x:number,y:number,zoom:number,
   nation:NationId, terrain:Terrain, options:{
+    loggingTurns?:number;
     building?:BuildingId; color?:string; tier?:BuildingVisualTier; layout?:number;
     resource?:Resource; landmark?:"ruin"|"lighthouse"; mono?:boolean;
   }) {
@@ -38,7 +39,7 @@ export function cell(ctx: CanvasRenderingContext2D, x:number,y:number,zoom:numbe
   const ink = mono ? new Silhouette(ctx) : p;
   const draw=(plate:Plate)=>paint(ink,plate);
   if(terrain==="mountain" || terrain==="forest")
-    draw({kind:terrain,nation,layout:layout??0,layer:building?"developed":"native"});
+    draw({kind:terrain,nation,layout:layout??0,loggingTurns:options.loggingTurns,layer:building?"developed":"native"});
   if(resource) draw({kind:"resource",type:resource});
   if(landmark) draw({kind:landmark});
   if(building==="mine") draw({kind:"resource",type:"ore",section:"remaining"});

@@ -256,6 +256,12 @@ export default function MapEditor({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape") {
+        if (event.target instanceof HTMLElement && event.target.matches("input,select,textarea")) event.target.blur();
+        else if (!event.repeat) onClose();
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey) ||
         (event.target instanceof Element && event.target.closest("input,select,textarea"))) return;
       const key = event.key.toLowerCase();
@@ -265,7 +271,7 @@ export default function MapEditor({ onClose }: { onClose: () => void }) {
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [restore]);
+  }, [restore, onClose]);
 
   function overview() {
     setFocus(undefined);

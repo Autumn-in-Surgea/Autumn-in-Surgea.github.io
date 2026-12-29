@@ -4,6 +4,8 @@ import type { BufferGeometry } from "three";
 import { MODEL_SETS } from "../../src/nations/models";
 import { BUILDINGS } from "../../src/game/data/config";
 import type { MonumentId } from "../../src/game/types";
+import { mooringDeck, scaleOf } from "../../src/scene/buildingVisualTier";
+import { pawnOffset } from "../../src/scene/boardStyle";
 import { terrainHeight } from "../../src/scene/terrainElevation";
 import { portGangway, portShore, waterMonument } from "../../src/scene/Waterfront";
 import { battlefield } from "./helpers";
@@ -46,9 +48,30 @@ describe("waterfront fittings", () => {
     expect(shore.rise).toBeCloseTo(terrainHeight(bank)-terrainHeight(props.tile));
     for (const tier of [1,2,3] as const) {
       const gangway = portGangway(shore.rise,tier);
-      expect(topAt(gangway,-0.06,-0.149)).toBeCloseTo(0.141,2);
-      expect(topAt(gangway,-0.06,-0.499)).toBeCloseTo(shore.rise+0.003,3);
+      const join = .38 * scaleOf(tier);
+      expect(topAt(gangway,0,-join-.001)).toBeCloseTo(mooringDeck,3);
+      expect(topAt(gangway,0,-.499)).toBeCloseTo(shore.rise+.003,3);
+      expect(topAt(gangway,0,-.19)).toBeUndefined();
+      const pier = MODEL_SETS.imperia.building("port","#794300",tier);
+      expect(topAt(pier,0,-join)).toBeCloseTo(mooringDeck,3);
+      expect(topAt(pier,-join,0)).toBeCloseTo(mooringDeck,3);
+      expect(topAt(pier,0,0)).toBeUndefined();
+      pier.dispose();
       gangway.dispose();
+    }
+  });
+
+  it("四面接岸时船向开阔水面错开，未知海岸不改变停船方向", () => {
+    const game = battlefield(), tile = game.tiles[65], size = game.options.size;
+    tile.building = "port";
+    game.players[0].explored = [tile.id];
+    const fallback = pawnOffset(game, tile);
+    for (const delta of [-1, 1, -size, size]) {
+      game.players[0].explored = [tile.id];
+      expect(pawnOffset(game, tile)).toBe(fallback);
+      game.players[0].explored.push(tile.id+delta);
+      expect(Math.sign(pawnOffset(game, tile))).toBe(-Math.sign(delta));
+      expect(Math.abs(pawnOffset(game, tile))).toBeLessThan(.13);
     }
   });
 

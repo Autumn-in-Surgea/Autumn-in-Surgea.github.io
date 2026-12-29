@@ -1,0 +1,74 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { UNITS, type City, type GameState, type Unit } from "../../src/game";
+import { NATIONS } from "../../src/nations/registry";
+import { SelectionControls } from "../../src/ui/SelectionControls";
+import { rosterColumns, rosterRows, rosterSlots } from "../../src/ui/roster";
+import { addUnit, battlefield } from "./helpers";
+
+function orders(game: GameState, tileId: number, city?: City, unit?: Unit, target?: Unit) {
+  return renderToStaticMarkup(createElement(SelectionControls, {
+    game, city, unit, target, tileId, hasDestinations: false,
+    onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
+  }));
+}
+
+it("gives each available recruit a unique portrait in the player's national colours", () => {
+  expect(new Set(Object.keys(rosterSlots))).toEqual(new Set(Object.keys(UNITS)));
+  expect(Object.values(rosterSlots).sort((a,b) => a-b)).toEqual(
+    Array.from({ length: rosterColumns * rosterRows }, (_, index) => index),
+  );
+  const game = battlefield(), city = game.cities[0];
+  const custom = orders(game, 13, city);
+  expect(custom).toContain("unit-enamel");
+  expect(custom).toContain("enamel.webp");
+  for (const nation of NATIONS) {
+    game.players[0].civilization = nation.id;
+    const html = orders(game, 13, city);
+    expect(html).toContain(nation.id + ".webp");
+    expect(html).not.toContain("unit-enamel");
+    for (const def of Object.values(UNITS).filter(d => d.trainable)) {
+      expect(html).toContain(`data-piece="${def.id}"`);
+      expect(html).toContain(def.description);
+    }
+  }
+});
+
+it("shows the upgrade queue first and keeps training available on the neighbouring tab", () => {
+  const game = battlefield(), city = game.cities[0];
+  city.level = 5;
+  city.pendingRewardLevels = [5];
+  const html = orders(game, 13, city);
+  expect(html).toContain("5 级奖励");
+  expect(html).toContain('data-piece="giant"');
+  expect(html).toContain("招募");
+  expect(html).not.toContain('data-piece="warrior"');
+  city.pendingRewardLevels = [];
+  expect(orders(game, 13, city)).toContain('data-piece="warrior"');
+});
+
+it("does not disclose enemy portraits through target previews after losing sight", () => {
+  const game = battlefield();
+  const ally = addUnit(game, 0, "warrior", 2, 1);
+  const rival = addUnit(game, 1, "rider", 3, 1);
+  const combat = orders(game, 14, undefined, ally, rival);
+  expect(combat).toContain('data-piece="rider"');
+  expect(combat.match(/hud-combat-meter/g)).toHaveLength(2);
+  expect(combat).not.toContain("解散");
+  game.players[0].visible = [14];
+  const hidden = orders(game, 14, undefined, ally, rival);
+  expect(hidden).toContain('data-piece="warrior"');
+  expect(hidden).not.toContain('data-piece="rider"');
+});
+
+it("keeps wounded passengers' health in naval refit previews ahead of the disband action", () => {
+  const game = battlefield();
+  const raft = addUnit(game, 0, "raft", 2, 1);
+  raft.maxHp = 15;
+  raft.hp = 8;
+  game.tiles[14].terrain = "shallow";
+  const html = orders(game, 14, undefined, raft);
+  expect(html.match(/生命 8\/15/g)).toHaveLength(3);
+  expect(html).toMatch(/data-piece="scout".*data-piece="bomber".*解散/s);
+});

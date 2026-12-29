@@ -116,12 +116,6 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             </button>
           )}
         </header>
-        {page && <details key={stage} className="dispatch" open>
-          <summary><BookOpen size={17} aria-hidden="true" />{page.place}
-            <small>白鹭号手记</small><ChevronDown size={15} aria-hidden="true" />
-          </summary>
-          <Transcript page={page} showHero={showHero} />
-        </details>}
         <p className="story-description">{chapter.description}</p>
         <section className="story-objective">
           <header><Flag size={18} aria-hidden="true" /><strong>{stage > 3 ? "结局" : "本章目标"}</strong>
@@ -134,6 +128,8 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             <div><dt>当前</dt><dd>净增 {task.gain}</dd></div>
             <div><dt>协查</dt><dd>{task.assistance}</dd></div>
             {task.votingRound && <div><dt>表决</dt><dd>第 {task.votingRound} 回合开放</dd></div>}
+            {(task.measure === "works" || task.relief?.measure === "works") &&
+              <div><dt>设施</dt><dd>按表决时的数量计算。伐木场采完即撤，不再计入。</dd></div>}
           </dl>}
           {task?.relief && <div className="story-relief">
             <strong>应急替代 · {task.relief.objective}</strong>
@@ -145,6 +141,12 @@ function CurrentTask({ game, chapter, busy, onCommand, showHero }: Pick<PanelPro
             {progress} / {target}
           </div>}
         </section>
+        {page && <details key={stage} className="dispatch" open>
+          <summary><BookOpen size={17} aria-hidden="true" />{page.place}
+            <small>白鹭号手记</small><ChevronDown size={15} aria-hidden="true" />
+          </summary>
+          <Transcript page={page} showHero={showHero} />
+        </details>}
       </article>
       <aside>
         {choices.length > 0 && !finished && (
@@ -186,7 +188,7 @@ function World({ game, chapter, busy, onLocate }: Pick<PanelProps, "game" | "bus
     <div className="story-world">
       <div>
         <WorldTide chapter={chapter} currentOnly />
-        <StoryAtlas game={game} />
+        <StoryAtlas game={game} onLocate={busy ? undefined : onLocate} />
       </div>
       <div>
         {game.players.map(player => {
@@ -269,7 +271,15 @@ export function StoryPanel(props: PanelProps) {
   if (!chapter) return null;
   return (
     <Modal title="西陆纪事" wide menuSurface onClose={onClose}>
-      <nav className="story-tabs" ref={nav} aria-label="西陆纪事">
+      <nav className="story-tabs" ref={nav} aria-label="西陆纪事"
+        onKeyDown={event => {
+          const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          if (!step) return;
+          event.preventDefault();
+          const index = (tabs.findIndex(item => item.key === tab) + step + tabs.length) % tabs.length;
+          setTab(tabs[index].key);
+          nav.current?.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+        }}>
         {tabs.map(({ key, label, Icon }) => (
           <button type="button" key={key} aria-pressed={key === tab} onClick={() => setTab(key)}>
             <Icon size={19} aria-hidden="true" />{label}

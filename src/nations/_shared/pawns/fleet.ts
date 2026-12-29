@@ -186,58 +186,187 @@ function rammer(f: Figure) {
   signal(f,f.nation === "determia" ? -.126 : .014,.09,.284,.764);
 }
 
-function ironclad(f: Figure, dreadnought: boolean) {
-  const w = dreadnought ? .407 : .295;
-  const h = dreadnought ? .193 : .158;
-  const steam = f.nation === "determia";
-  hull(f,w,dreadnought ? .994 : .972,h,steam ? oak : iron,ink);
-  const z = dreadnought ? -.084 : -.058;
-  const y = h + (dreadnought ? .275 : .185);
-  f.block(f.colors.shade,0,h+.047,.045,w*.801,.098,.425);
-  f.block(enamel,0,h+.11,.045,w*.729,.042,.453);
-  f.block(steam ? pearl : silver,0,(h + y)/2,z,w*.619,y-h,.149);
-  f.block(ink,0,y-.026,z,w*.705,.043,.15);
+// Both steel hulls stay inside the original berth. The high bow and the
+// brighter deck edge frame the main gun even at the smallest board zoom.
+const navy = "#1c2d4a", blueSteel = "#506784", deck = "#d49a60", oxide = "#cf3d2b";
+const glass = "#122c46", windowBlue = "#77d6df";
+
+function steelHull(f: Figure, heavy: boolean) {
+  const half = heavy ? .242 : .144, bow = heavy ? .497 : .486;
+  const top = heavy ? .23 : .121;
+  function station(r: number, height: number): Point[] {
+    const w = half * r, z = bow * r;
+    const lift = height / top * (heavy ? .037 : .095);
+    const cheek = (heavy ? .88 : .62)*w, stem = (heavy ? .54 : .268)*w;
+    return [
+      [-.63*w,height,z], [.63*w,height,z], [.95*w,height,.84*z],
+      [w,height,.51*z], [w,height,-.35*z], [cheek,height+lift*.19,-.68*z],
+      [stem,height+lift*.56,-.88*z], [0,height+lift,-z],
+      [-stem,height+lift*.56,-.88*z], [-cheek,height+lift*.19,-.68*z],
+      [-w,height,-.35*z], [-w,height,.51*z], [-.95*w,height,.84*z],
+    ];
+  }
+  const keel = station(.91,0), belt = station(.96,heavy ? .042 : .025);
+  const rail = station(.99,top-.064), lip = station(1,top-.018), edge = station(1,top);
+  f.band(oxide,keel,belt);
+  f.band(navy,belt,rail);
+  f.band(enamel,rail,lip);
+  f.band(pearl,lip,edge);
+  const inner = station(.93,top);
+  f.band(pearl,edge,inner);
+  f.facet(oxide,keel.reverse());
+  // Follow the sheer with short transverse planks. This keeps the highlights
+  // symmetric across the bow from both camera-facing sides.
+  const port = [inner[0], ...inner.slice(8).reverse()];
+  for (let i=0; i+1<port.length; i++)
+    f.facet(deck,[port[i],inner[i+1],inner[i+2],port[i+1]]);
+  f.facet(deck,[port.at(-1)!,inner[6],inner[7]]);
+  const winchZ = heavy ? -.397 : -.299;
+  f.drum(navy,0,top+.024,winchZ,.069,.037);
+  f.drum(gilt,0,top+.046,winchZ,.043,.013);
+  // Brass hawse pipes at the bow, short casemate windows amidships.
+  for (const side of sides) {
+    const x = side*half;
+    f.rod(iron,[0,top+.033,winchZ],[x*.32,top+(heavy ? .022 : .034),-bow*.799],.012,5);
+    const hawse = x * (heavy ? .79 : .56);
+    f.rod(gilt,[x*.35,top-.016,-bow*.76],[hawse,top-.016,-bow*.76],.047);
+    f.rod(navy,[hawse,top-.016,-bow*.76],[hawse+side*.003,top-.016,-bow*.76],.027);
+    for (const z of [-.117,-.036,.045,.126,.207]) {
+      const y = top-.042;
+      f.rod(navy,[x*.97,y,z],[x*1.01,y,z],.029,6);
+    }
+  }
+  return top;
+}
+
+// The projectile and the barrel share the same local coordinates, before
+// either board heading is applied by unitMotion.
+export const gunboatMuzzle: Point = [0,.423,-.465];
+
+function gunBarrel(f: Figure, base: Point, tip: Point, diameter: number) {
+  f.along(base,tip,length => {
+    function sleeve(paint: Paint, start: number, end: number, width: number) {
+      f.drum(paint,0,length*(start+end)/2,0,width*diameter,length*(end-start));
+    }
+    sleeve(blueSteel,0,.33,1.28);
+    sleeve(silver,.33,.8,1);
+    sleeve(gilt,.74,.815,1.13);
+    sleeve(navy,.815,.992,1.18);
+    sleeve(ink,.985,1,.74);
+  });
+}
+
+function battery(f: Figure, top: number, tier: "single" | "main" | "upper") {
+  const twin = tier !== "single", upper = tier === "upper";
+  const z = twin ? (upper ? -.089 : -.248) : -.083;
+  const radius = twin ? (upper ? .138 : .17) : .097;
+  const y = top + (upper ? .231 : .031);
+  f.drum(navy,0,y,z,2*radius,.071);
+  f.drum(gilt,0,y+.032,z,1.96*radius,.014);
+  f.loft(enamel,[
+    [y+.037,radius,.086,0,z],
+    [y+.103,radius*.97,.091,0,z],
+    [y+.139,radius*.77,.066,0,z+.014],
+  ],"cut");
+  f.loft(upper ? pearl : silver,[
+    [y+.138,radius*.78,.067,0,z+.014],
+    [y+.149,radius*.72,.061,0,z+.014],
+  ],"cut");
+  // A raised sighting hood across the rear of the turret.
+  f.block(navy,0,y+.157,z+.042,radius*1.18,.028,.04);
+  f.block(gilt,0,y+.173,z+.042,radius*.49,.014,.027);
+  if (!twin) {
+    gunBarrel(f,[0,y+.085,z-.055],gunboatMuzzle,.069);
+    return;
+  }
+  for (const side of sides) {
+    const x = side*(upper ? .076 : .096);
+    gunBarrel(f,[x,y+.088,z-.042],[x,y+(upper ? .219 : .167),upper ? -.42 : -.478],upper ? .065 : .076);
+  }
+}
+
+function funnel(f: Figure, z: number, y: number, h: number, raked = false) {
+  f.at([0,y,z], () => {
+    f.loft(blueSteel,[[0,.09,.075],[.057,.075,.056]]);
+    f.drum(enamel,0,h*.5,0,.14,h,.107);
+    f.drum(pearl,0,h-.053,0,.144,.021,.112);
+    f.drum(navy,0,h-.022,0,.156,.048,.121);
+    f.drum(blueSteel,0,h+.003,0,.132,.008,.099);
+    f.drum("#0f1729",0,h+.008,0,.106,.005,.078);
+  },[raked ? .36 : .082,0,0],raked ? 1 : 1.12);
+}
+
+function wheelhouse(f: Figure, y: number, z: number, width: number) {
+  f.at([0,y,z], () => {
+    f.block(pearl,0,0,0,width,.033,.157);
+    f.block(glass,0,.044,0,width*.9,.074,.139);
+    for (const s of sides) {
+      f.block(windowBlue,s*width*.45,.047,-.018,.011,.033,.064);
+      f.block(windowBlue,s*width*.202,.047,-.07,width*.272,.033,.009);
+    }
+    f.block(pearl,0,.09,0,width,.028,.16);
+    f.block(enamel,0,.108,0,width*.926,.018,.149);
+    f.at([0,.116,0],() => ports[f.nation].deckhouse(f),[0,0,0],.77);
+  });
+}
+
+function gunboat(f: Figure) {
+  const top = steelHull(f,false);
+  battery(f,top,"single");
+  // Set the bridge well aft to open a long, unbroken foredeck.
+  f.loft(blueSteel,[[top,.113,.134,0,.169],[.218,.102,.129,0,.169]],"cut");
+  f.block(enamel,0,.221,.177,.234,.044,.286);
+  wheelhouse(f,.246,.089,.243);
+  funnel(f,.244,.227,.22,true);
+  for (const side of sides) {
+    const x = side*.098;
+    f.rod(navy,[x,.17,.1],[x,.17,.37],.027);
+    f.rod(pearl,[x,.205,.126],[x,.205,.314],.052);
+    f.rod(oxide,[x,.206,.207],[x,.206,.247],.058);
+  }
+  f.drum(navy,0,.164,.38,.108,.052);
+  f.drum(gilt,0,.192,.38,.081,.021);
+  signal(f,.091,.405,.585,1.02);
+}
+
+function dreadnought(f: Figure) {
+  const top = steelHull(f,true);
+  // A stepped barbette carries a superfiring pair of twin turrets forward.
+  f.loft(blueSteel,[[top,.198,.268,0,.103],[.334,.195,.256,0,.103]],"cut");
+  f.block(enamel,0,.351,.101,.411,.049,.526);
+  f.block(pearl,0,.382,.106,.423,.024,.529);
+  f.drum(navy,0,.409,-.085,.285,.083);
+  battery(f,top,"main");
+  battery(f,top,"upper");
+  // The barbette, bridge and stacks form three steps up from the bow.
+  f.block(blueSteel,0,.473,.026,.283,.164,.148);
+  f.block(gilt,0,.54,.026,.331,.017,.17);
+  f.loft(navy,[[.542,.135,.089,0,.026],[.638,.094,.068,0,.026]],"cut");
+  wheelhouse(f,.634,.026,.341);
   for (const s of sides) {
-    for (const u of [-.044,0,.044])
-      f.block(steam ? "#ecb667" : "#87d3f8",s*w*.353,y-.025,z+u,.013,.02,.029);
-    for (const u of [-.08,-.026,.028,.082,.136,.19]) {
-      if (steam) {
-        f.bead(gilt,s*w*.403,h+.052,u,.017,.039,.039);
-        f.bead(ink,s*w*.409,h+.052,u,.016,.024,.024);
-      } else f.block(silver,s*w*.403,h+.052,u,.015,.024,.031);
+    const x = s*.174;
+    f.drum(navy,x,.423,.133,.098,.053);
+    f.drum(enamel,x,.464,.133,.11,.059);
+    f.drum(silver,x,.498,.133,.102,.013);
+    f.rod(navy,[x,.467,.112],[s*.213,.506,-.036],.047);
+    f.rod(gilt,[s*.206,.498,-.008],[s*.21,.502,-.024],.054);
+    f.rod(pearl,[x,.408,.218],[x,.408,.324],.047);
+    f.rod(oxide,[x,.408,.251],[x,.408,.282],.051);
+    for (const z of [-.051,.056,.163,.27]) {
+      f.rod(navy,[s*.173,.286,z],[s*.209,.286,z],.049);
+      f.rod(silver,[s*.199,.286,z],[s*.216,.286,z],.031);
     }
-    f.block(silver,s*w*.304,h+.138,.16,.022,.021,.176);
-    f.rod(iron,[s*w*.44,h+.03,.116],[s*w*.441,h+.038,.265],.016);
+    f.rod(iron,[s*.158,.395,.054],[0,.924,.026],.031);
+    f.rod(pearl,[s*.144,.55,-.041],[s*.102,.736,-.019],.021);
   }
-  f.at([0,y,z],() => ports[f.nation].deckhouse(f));
-  for (const stack of dreadnought ? [.064,.224] : [.123]) {
-    f.at([0,h+.072,stack], () => {
-      const height = dreadnought ? .326 : .271;
-      f.drum(ink,0,height/2,0,.115,height,.127);
-      f.drum(steam ? "#bb6331" : enamel,0,height-.095,0,.121,.101,.135);
-      f.drum(gilt,0,height-.044,0,.124,.024,.139);
-      f.drum(steam ? ink : silver,0,height-.008,0,.119,.021,.131);
-      f.drum(ink,0,height+.004,0,.086,.009,.095);
-    },[.245,0,0]);
-  }
-  for (const end of dreadnought ? [-1,1] : [-1]) {
-    f.drum(f.colors.shade,0,h+.049,end*.288,w*.662,.098);
-    f.block(enamel,0,h+.109,end*.288,w*.606,.062,.165);
-    f.drum(silver,0,h+.142,end*.288,w*.269,.01);
-    f.drum(f.colors.shade,0,h+.149,end*.288,w*.184,.009);
-    for (const x of dreadnought ? [-.049,.049] : [0]) {
-      f.rod(silver,[x,h+.09,end*.323],[x,h+.143,end*.462],.047);
-      f.rod(gilt,[x,h+.121,end*.405],[x,h+.13,end*.427],.061);
-      f.rod(iron,[x,h+.13,end*.427],[x,h+.143,end*.462],.055);
-      f.rod(ink,[x,h+.143,end*.462],[x,h+.145,end*.468],.033);
-    }
-  }
-  if (dreadnought) {
-    for (const s of sides)
-      f.rod(silver,[s*.112,h+.118,.122],[0,.706,-.053],.027);
-    f.drum(iron,0,.719,-.062,.119,.035);
-    signal(f,-.062,.578,.843,1.03);
-  } else signal(f,-.061,.302,.605,.871);
+  funnel(f,.168,.385,.389);
+  funnel(f,.346,.385,.34);
+  // The long cross-arm above the bridge makes the director legible in profile.
+  f.drum(navy,0,.886,.026,.16,.078);
+  f.block(silver,0,.94,.026,.266,.065,.068);
+  for (const s of sides) f.rod(navy,[s*.13,.94,.084],[s*.13,.94,-.039],.068);
+  f.block(gilt,0,.978,.026,.081,.021,.058);
+  signal(f,.026,.938,1.071,1.1);
 }
 
 export function fleetUnit(f: Figure, type: Vessel) {
@@ -247,7 +376,7 @@ export function fleetUnit(f: Figure, type: Vessel) {
     case "scout": return sailing(f,false);
     case "pirate": return sailing(f,true);
     case "rammer": return rammer(f);
-    case "bomber": return ironclad(f,false);
-    case "juggernaut": return ironclad(f,true);
+    case "bomber": return gunboat(f);
+    case "juggernaut": return dreadnought(f);
   }
 }

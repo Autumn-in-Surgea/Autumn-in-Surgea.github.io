@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { useWindowMotion } from "./interfaceMotion";
+import { arrowFocus } from "./navigation";
 import "./full-screen.css";
 
 const menuControls = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex='0']";
@@ -26,6 +27,7 @@ export function Modal({
   footer?: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const onBackdrop = useRef(false);
   useWindowMotion(ref, "page");
   useEffect(() => {
     const previous = document.activeElement;
@@ -50,7 +52,10 @@ export function Modal({
       event.preventDefault();
       onClose();
     }
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      arrowFocus(event.nativeEvent);
+      return;
+    }
     const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(menuControls))
       .filter(node => node.tabIndex >= 0 && node.getClientRects().length > 0);
     if (!nodes.length) return;
@@ -76,18 +81,25 @@ export function Modal({
       aria-modal="true"
       aria-label={title}
       tabIndex={-1}
+      onPointerDown={event => { onBackdrop.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (onBackdrop.current && event.target === event.currentTarget) onClose();
+        onBackdrop.current = false;
+      }}
       onKeyDown={handleKey}
     >
       <header className="menu-page-header">
         <div className="menu-page-width menu-page-heading">
           <button className="menu-page-back" onClick={onClose} aria-label="关闭">
-            <ArrowLeft aria-hidden="true" size={24} />
+            <ChevronLeft aria-hidden="true" size={24} />
             <span>返回</span>
           </button>
           <div>
             {subtitle && <span className="eyebrow">{subtitle}</span>}
             <h2>{title}</h2>
           </div>
+          <kbd className="page-key" aria-hidden="true">Esc</kbd>
+          <kbd className="page-pad" aria-hidden="true">B</kbd>
         </div>
       </header>
       <div className="menu-page-scroll">

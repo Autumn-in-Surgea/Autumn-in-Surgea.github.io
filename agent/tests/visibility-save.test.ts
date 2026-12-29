@@ -20,6 +20,7 @@ import type {
 import {
   deserializeGame,
   MAX_SAVE_BYTES,
+  readTurnUndo,
   serializeGame,
 } from "../../src/store/save";
 import { DEFAULT_TERRAIN_VARIANT } from "../../src/nations/registry";
@@ -92,6 +93,38 @@ describe("independent fog, stealth and resource discovery", () => {
 });
 
 describe("version-two snapshot validation", () => {
+  it("旧伐木屋从零开始，伐木进度在无主、读档与撤销时各自保留", () => {
+    const game = battlefield();
+    game.round = 17;
+    Object.assign(game.tiles[14], { terrain: "forest", building: "lumberHut", builtTurn: 1, road: true });
+    Object.assign(game.tiles[99], { terrain: "forest", building: "lumberHut", loggingTurns: 2 });
+    const loaded = deserializeGame(serializeGame(game));
+    expect(loaded.tiles[14].loggingTurns ?? 0).toBe(0);
+    expect(loaded.tiles[99]).toMatchObject({ owner: null, loggingTurns: 2 });
+    const current = structuredClone(loaded);
+    current.tiles[14].loggingTurns = 1;
+    const file = serializeGame(current, [], undefined, loaded);
+    expect(deserializeGame(file).tiles[14].loggingTurns).toBe(1);
+    const undo = readTurnUndo(current, JSON.parse(file).undo);
+    if (!undo || undo === "spent") throw new Error("缺少撤销快照");
+    expect(undo.tiles[14].loggingTurns ?? 0).toBe(0);
+    expect(undo.tiles[99].loggingTurns).toBe(2);
+  });
+
+  it("拒绝越界采伐进度、非森林伐木场以及拆除后残留进度", () => {
+    const game = battlefield(), site = game.tiles[14];
+    Object.assign(site, { terrain: "forest", building: "lumberHut" });
+    for (const loggingTurns of [-1, 0.5, 3, "1", null]) {
+      Object.assign(site, { loggingTurns });
+      expect(() => deserializeGame(serializeGame(game))).toThrow(/伐木场/);
+    }
+    site.loggingTurns = 0;
+    site.terrain = "plain";
+    expect(() => deserializeGame(serializeGame(game))).toThrow(/伐木场/);
+    site.building = null;
+    expect(() => deserializeGame(serializeGame(game))).toThrow(/伐木场/);
+  });
+
   it("round-trips a real state, preserving references and legal future actions", () => {
     const game = applyAction(newGame(), { type: "END_TURN" }).state;
     const restored = deserializeGame(serializeGame(game));

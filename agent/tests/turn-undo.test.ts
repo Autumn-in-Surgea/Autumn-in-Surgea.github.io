@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getUpgradeRewards, TECHNOLOGIES, updateVisibility } from "../../src/game";
+import { applyAction, createGame, DEFAULT_OPTIONS, getUpgradeRewards, TECHNOLOGIES, updateVisibility } from "../../src/game";
+import { advanceCampaign, getCampaignView } from "../../src/game/story/campaign";
 import { useGameStore } from "../../src/store/gameStore";
 import { serializeGame } from "../../src/store/save";
 import { addUnit, battlefield } from "./helpers";
@@ -22,6 +23,38 @@ afterEach(() => {
 });
 
 describe("撤回上一步", () => {
+  it("旧档开局全为港口时，读档、重存、撤销均保留诺斯塔当章的表决资格", () => {
+    const game = createGame({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "nosta", seed: "legacy-story-check" });
+    const before = applyAction(game, { type: "STORY_CHOICE", choiceId: "nosta.0.local" }).state;
+    before.round = 4;
+    advanceCampaign(before);
+    // Two adjacent facilities from a pre-migration game. Both are shared by the undo snapshot.
+    Object.assign(before.tiles[916], { building: "lumberHut", builtTurn: 4, resource: null });
+    Object.assign(before.tiles[852], { building: "factory", builtTurn: 4, resource: null });
+    expect(getCampaignView(before, 0)).toMatchObject({ progress: 3, target: 3, task: { gain: 2 } });
+    const current = structuredClone(before);
+    current.players[0].resources--;
+    const raw = serializeGame(current, [], undefined, before).replace('"building":"factory"', '"building":"sawmill"');
+    expect(JSON.parse(raw).undo.tiles).toEqual([]);
+    expect(get().importSave(raw)).toBe(true);
+    const assertProgress = () => {
+      const loaded = get().game!;
+      expect(loaded.tiles[852].building).toBeNull();
+      expect(loaded.story!.mandates[0].baseline).toMatchObject({ works: 2, ports: 2, retiredMills: 1 });
+      expect(getCampaignView(loaded, 0)).toMatchObject({ progress: 3, task: { gain: 2 } });
+      expect(getCampaignView(loaded, 0)!.choices).toHaveLength(2);
+    };
+    assertProgress();
+    expect(get().importSave(get().exportSave()!)).toBe(true);
+    assertProgress();
+    expect(get().undo()).toBe(true);
+    assertProgress();
+    expect(get().game!.players[0].resources).toBe(before.players[0].resources);
+    expect(get().command({ type: "STORY_CHOICE", choiceId: "nosta.1.local" })).toBe(true);
+    expect(get().game!.story!.mandates[0].baseline).toMatchObject({ works: 3, ports: 2 });
+    expect(get().game!.story!.mandates[0].baseline.retiredMills).toBeUndefined();
+  });
+
   it("撤回升级奖励会恢复选择并撤销连升", () => {
     const game = battlefield(), city = game.cities[0];
     Object.assign(city, { level: 4, population: 3, pendingRewards: 1, pendingRewardLevels: [4] });

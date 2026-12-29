@@ -376,8 +376,8 @@ export const TECHNOLOGIES: TechDefinition[] = [
   t("sailing", "航海", 2, "海洋", "fishing", "侦察船、深海航行"),
   t("navigation", "导航", 3, "海洋", "sailing", "炮舰、海星采集"),
   t("hunting", "狩猎", 1, "森林", null, "狩猎动物"),
-  t("forestry", "林业", 2, "森林", "hunting", "伐木屋、清除森林"),
-  t("mathematics", "野战炮术", 3, "森林", "forestry", "炮兵、锯木厂"),
+  t("forestry", "林业", 2, "森林", "hunting", "伐木场、清除森林"),
+  t("mathematics", "野战炮术", 3, "森林", "forestry", "炮兵"),
   t("archery", "步枪射击", 2, "森林", "hunting", "猎兵、森林 1.5 倍防御"),
   t("spiritualism", "唯灵论", 3, "森林", "archery", "森林神庙、种植森林"),
   t("organization", "组织", 1, "城市", null, "采摘水果；发现农作物"),
@@ -420,6 +420,12 @@ const b = (
   resource,
   unique,
 });
+export const LOGGING_YIELDS = [2, 3, 3] as const;
+export const PROCESSOR_SOURCES = {
+  granary: "farm",
+  factory: "mine",
+} as const satisfies Partial<Record<BuildingId, BuildingId>>;
+
 export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
   farm: b(
     "farm",
@@ -433,12 +439,12 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
   ),
   lumberHut: b(
     "lumberHut",
-    "伐木屋",
+    "伐木场",
     3,
-    1,
+    0,
     "forestry",
     ["forest"],
-    "森林地块 · 发展度 +1",
+    `接下来 ${LOGGING_YIELDS.length} 回合依次收入 ${LOGGING_YIELDS.join("、")} 星，采完后变为平原`,
   ),
   mine: b(
     "mine",
@@ -461,17 +467,6 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     undefined,
     true,
   ),
-  sawmill: b(
-    "sawmill",
-    "锯木厂",
-    5,
-    0,
-    "mathematics",
-    ["plain"],
-    "每座相邻伐木屋提供 1 点发展度 · 每城限 1 座",
-    undefined,
-    true,
-  ),
   factory: b(
     "factory",
     "工厂",
@@ -490,7 +485,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     0,
     "trade",
     ["plain"],
-    "相邻谷仓、锯木厂和工厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
+    "相邻谷仓和工厂每级每回合 +1 星 · 上限 8 星 · 每城限 1 座",
     undefined,
     true,
   ),

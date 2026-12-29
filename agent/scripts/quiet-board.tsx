@@ -1,7 +1,7 @@
 // These scenes run the actual board renderer without opening a match or writing a save.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Castle, Compass, Crosshair, Eye, Landmark, Mountain, X } from "lucide-react";
+import { Anchor, Castle, Compass, Crosshair, Eye, Landmark, Mountain, X } from "lucide-react";
 import {
   BUILDINGS, DEFAULT_OPTIONS, TECHNOLOGIES, UNITS, createGame, getReachableTiles, getUnitSightTiles,
   getVisibleResource, isUnitVisible, seededRandom, updateVisibility,
@@ -15,6 +15,7 @@ const scenes = [
   { name: "中京开局", icon: Landmark, id: "capital" },
   { name: "城防驻军", icon: Castle, id: "garrison" },
   { name: "山海物产", icon: Mountain, id: "terrain" },
+  { name: "港口泊船", icon: Anchor, id: "harbor" },
 ] as const;
 type Scene = typeof scenes[number]["id"];
 const resources: Record<Resource, string> = {
@@ -72,7 +73,7 @@ function compose(scene: Scene): GameState {
         connected: true, territory: territory.map(t => t.id) };
     });
     const works: [number, number, BuildingId][] = [
-      [-4, -2, "farm"], [-3, -1, "granary"], [-2, -2, "town"], [0, -2, "sawmill"],
+      [-4, -2, "farm"], [-3, -1, "granary"], [-2, -2, "town"],
       [1, -3, "lumberHut"], [2, -2, "factory"], [3, -3, "mine"],
       [4, 2, "town"], [3, 3, "farm"], [-4, 2, "port"],
     ];
@@ -80,6 +81,7 @@ function compose(scene: Scene): GameState {
       put(s, d, b === "mine" ? "mountain" : b === "port" ? "shallow" : b === "lumberHut" ? "forest" : "plain", null, b);
     for (const [s, d] of [[-4,0],[-2,0],[-1,1],[1,-1],[2,0],[3,1],[4,0],[0,2],[0,4]])
       put(s, d, "plain").road = true;
+    put(0,-2,"plain");
     put(-1,-1,"plain");
     put(1,1,"plain");
     put(3,-1,"plain");
@@ -98,6 +100,39 @@ function compose(scene: Scene): GameState {
       troop(-3,-1,"warrior"), troop(2,-2,"archer"), troop(3,-1,"knight"),
       troop(-3,3,"scout"), troop(4,0,"giant"), troop(-5,-1,"defender",9),
     ];
+  } else if (scene === "harbor") {
+    // Two headlands around a tidal channel, with a single unambiguous bank
+    // for each berth. The two heavy ships also have an open-water counterpart.
+    game.cities = [];
+    game.units = [];
+    for (const t of game.tiles) {
+      const x = t.x - mid, y = t.y - mid;
+      const s = x + y, d = y - x;
+      const land = (Math.abs(x) >= 4 || Math.abs(y) >= 3) &&
+        Math.abs(d) >= (s < -4 ? 3 : s > 5 ? 4 : 2);
+      const channel = Math.abs(s) >= 4 && Math.abs(d - Math.sin(s * .7)) < 1.35;
+      t.terrain = land ? (Math.abs(d) > 5 && random() < .32 ? "forest" : "plain") :
+        channel ? "deep" : "shallow";
+      t.resource = null;
+      t.owner = 0;
+    }
+    for (const [s,d] of [[-6,-4],[-5,-5],[-2,-6],[4,-6],[6,-4],[-4,6],[4,4],[5,5]])
+      put(s,d,"forest");
+    const berths = [
+      [-3, -1, "rammer"], [-1, -3, "scout"], [2, -4, "bomber"], [4, -2, null],
+      [-4, 2, null], [-2, 4, "juggernaut"], [1, 3, "raft"], [3, 1, null],
+    ] as const;
+    const launch = (s: number, d: number, type: UnitType) => {
+      const ship = troop(s, d, type);
+      ship.carried = { type: type === "juggernaut" ? "giant" : "warrior", maxHp: ship.maxHp, veteran: false, kills: 0 };
+      game.units.push(ship);
+    };
+    for (const [s, d, type] of berths) {
+      put(s, d, "shallow", null, "port");
+      if (type) launch(s, d, type);
+    }
+    launch(-1, 1, "bomber");
+    launch(1, 1, "juggernaut");
   } else {
     game.cities = [];
     for (const [s,d] of [[-5,-3],[-4,-4],[-3,-3],[1,-5],[2,-4],[3,-3],[5,-1]]) put(s,d,"mountain");
@@ -153,7 +188,7 @@ function Viewer() {
       if (event.key === "Escape") select(null);
       else if (event.code === "KeyR") resetView();
       else if (event.code === "KeyV") setVision(v => !v);
-      else if (/^[123]$/.test(event.key)) switchScene(scenes[+event.key - 1].id);
+      else if (/^[1-9]$/.test(event.key) && scenes[+event.key - 1]) switchScene(scenes[+event.key - 1].id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -170,7 +205,7 @@ function Viewer() {
     <main>
       <GameScene key={scene} game={game} selectedTile={tile} selectedUnit={active?.id ?? null}
         reachable={moves} attackTargets={[]} onTileClick={id => select(tile === id ? null : id)}
-        resetKey={reset} showResourceHints showCityDetails showVision={vision}
+        resetKey={reset} showResourceHints={scene !== "harbor"} showCityDetails showVision={vision}
         reducedMotion={matchMedia("(prefers-reduced-motion: reduce)").matches} />
       <aside aria-label="地图工具">
         <button title="显示视野 (V)" aria-pressed={vision} onClick={() => setVision(v => !v)}><Eye size={19} />视野</button>

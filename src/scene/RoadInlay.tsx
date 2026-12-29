@@ -14,7 +14,7 @@ const seamWidth = .12;
 const roadTints = {
   1: { width: .108, shoulder: "#ab7951", paving: "#f3bd79", seam: "#d99851" },
   2: { width: .136, shoulder: "#907259", paving: "#ffdfac", seam: "#d1a779" },
-  3: { width: .164, shoulder: "#667472", paving: "#f3e1c8", seam: "#a5a5ac" },
+  3: { width: .164, shoulder: "#ac946d", paving: "#edd3a4", seam: "#d6b47e" },
 };
 type RoadFinish = typeof roadTints[BuildingVisualTier];
 type Point = [number, number, number];
@@ -70,21 +70,6 @@ function roadStroke(m: Miniature, a: End, b: End, finish: RoadFinish, tier: Buil
     }
     // Wagon ruts give way to dressed paving, then a pair of inset rails.
     const surface = roadSurfaceHeight + .001;
-    if (!simple) {
-      const mid = (t+next)/2;
-      // Shallow wheel ruts, staggered stone courses, then steel heads over ties.
-      if (tier === 1) {
-        const s = i%2 ? -.622 : .622;
-        strip(t+.012,mid,s-.081,s+.081,surface,finish.seam);
-        strip(mid,next-.008,-s*.24-.05,-s*.24+.05,surface,finish.seam);
-      } else if (tier === 2) {
-        strip(t,next,-.038,.038,surface,finish.seam);
-        if (!(i%2)) strip(t,t+.011,.026,.72,surface,finish.seam);
-      } else {
-        strip(mid-.012,mid+.012,-.642,.642,roadSurfaceHeight+.0006,finish.seam);
-        for (const s of [-.39,.39]) strip(t,next,s-.035,s+.035,surface+.0008,finish.seam);
-      }
-    }
     if (tier === 2) {
       if (i%2) strip(t,t+.014,-.72,simple ? .72 : -.026,surface,finish.seam);
     } else {

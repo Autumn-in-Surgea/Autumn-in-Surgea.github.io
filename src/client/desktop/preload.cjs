@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld("surgea", {
   choose: request("choose"),
   exportFile: request("exportFile"),
   fullscreen: request("fullscreen"),
+  capture: request("capture"),
+  quit: request("quit"),
   showFolder: request("showFolder"),
   onNotice: cb => subscribe("notice", cb),
   onClose: cb => subscribe("closing", async () => {

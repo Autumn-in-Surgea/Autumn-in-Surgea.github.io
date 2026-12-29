@@ -1,12 +1,20 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { canApplyAction, DEFAULT_OPTIONS } from "../../src/game";
+import { applyAction, canApplyAction, DEFAULT_OPTIONS } from "../../src/game";
 import { advanceCampaign, getCampaignProject, getCampaignView } from "../../src/game/story/campaign";
+import { actionNotices } from "../../src/store/actionNotices";
 import { useGameStore } from "../../src/store/gameStore";
 import { serializeGame } from "../../src/store/save";
+import { StoryPanel } from "../../src/ui/StoryPanel";
 import { addUnit, newGame } from "./helpers";
 
 vi.mock("../../src/workers/aiClient", () => ({
   aiWorker: { plan: async () => [{ type: "END_TURN" }], cancel: () => {} },
+}));
+vi.mock("../../src/ui/Common", async importOriginal => ({
+  ...await importOriginal<typeof import("../../src/ui/Common")>(),
+  Modal: ({ children }: { children: ReactNode }) => children,
 }));
 
 const get = useGameStore.getState;
@@ -23,6 +31,34 @@ afterEach(() => {
 });
 
 describe("故事事件与存档", () => {
+  it.each([1, 2, 4])("诺斯塔第 %i 回合建两座伐木场，仅在表决前提示维持条件并核对到期数量", round => {
+    const start = newGame({ scenario: "story", civilization: "nosta" });
+    let game = applyAction(start, { type: "STORY_CHOICE", choiceId: "nosta.0.local" }).state;
+    game.round = round;
+    advanceCampaign(game);
+    game.players[0].resources = 100;
+    if (!game.players[0].technologies.includes("forestry")) game.players[0].technologies.push("forestry");
+    const panel = renderToStaticMarkup(createElement(StoryPanel, {
+      game, busy: false, onLocate() {}, onCommand() {}, onClose() {},
+    }));
+    expect(panel).toContain("伐木场采完即撤，不再计入");
+    for (let i = 0; i < 2; i++) {
+      const tile = game.tiles.find(t => t.owner === 0 && t.terrain === "forest" &&
+        canApplyAction(game, { type: "BUILD", building: "lumberHut", tileId: t.id }))!;
+      const action = { type: "BUILD", building: "lumberHut", tileId: tile.id } as const;
+      const next = applyAction(game, action).state;
+      const notice = actionNotices(game, next, action).find(n => n.message.includes("末班车的去处"));
+      if (!i) expect(notice).toBeUndefined();
+      else {
+        expect(notice?.title).toBe(round < 4 ? "当前达标" : "任务完成");
+        expect(notice?.message).toContain(round < 4 ? "第 4 回合开放表决，届时仍需满足" : "可前往议事厅表决");
+        if (round === 1) expect(notice?.message).toContain("2 座伐木场将在表决前采完撤除");
+        else expect(notice?.message).not.toContain("伐木场");
+      }
+      game = next;
+    }
+  });
+
   it("完成港口调查后弹出一次任务窗口，读档保留消息和撤回机会", () => {
     get().start({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "rina" });
     get().acknowledgeEvent();

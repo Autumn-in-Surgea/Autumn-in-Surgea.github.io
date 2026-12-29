@@ -38,7 +38,7 @@
 
 - [故事兵人图集](http://127.0.0.1:5173/agent/scripts/story-figures.html) 按人物 ID 展示专属兵人和登船造型。角色配色、头部及服装见 `_shared/pawns/storyPalette.ts`、`storyHead.ts` 和 `storyCostume.ts`。[原画与输出方式](../../agent/docs/STORY_ART.md)
 - [兵人图集](http://127.0.0.1:5173/agent/scripts/figure-atlas.html) 可以切换兵种。更新选国页时，选择「各国初始兵种」，点选各国兵人，将 256 × 256 的透明 PNG 保存为对应目录下的 `portrait.png`。
-- [设施图集](http://127.0.0.1:5173/agent/scripts/building-atlas.html) 对照五国 20 类设施，可切换三档、远景与单色。按[棋盘识别标准](../../agent/docs/VISUAL_STYLE.md#棋盘识别标准)核对共用造型与国别细节。
+- [设施图集](http://127.0.0.1:5173/agent/scripts/building-atlas.html) 对照五国 19 类设施，可切换三档、远景与单色。按[棋盘识别标准](../../agent/docs/VISUAL_STYLE.md#棋盘识别标准)核对共用造型与国别细节。
 - [城市图集](http://127.0.0.1:5173/agent/scripts/city-atlas.html) 并排展示五国村落与各级城市，可输入地图种子与从零开始的城址坐标，切换近远景、首都旗与城墙并保存 PNG。
 - [地貌图集](http://127.0.0.1:5173/agent/scripts/terrain-atlas.html) 展示四种林地和山岭布局、六类资源、遗迹与灯塔。可切换远景模型。
 - [insignia.mjs](../../agent/scripts/insignia.mjs) 保存徽记矢量原稿。运行 `node agent/scripts/insignia.mjs` 会重写五国的 192 × 192 `logo.png` 和 `public/icons/` 下的安装图标。重绘时需让 Node 能加载 `sharp`，可通过 `NODE_PATH` 指向其所在的 `node_modules`。常规构建直接使用仓库内的 PNG。

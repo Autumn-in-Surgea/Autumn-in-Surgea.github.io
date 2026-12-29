@@ -41,7 +41,7 @@
     if (editor) { editor.click(); return; }
     const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
     if (!surface && document.querySelector(".app.is-playing")) {
-      document.querySelector(".hud-settings, button[aria-label='设置']")?.click();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
       return;
     }
     if (surface) {

@@ -1,6 +1,6 @@
 import { neighbors } from "../map/generate";
-import type { City, GameState, Tile, Unit } from "../types";
-import { UNITS } from "../data/config";
+import type { BuildingId, City, GameState, Tile, Unit } from "../types";
+import { PROCESSOR_SOURCES, UNITS } from "../data/config";
 
 export const populationNeeded = (city: City) => city.level + 1;
 // Each development slot supports one home unit, filled or empty.
@@ -10,23 +10,23 @@ export const getCityUnitCount = (s: GameState, city: City) =>
   s.units.filter(u => u.owner === city.owner && u.homeCityId === city.id &&
     !u.independent && !UNITS[u.type].skills.includes("independent")).length;
 
+export function isProcessor(id: BuildingId | null): id is keyof typeof PROCESSOR_SOURCES {
+  return id !== null && Object.hasOwn(PROCESSOR_SOURCES, id);
+}
+
 export function getBuildingLevel(s: GameState, tile: Tile): number {
   const adjacent = neighbors(s.tiles, s.options.size, tile).filter(
     (t) => t.owner === tile.owner,
   );
-  if (tile.building === "granary")
-    return adjacent.filter((t) => t.building === "farm").length;
-  if (tile.building === "sawmill")
-    return adjacent.filter((t) => t.building === "lumberHut").length;
-  if (tile.building === "factory")
-    return adjacent.filter((t) => t.building === "mine").length;
+  if (isProcessor(tile.building)) {
+    const source = PROCESSOR_SOURCES[tile.building];
+    return adjacent.filter((t) => t.building === source).length;
+  }
   if (tile.building === "town")
     return Math.min(
       8,
       adjacent
-        .filter((t) =>
-          ["granary", "sawmill", "factory"].includes(t.building ?? ""),
-        )
+        .filter((t) => isProcessor(t.building))
         .reduce((n, t) => n + getBuildingLevel(s, t), 0),
     );
   if (tile.building?.toLowerCase().includes("temple"))

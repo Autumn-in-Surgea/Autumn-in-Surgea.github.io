@@ -1,4 +1,4 @@
-import { BufferGeometry } from "three";
+import { BufferGeometry, Float32BufferAttribute } from "three";
 import { expect, it, vi } from "vitest";
 import { CityGeometryCache } from "../../src/scene/cityGeometryCache";
 
@@ -7,6 +7,21 @@ function mesh() {
   vi.spyOn(geometry, "dispose");
   return geometry;
 }
+
+it("softens light and dark masonry once per model, retaining the blue roof", () => {
+  const cache = new CityGeometryCache();
+  const build = () => mesh().setAttribute("color", new Float32BufferAttribute([
+    .08, .08, .08, .86, .86, .86, .11, .08, .92,
+  ], 3));
+  const near = cache.get("city", false, build).getAttribute("color");
+  const tones = Array.from(near.array);
+  expect(near.getX(1) - near.getX(0)).toBeLessThan(.86 - .08);
+  expect(near.getZ(2)).toBeGreaterThan(near.getY(2) * 3);
+  for (const simple of [true, false]) {
+    const colors = cache.get("city", simple, build).getAttribute("color");
+    expect(Array.from(colors.array)).toEqual(tones);
+  }
+});
 
 it("reuses both detail levels across panning, then retires the off-screen city together", async () => {
   const cache = new CityGeometryCache();

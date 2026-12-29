@@ -1,4 +1,4 @@
-import { BUILDINGS } from "../game/data/config";
+import { BUILDINGS, LOGGING_YIELDS } from "../game/data/config";
 import { monumentReady } from "../game/rules/engine";
 import { newlyCompletedTask } from "../game/story/campaign";
 import type { Action, EventNotice, GameState, Player } from "../game/types";
@@ -39,8 +39,17 @@ export function actionNotices(before: GameState, next: GameState, action: Action
   const task = newlyCompletedTask(before, next, 0);
   if (task) {
     const vote = task.task?.votingRound;
-    notices.push({ title: "任务完成", message: [task.headline,
-      vote ? `第 ${vote} 回合开放表决` : "可前往议事厅表决"].join("\n") });
+    if (vote && task.task?.measure === "works") {
+      // Camps disappear before the player can vote on their final payout turn.
+      const expiring = next.tiles.filter(t => t.owner === self.id && t.building === "lumberHut" &&
+        LOGGING_YIELDS.length - (t.loggingTurns ?? 0) <= vote - next.round).length;
+      const lines = [task.headline, `第 ${vote} 回合开放表决，届时仍需满足设施净增目标。`];
+      if (expiring) lines.push(`${expiring} 座伐木场将在表决前采完撤除，届时不再计入设施。`);
+      notices.push({ title: "当前达标", message: lines.join("\n") });
+    } else {
+      notices.push({ title: "任务完成", message: [task.headline,
+        vote ? `第 ${vote} 回合开放表决` : "可前往议事厅表决"].join("\n") });
+    }
   }
   const unlocked = next.players[0].unlockedMonuments?.filter(id =>
     !self.unlockedMonuments?.includes(id) && !monumentReady(before, self, id));

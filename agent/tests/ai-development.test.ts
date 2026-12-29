@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { applyAction, BUILDINGS, getActiveUpkeep, getDeferredUpkeep, getIncome, getPendingUpkeep, runAiTurnDetailed } from "../../src/game";
 import { chooseAiAction } from "../../src/game/ai/ai";
 import { chooseEconomic, getMaintenanceBudget } from "../../src/game/ai/economy";
-import { buildThreatMap, observe } from "../../src/game/ai/knowledge";
+import { buildThreatMap, observableTownIncome, observe } from "../../src/game/ai/knowledge";
 import { AI_PROFILES, getArmyTarget } from "../../src/game/ai/profiles";
+import { forecastFunds } from "../../src/game/ai/research";
 import { createCampaign } from "../../src/game/story/campaign";
 import type { GameState } from "../../src/game/types";
 import { addCity, addUnit, battlefield, newGame } from "./helpers";
@@ -119,6 +120,56 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     const { action, state: after } = purchase(state);
     expect(action).toMatchObject({ type: "TRAIN", cityId: state.cities[0].id });
     expect(after.units.find(u => u.owner === 0)).toMatchObject({ x: 1, y: 1, moved: true });
+  });
+});
+
+describe("伐木投资", () => {
+  function forest() {
+    const s = surveyed(["hunting", "forestry"], 7);
+    s.options.difficulty = "normal";
+    addUnit(s, 0, "warrior", 1, 1);
+    addUnit(s, 0, "warrior", 1, 2);
+    s.tiles[12].terrain = "forest";
+    return s;
+  }
+
+  it("先狩猎再伐木，采伐款只用于短期预算，不增加常备军预算和新城产出", () => {
+    const game = forest();
+    game.tiles[12].resource = "animal";
+    const hunt = purchase(game);
+    expect(hunt.action).toEqual({ type: "HARVEST", tileId: 12 });
+    const camp = purchase(hunt.state);
+    expect(camp.action).toEqual({ type: "BUILD", building: "lumberHut", tileId: 12 });
+    const s = camp.state, k = observe(s);
+    expect(s.cities[0]).toMatchObject({ level: 1, population: 1 });
+    expect(getIncome(s, 0) - getIncome(game, 0)).toBe(2);
+    expect(observableTownIncome(s, k, s.tiles[0])).toBe(0);
+    const { available, recurringRoom } = getMaintenanceBudget(s, k);
+    expect(recurringRoom).toBe(1);
+    expect(forecastFunds([s.tiles[12]], available, recurringRoom, 4)).toEqual([0, 3, 7, 11, 12]);
+    s.tiles[12].loggingTurns = 2;
+    expect(forecastFunds([s.tiles[12]], available, recurringRoom, 4)).toEqual([0, 4, 5, 6, 7]);
+  });
+
+  it("只剩一次结算时放弃伐木投资，有两次收益时仍可回本", () => {
+    const game = forest();
+    game.options.mode = "score";
+    game.players[0].resources = 5;
+    game.round = game.options.maxRounds - 1;
+    expect(chooseAiAction(game)).not.toMatchObject({ building: "lumberHut" });
+    game.round--;
+    expect(chooseAiAction(game)).toEqual({ type: "BUILD", building: "lumberHut", tileId: 12 });
+  });
+
+  it("敌人已占住城心时即使有余款也不替对手建伐木场", () => {
+    const game = forest();
+    game.players[0].resources = 8;
+    const guard = game.units[0];
+    guard.x = 2;
+    addUnit(game, 1, "warrior", 1, 1);
+    const k = observe(game);
+    expect(chooseEconomic(game, k, buildThreatMap(game, k, true), AI_PROFILES.normal))
+      .not.toMatchObject({ building: "lumberHut" });
   });
 });
 

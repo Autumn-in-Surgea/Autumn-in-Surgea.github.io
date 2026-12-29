@@ -59,8 +59,10 @@ async function capture() {
     const file = new Date().toISOString().replace(/[:.]/g, "-") + ".png";
     await fs.writeFile(path.join(folder, file), picture.toPNG(), { flag: "wx" });
     win.webContents.send("surgea:notice", "已截屏，保存在系统图片目录的「西陆经略」文件夹。");
+    return true;
   } catch {
     win?.webContents.send("surgea:notice", "截屏保存失败，请检查图片目录的写入权限。");
+    return false;
   }
 }
 
@@ -74,6 +76,8 @@ async function installBridge() {
   vault = openVault(path.join(folder, "surgea.sqlite"));
   for (const method of ["store", "read", "versions", "list", "remove"]) handle(method, vault[method]);
   handle("fullscreen", toggleFullscreen);
+  handle("capture", capture);
+  handle("quit", () => win.close());
   handle("showFolder", () => shell.openPath(folder));
   handle("choose", async kind => {
     const title = kind === "map" ? "导入地图草稿" : "导入存档";

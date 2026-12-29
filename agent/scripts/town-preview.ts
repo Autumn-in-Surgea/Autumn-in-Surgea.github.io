@@ -1,3 +1,4 @@
+import { BOARD_FACILITY_SCALE } from "../../src/scene/buildingVisualTier";
 import { AmbientLight, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial,
   OrthographicCamera, Scene, WebGLRenderer } from "three";
 import type { NationId } from "../../src/nations/types";
@@ -22,6 +23,7 @@ function studio() {
   return (ctx: CanvasRenderingContext2D, nation: NationId, color: string, tier: BuildingVisualTier, far: boolean, mono: boolean) => {
     const geometry = satellite(nation, color, tier, far);
     const model = new Mesh(geometry, mono ? solid : miniatureMaterial);
+    model.scale.setScalar(BOARD_FACILITY_SCALE);
     scene.add(model);
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, -10, -10, 140, 140);

@@ -8,10 +8,12 @@
   max-width: none;
   max-height: none;
   padding: 0;
-  border: 1px solid #fff;
-  border-radius: 17px;
+  border: 1px solid #ae8c4d;
+  border-radius: 9px;
+  outline: 1px solid #fceab6;
+  outline-offset: 1px;
   color: var(--menu-ink);
-  background: linear-gradient(118deg, var(--menu-panel), var(--menu-field));
+  background: var(--grain), linear-gradient(118deg, #fffcf3, var(--menu-field));
   box-shadow: 0 18px 54px #113d3533, 0 3px 9px #113d351a;
 }
 
@@ -37,10 +39,23 @@
   gap: 10px;
   flex: none;
   padding-block: clamp(9px, 2.4dvh, 16px);
-  border-bottom: 1px solid var(--menu-edge);
+  border-bottom: 3px double #c6a161;
+  background: var(--grain), var(--menu-selected);
+  color: #fff6df;
 }
 
-.event-notice-card .nation-emblem { width: 45px; height: 45px; }
+.event-notice-card .nation-emblem { width: 43px; height: 43px; }
+.event-notice-card > header > svg { flex: none; }
+.event-notice-card > header small {
+  margin-left: auto;
+  color: #ffdf9c;
+  letter-spacing: .09em;
+}
+@media (max-width: 435px), (max-height: 450px) {
+  .event-notice-card > header small { display: none; }
+  .event-notice-card .nation-emblem { height: 30px; width: 30px; }
+  .event-notice-card > header > svg { width: 30px; height: 30px; }
+}
 
 .event-notice-card h2 {
   font-size: clamp(20px, 4vw, 27px);
@@ -53,7 +68,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding-block: 12px;
+  padding-block: clamp(12px, 3dvh, 22px);
   font-size: clamp(15px, 3vw, 17px);
   line-height: 1.72;
   white-space: pre-line;

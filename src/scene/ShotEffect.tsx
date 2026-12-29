@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState, Position } from "../game/types";
 import { factionForOwner } from "../nations/registry";
+import { gunboatMuzzle } from "../nations/_shared/pawns/fleet";
 import { Piece } from "./models";
 import { MODEL_SETS } from "./factionModels";
 import { clampProgress, easeInOut, easeOut } from "./motion";
@@ -113,9 +114,10 @@ export function ShotEffect({
     (issuedAt - shooter.cue.issuedAt) / 1000 + strike.launch,
     shooter.initialFacing,
   );
-  const localMuzzle = shooter && launchFacing && (rifle || fieldGun)
-    ? MODEL_SETS[factionForOwner(game.players, shooter.unit.owner).modelSet].weaponMuzzles?.[shooter.unit.type]?.[launchFacing]
-    : undefined;
+  const localMuzzle = shooter?.unit.type === "bomber" && strike.projectile === "shell" ? gunboatMuzzle :
+    shooter && launchFacing && (rifle || fieldGun)
+      ? MODEL_SETS[factionForOwner(game.players, shooter.unit.owner).modelSet].weaponMuzzles?.[shooter.unit.type]?.[launchFacing]
+      : undefined;
   const end = useMemo(() => {
     const point = tilePoint(game, strike.at, offset);
     if (strike.contact) {
@@ -196,7 +198,7 @@ export function ShotEffect({
           <Missile type={strike.projectile} />
         </group>
       )}
-      {strike.from && localMuzzle && <group ref={muzzle} name="land-muzzle-flash" position={start} visible={false}>
+      {strike.from && localMuzzle && <group ref={muzzle} name="muzzle-flash" position={start} visible={false}>
         <Piece shape="octa" color="#f1ae58" scale={[0.21, 0.15, 0.21]} />
         <Piece shape="octa" color="#fff1b8" scale={[0.11, 0.18, 0.11]} />
       </group>}

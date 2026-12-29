@@ -1,27 +1,62 @@
-import { bridgeDeckHeight, bridgePierOffset, mooringDeck } from "../../../scene/buildingVisualTier";
-import { type Shop, ink, iron, brass, cream, walnut, maple, sides, pin } from "../facilityKit";
+import { bridgeDeckHeight, bridgePierOffset, mooringDeck, scaleOf } from "../../../scene/buildingVisualTier";
+import { type Shop, type XY, ink, iron, brass, cream, walnut, maple, sides, pin, cut } from "../facilityKit";
 
-// Keep the shore end of the deck at z=-.148 whatever the orientation of the crane.
 export function port(site: Shop) {
-  const {m, tier, simple} = site;
-  const y = mooringDeck, h = .364+tier*.051, w = .538+tier*.035;
-  m.part("bevel",iron,0,.064,.063,w,.11,.418);
-  m.box(maple,0,y-.018,.063,w+.015,.036,.422);
-  for (const s of sides) for (const z of [-.11,.234]) {
-    m.part("octagon",ink,s*(w*.5-.03),.084,z,.066,.168,.066);
-    if (!simple) m.part("octagon",cream,s*(w*.5-.03),.172,z,.057,.018,.057);
+  const { m, tier, simple } = site;
+  const first = m.vertexCount, scale = scaleOf(tier), y = mooringDeck/scale;
+  const navy = "#245881", red = "#dd4232", corner = -.38;
+  // Both 14-wide arms run from the office platform to +22 in atlas units.
+  // The berth stays open and the planks are flush with the shore gangway.
+  const start = corner+.115, length = .22-start, center = start+length/2;
+  m.box(walnut,center,y-.03,corner,length,.034,.14);
+  m.box(walnut,corner,y-.03,center,.14,.034,length);
+  const planks = simple ? 1 : 6;
+  for (let i=0; i<planks; i++) {
+    const at = start+length*(i+.5)/planks, wood = i%2 ? "#e3a45b" : "#f1bb73";
+    m.box(wood,at,y-.0065,corner,length/planks,.013,.14);
+    m.box(wood,corner,y-.0065,at,.14,.013,length/planks);
   }
-  m.part("octagon",ink,.137,y+.048,.079,.221,.096,.221);
-  m.box(brass,.137,(y+h)/2,.079,.104,h-y,.101);
-  m.beam("#e27a19",[.133,y+.101,.079],[-.099,h,.079],.041,.068);
-  m.box(brass,-.014,h,.079,.522,.078,.106);
-  m.box(iron,.21,h,.079,.119,.111,.136);
-  m.box(ink,-.175,h-.094,.079,.017,.19,.017);
-  m.box("#ce552c",-.175,h-.197,.079,.156,.129,.137);
-  m.box(cream,-.175,h-.197,.079,.035,.133,.143);
-  pin(site,.134,h,.14,.106);
-  if (tier >= 2) m.box(ink,-.175,h+.035,.079,.052,.04,.118);
-  if (tier >= 3) for (const s of sides) m.box(brass,.14,y+.042,.079+s*.105,.092,.029,.021);
+  m.box(walnut,corner,y/2,corner,.23,y,.23);
+  for (const [x,z] of [[-.428,.19],[-.332,.19],[.19,-.428],[.19,-.332],[-.428,-.125],[-.125,-.428]]) {
+    const h = y+.038;
+    m.box(walnut,x,h/2,z,.044,h,.044);
+    m.part("octagon",cream,x,h,z,.046,.014,.046);
+    if (!simple) m.box(ink,x,h-.016,z,.046,.011,.046);
+  }
+
+  // Harbour office with an enamel plate on the side and a life ring out front.
+  m.box(cream,corner,y+.08,corner,.18,.16,.18);
+  m.box(navy,corner,y+.025,corner,.19,.03,.19);
+  m.box("#15384b",corner,y+.095,-.289,.16,.09,.01);
+  if (!simple) for (const s of sides)
+    m.box("#9adae2",corner+s*.037,y+.095,-.282,.046,.057,.008);
+  const plate = m.vertexCount;
+  pin(site,0,y+.095,0,.085);
+  m.placeFrom(plate,-Math.PI/2,1,-.48,corner);
+  m.box(ink,corner,y+.16,corner,.249,.012,.249);
+  m.part("hip",navy,corner,y+.21,corner,.25,.10,.25);
+  m.box(iron,corner,y+.27,corner,.06,.02,.06);
+  function rim(i: number, r: number): XY {
+    const angle = (i-.5)*Math.PI/6;
+    return [corner+r*Math.cos(angle),y+.062+r*Math.sin(angle)];
+  }
+  for (let i=0; i<12; i++) {
+    const color = i%3 ? cream : red;
+    cut(m,color,color,[rim(i,.068),rim(i+1,.068),rim(i+1,.034),rim(i,.034)],-.267,.025);
+  }
+
+  if (tier === 3) {
+    m.box("#ffcb51",corner,y+.33,corner,.11,.1,.11);
+    m.part("hip",red,corner,y+.405,corner,.15,.05,.15);
+  }
+  const top = y+(tier === 3 ? .60 : .46);
+  m.box(ink,corner,(top+y+.27)/2,corner,.018,top-y-.27,.018);
+  const flag = m.vertexCount;
+  cut(m,site.coat,cream,[[0,top-.11],[.19,top-.05],[0,top-.01]],0,.012);
+  if (tier >= 2) m.box(cream,.025,top-.059,0,.018,.083,.015);
+  m.placeFrom(flag,-Math.PI/4,1,corner,corner);
+  m.part("octagon",brass,corner,top,corner,.035,.032,.035);
+  m.scaleFrom(first,scale);
 }
 
 export function bridge(site: Shop) {

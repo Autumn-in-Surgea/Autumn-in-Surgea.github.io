@@ -5,6 +5,8 @@ import type { City, GameState, Tile } from "../game/types";
 import { getVisibleResource, isTerritoryResourceAvailable, isUnitVisible } from "../game/rules/engine";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
+import { portShore } from "./portLayout";
+import { occupiedLayout } from "./boardStyle";
 import { siteLandscape } from "./landscape";
 import { RoadInlay } from "./RoadInlay";
 import { Waterfront } from "./Waterfront";
@@ -42,26 +44,25 @@ function PressedModel({ at, amount, children }: { at: number; amount: number; ch
 
 // Shift scenery into the rear half of a busy tile. Leave the road geometry
 // and the unit's logical position fixed, including during a march.
-function MakeRoom({ city, occupied, wide, animate, children }: {
-  city: boolean; occupied: boolean; wide: boolean; animate: boolean; children: ReactNode;
+function MakeRoom({ layout, occupied, wide, animate, children }: {
+  layout: ReturnType<typeof occupiedLayout>; occupied: boolean; wide: boolean; animate: boolean; children: ReactNode;
 }) {
   const group = useRef<Group>(null);
   const amount = useRef(Number(occupied));
   const pair = useRef(Number(wide));
-  const settled = useRef(false);
+  const settled = useRef<typeof layout | null>(null);
   useFrame((_, dt) => {
     if (!group.current) return;
     const target = Number(occupied), extra = Number(wide);
-    if (settled.current && amount.current === target && pair.current === extra) return;
+    if (settled.current === layout && amount.current === target && pair.current === extra) return;
     const weight = animate ? 1 - Math.exp(-25 * dt) : 1;
     const approach = (v: number, to: number) => Math.abs(to - v) < .002 ? to : v + (to - v) * weight;
     const t = amount.current = approach(amount.current, target);
     // The extra clearance for a pair eases out even if a single unit immediately takes its place.
     const w = pair.current = approach(pair.current, extra);
-    group.current.scale.setScalar(1 - (city ? .23 : .34) * t - .12 * w);
-    group.current.position.set((city ? -.125 : -.172) * t - .233 * w, 0,
-      (city ? -.125 : -.19) * t - .117 * w);
-    settled.current = true;
+    group.current.scale.setScalar(1 - layout.shrink * t - .12 * w);
+    group.current.position.set(layout.x * t - .233 * w, 0, layout.z * t - .117 * w);
+    settled.current = layout;
   });
   return <group ref={group}>{children}</group>;
 }
@@ -73,7 +74,7 @@ function renderScenery({
   const wide = occupied && !tile.building && !city && !!getVisibleResource(game, tile, 0) &&
     game.units.some(u => u.companionId && u.x === tile.x && u.y === tile.y && isUnitVisible(game, u, 0));
   const arrange = (children: ReactNode) =>
-    <MakeRoom occupied={occupied} wide={wide} animate={animate} city={!!city}>{children}</MakeRoom>;
+    <MakeRoom occupied={occupied} wide={wide} animate={animate} layout={occupiedLayout(tile)}>{children}</MakeRoom>;
   const pressed = (node: ReactNode, amount: number) => pressAt === undefined || !animate ? node :
     <PressedModel at={pressAt} amount={amount}>{node}</PressedModel>;
   if (city) return arrange(pressed(<CityModel simple={simple} city={city} players={game.players} seed={game.options.seed} terrainVariant={tile.terrainVariant} />,city.level >= 5 ? .068 : .1));
@@ -81,14 +82,19 @@ function renderScenery({
   if (tile.building) {
     const stage = tier as BuildingVisualTier;
     const stock = !standingStock && tile.building === "mine";
+    const shore = tile.building === "port"
+      ? portShore({ tile, tiles: game.tiles, size: game.options.size, explored: knownTiles }) : undefined;
     const building = <BuildingModel simple={simple} players={game.players} owner={tile.owner} type={tile.building} tier={stage}
+      portSide={shore?.side}
       includeNativeStock={false} rotorTile={animate && tile.building === "farm" ? tile.id : undefined} />;
     if (tile.building === "bridge") return <BridgeSpan tile={tile} tiles={game.tiles}
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
-    if (tile.terrain === "shallow" || tile.terrain === "deep")
-      return <Waterfront tile={tile} tiles={game.tiles} size={game.options.size} explored={knownTiles} tier={stage}>
+    if (tile.terrain === "shallow" || tile.terrain === "deep") {
+      const waterfront = <Waterfront tile={tile} shore={shore} tier={stage}>
         {pressed(building,.075)}
       </Waterfront>;
+      return tile.building === "port" ? waterfront : arrange(waterfront);
+    }
     return arrange(<>{ground}{stock && <NativeStock tile={tile} section="remaining" simple={simple} />}{pressed(building,.107)}</>);
   }
   const resource = getVisibleResource(game, tile, 0);
@@ -162,7 +168,7 @@ export function renderTileScenery(props: ModelProps & {
   surfaceY: number;
 }) {
   const { game, tile, tier, knownTiles, reducedMotion, change, issuedAt, surfaceY } = props;
-  const road = hasRoadModel(tile) && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
+  const road = hasRoadModel(tile) && tile.building !== "port" && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
     size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
   const animate = !props.simple && !reducedMotion;
   const scene = renderScenery({ ...props, animate });
@@ -194,12 +200,13 @@ export function renderTileScenery(props: ModelProps & {
     {continuingStock && <NativeStock simple={props.simple} tile={tile} section="remaining" />}
     {conversion && <WorksiteTerrain tile={tile} site={conversion} part="standing" simple={props.simple} />}
     {change.road ? <Exchange phase={change.road} issuedAt={start} surfaceY={surfaceY} playbackRate={roadPlaybackRate}
-      previous={<RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
+      previous={oldTile.building !== "port" && <RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
         explored={previousExplored} tier={previousTier} />} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
       spring={animate && !!(tile.cityId || tile.building || tile.resource) && tile.building !== "bridge" && tile.building !== "port"}
       previous={renderScenery({ game: previousGame, tile: oldTile, city: previousCity, tier: previousTier,
         simple: props.simple, animate, checkResourceAvailability: false, showResourceHints: false,
+        occupied: previousGame.units.some(u => u.x === oldTile.x && u.y === oldTile.y && isUnitVisible(previousGame, u, 0)),
         landscape: changingGround(!!previousSite), standingStock: continuingStock, knownTiles: previousExplored })}
       next={renderScenery({ ...props, pressAt: undefined, animate, checkResourceAvailability: false,
         landscape: changingGround(!!site), standingStock: continuingStock })} /> : scene}

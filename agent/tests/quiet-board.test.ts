@@ -1,10 +1,11 @@
 import { AlwaysDepth, Color, SRGBColorSpace, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
+import { BUILDINGS } from "../../src/game/data/config";
 import { MODEL_SETS } from "../../src/nations/models";
-import { hasFieldSurface, pawnOffset, quietSurface } from "../../src/scene/boardStyle";
+import { hasFieldSurface, occupiedLayout, pawnOffset, quietSurface } from "../../src/scene/boardStyle";
 import { groundMarks } from "../../src/scene/BoardWeather";
 import { miniatureMaterial } from "../../src/scene/miniature";
-import { planQuietLabels } from "../../src/scene/quietLabels";
+import { planQuietLabels, showBoardHealth } from "../../src/scene/quietLabels";
 import { grove, mountain, resourceModel } from "../../src/scene/landscape";
 import { groundOrder, roadOrder, roadOverlay } from "../../src/scene/territoryMaterials";
 import { wildWheat } from "../../src/scene/wildWheat";
@@ -23,6 +24,23 @@ function checkDetail(near: BufferGeometry, far: BufferGeometry) {
 }
 
 describe("简明棋盘", () => {
+  it("所有建筑遇驻军保持同档原尺寸，只错开站位，桥面维持对齐", () => {
+    const game = battlefield();
+    expect(occupiedLayout({ cityId: "capital", building: null }).shrink).toBe(0);
+    for (const {id: building} of Object.values(BUILDINGS)) {
+      const tile = { ...game.tiles[45], cityId: null, building };
+      const layout = occupiedLayout(tile);
+      expect(layout.shrink).toBe(0);
+      if (building === "port") continue;
+      if (building === "bridge") {
+        expect(pawnOffset(game, tile)).toBe(0);
+        continue;
+      }
+      expect(layout.x + layout.z).toBeLessThan(0);
+      expect(pawnOffset(game, tile)).toBeGreaterThan(0);
+    }
+  });
+
   it("仅已发现的野生小麦和农场加深底色", () => {
     const game = battlefield();
     const tile = game.tiles[45];
@@ -92,6 +110,36 @@ describe("简明棋盘", () => {
   it("资源保留远景轮廓，近景增加切面", () => {
     for (const kind of ["ore","animal","fish","starfish","fruit","crop"] as const)
       checkDetail(resourceModel(kind), resourceModel(kind,true));
+  });
+
+  it.each(["close", "field", "far", "overview"] as const)("己城发展度常显，驻军与选中其他格只影响位置（%s）", band => {
+    const game = battlefield();
+    const [city, enemy] = game.cities.map(c => c.y * game.options.size + c.x);
+    const visible = new Set([city, enemy]);
+    const garrison = addUnit(game, 0, "warrior", 1, 1);
+    const wounded = addUnit(game, 0, "warrior", 0, 2);
+    wounded.hp--;
+    const layout = (selection: number | null, details = true) =>
+      planQuietLabels(game, [garrison, wounded], visible, band, selection, details);
+    for (const selection of [null, city, wounded.y * game.options.size, enemy]) {
+      const { cities, units } = layout(selection);
+      expect(cities.get(city)).toMatchObject({ expanded: true, hidden: false });
+      expect(cities.get(enemy)?.expanded).toBe(false);
+      expect(units.has(garrison.id)).toBe(false);
+      expect(units.get(wounded.id)?.hidden).toBe(false);
+    }
+    expect(layout(city, false).cities.get(city)?.expanded).toBe(false);
+    visible.delete(city);
+    expect(layout(null).cities.has(city)).toBe(false);
+  });
+
+  it("按当前命中动画的血量展示伤员数字，满血人物仍显示名牌", () => {
+    const unit = addUnit(battlefield(), 0, "warrior", 1, 1);
+    unit.hp--;
+    expect(showBoardHealth(unit, unit.maxHp)).toBe(false);
+    expect(showBoardHealth(unit)).toBe(true);
+    unit.heroId = "myoukin";
+    expect(showBoardHealth(unit, unit.maxHp)).toBe(true);
   });
 
   it("城牌只避开画面中的兵人，选中时展开角色名", () => {

@@ -25,8 +25,10 @@ import {
 import { actionCue, observedCue, playSound } from "./sound";
 import { freshPlaybackEvents } from "../workers/combatEvents";
 import SettingsPanel from "./SettingsPanel";
+import { navigationEvent, type BoardInput } from "./navigation";
+import { BoardViewMode } from "./BoardViewMode";
 
-type Panel = "tech" | "diplomacy" | "settings" | "stars" | { story: HeroId | undefined } | null;
+type Panel = "input" | "tech" | "diplomacy" | "settings" | "stars" | { story: HeroId | undefined } | null;
 type TargetOrder = {
   action: Extract<Action, { type: "ATTACK" | "CONVERT" | "MOVE" }>;
   targetId: string;
@@ -34,6 +36,7 @@ type TargetOrder = {
 };
 
 const BoardScene = memo(GameScene);
+const ignoreTile = () => {};
 
 interface Props {
   game: GameState;
@@ -65,6 +68,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
   const busy = aiBusy || !!playbackStep || !!eventNotice;
   const [panel, setPanel] = useState<Panel>(null),
     [aimedOrder, setAimedOrder] = useState<TargetOrder | null>(null);
+  const [cursor,setCursor] = useState<number|null>(null);
+  const [observing,setObserving] = useState(false);
   const [fastReplay, setFastReplay] = useState(false);
   useEffect(() => { if (!aiBusy) setFastReplay(false); }, [aiBusy]);
   const [presentedResult, setPresentedResult] = useState<string | null>(null);
@@ -153,6 +158,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
   }, [command, game, openActionTile, pendingUpgrade]);
   function nextUnit() {
     if (busy || game.currentPlayer !== 0) return;
+    setCursor(null);
     const available = getUnitsWithAvailableActions(game);
     const units = game.units.filter((unit) => unit.owner === 0 && available.has(unit.id));
     if (!units.length) {
@@ -196,32 +202,76 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
     setAimedOrder(null);
     playSound("select");
   }, [busy, game, perform, previewedOrder, reachable, select, selectedTile, selectedUnit, targetOrders]);
+  function viewMap() {
+    if (busy) return;
+    setPanel(null);
+    setAimedOrder(null);
+    setCursor(null);
+    setObserving(true);
+  }
+  function back() {
+    if (observing) setObserving(false);
+    else if (previewedOrder) setAimedOrder(null);
+    else if (selectedTile !== null) select(null);
+    else if (cursor !== null) setCursor(null);
+    else setPanel("settings");
+  }
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (
-        (e.target as HTMLElement)?.matches("input,select,textarea") ||
-        eventNotice || panel || document.querySelector('[role="dialog"][aria-modal="true"]')
-      )
-        return;
-      if (e.key === "Escape") {
-        setAimedOrder(null);
-        if (!previewedOrder) select(null);
+    const blocked = () => eventNotice || panel || document.querySelector('dialog[open],[role="dialog"][aria-modal="true"]');
+    const navigate = (event:Event) => {
+      const step=(event as CustomEvent<BoardInput>).detail;
+      if (step==="release") { setCursor(null); return; }
+      if (blocked()) return;
+      if (step==="cancel") { back(); return; }
+      if (busy || observing) return;
+      const home=game.cities.find(c=>c.capitalOf===0 && c.owner===0) ?? game.cities.find(c=>c.owner===0) ??
+        game.units.find(u=>u.owner===0);
+      const n=game.options.size;
+      const id=cursor ?? selectedTile ?? (home ? home.y*n+home.x : game.players[0].explored[0]);
+      if (id===undefined) return;
+      if (step==="confirm") {
+        setCursor(id);
+        clickTile(id);
+      } else {
+        const clamp=(v:number)=>Math.min(n-1,Math.max(0,v));
+        setCursor(clamp(Math.floor(id/n)+step.dy)*n+clamp(id%n+step.dx));
       }
-      if (e.key.toLowerCase() === "t") setPanel("tech");
-      if (e.key.toLowerCase() === "j" && game.story && !e.ctrlKey && !e.metaKey) setPanel({ story: undefined });
-      if (e.key.toLowerCase() === "n") nextUnit();
-      if (
-        e.key === "Enter" &&
-        !e.repeat &&
-        !previewedOrder &&
-        !(e.target as HTMLElement)?.closest("button")
-      ) {
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.repeat || blocked() ||
+        (e.target instanceof Element && e.target.closest("input,select,textarea,[contenteditable=true]"))) return;
+      const k=e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (k==="z" && !e.shiftKey && !observing) {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>('[aria-keyshortcuts~="Control+Z"]')?.click();
+        }
+        return;
+      }
+      if (k==="escape" || (observing && k==="h")) { back(); return; }
+      if (observing) return;
+      if (k==="h") viewMap();
+      if (k==="?") setPanel("input");
+      if (k==="t") setPanel("tech");
+      if (k==="d") setPanel("diplomacy");
+      if (k==="b") setPanel("stars");
+      if (k==="j" && game.story) setPanel({ story: undefined });
+      if (k==="n") nextUnit();
+      if (k==="home" || k==="v") {
+        e.preventDefault();
+        document.querySelector<HTMLButtonElement>(k==="home"?".hud-round":'[aria-keyshortcuts="V"]')?.click();
+      }
+      if (k==="enter" && !previewedOrder && !(e.target instanceof Element && e.target.closest("button,summary,a"))) {
         e.preventDefault();
         document.querySelector<HTMLButtonElement>(".hud-end-turn")?.click();
       }
     };
+    window.addEventListener(navigationEvent,navigate);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener(navigationEvent,navigate);
+      window.removeEventListener("keydown", key);
+    };
   });
   const heard = useRef(0);
   const turn = useRef(game.round);
@@ -246,26 +296,28 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
       <div className="game-scene">
         <BoardScene
           game={game}
-          selectedTile={selectedTile}
-          selectedUnit={selectedUnit}
-          reachable={reachable}
-          attackTargets={attackTargets}
+          selectedTile={observing ? null : selectedTile}
+          selectedUnit={observing ? null : selectedUnit}
+          cursorTile={panel || busy || observing ? null : cursor}
+          observing={observing}
+          reachable={observing ? [] : reachable}
+          attackTargets={observing ? [] : attackTargets}
           focusedTarget={target}
           swapTargetTile={swapTargetTile}
-          onTileClick={clickTile}
+          onTileClick={observing ? ignoreTile : clickTile}
           onActionBadge={openActionTile}
           onResultReady={onResultReady}
           resetKey={resetKey}
           reducedMotion={reducedMotion}
           replayRate={aiBusy && fastReplay && !reducedMotion ? 2 : 1}
           showCityDetails={settings.cityDetails === "map"}
-          showResourceHints={settings.showResources}
+          showResourceHints={!observing && settings.showResources}
           showVision={settings.showVision}
           playbackStep={playbackStep}
           onPlaybackDone={completePlayback}
         />
       </div>
-      <GameHUD
+      {observing ? <BoardViewMode onClose={()=>setObserving(false)}/> : <GameHUD
         fastReplay={fastReplay}
         onToggleReplay={reducedMotion ? undefined : () => setFastReplay(fast => !fast)}
         selectedUnit={selection}
@@ -281,8 +333,9 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         onNextUnit={nextUnit}
         hasDestinations={reachable.length > 0 || attackTargets.length > 0}
         target={target}
-      />
-      {panel === "settings" && <SettingsPanel onClose={() => setPanel(null)} />}
+      />}
+      {(panel === "settings" || panel==="input") &&
+        <SettingsPanel initial={panel==="input"?"input":"board"} onView={busy ? undefined : viewMap} onClose={() => setPanel(null)} />}
       {panel === "stars" && (
         <StarBudgetPanel game={game} busy={busy} onClose={() => setPanel(null)} onCommand={perform} />
       )}

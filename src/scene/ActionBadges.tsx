@@ -1,3 +1,4 @@
+import { BOARD_FACILITY_SCALE, cityRoofHeight } from "./buildingVisualTier";
 import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { pawnOffset } from "./boardStyle";
 import { useRef } from "react";
@@ -82,8 +83,8 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     const x = city.x - offset;
     const z = city.y - offset;
     const unit = garrisons.get(tileId);
-    const highRise = city.owner !== null && city.level >= 6;
-    const clearance = highRise ? 1.69 : city.owner !== null && city.level === 5 ? 1.36 : 1.05;
+    const clearance = city.owner !== null && city.level >= 5
+      ? cityRoofHeight(city.level) * BOARD_FACILITY_SCALE + .13 : 1.05;
     if (city.owner !== null && city.level >= 5) roofClearance.set(tileId, clearance);
     const cityTop: MapBadge["position"] = [x - 0.12, floor + clearance, z - 0.12];
     if (city.owner === 0 && city.training) {

@@ -13,7 +13,7 @@ export function flightArt(source: PopulationSource): {kind:"resource";type:Resou
       switch (source.building) {
         case "farm": case "granary": return {kind:"resource",type:"crop"};
         case "mine": case "factory": return {kind:"resource",type:"ore"};
-        case "bridge": case "sawmill": case "lumberHut": return {kind:"token",type:"timber"};
+        case "bridge": return {kind:"token",type:"timber"};
         case "port": case "town": return {kind:"token",type:"cargo"};
       }
   }

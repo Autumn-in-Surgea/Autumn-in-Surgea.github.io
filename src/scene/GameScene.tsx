@@ -17,7 +17,7 @@ import { Canvas, events, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { factionForOwner } from "../nations/registry";
-import { hasCrew, isVessel } from "../nations/_shared/pawns/fleet";
+import { hasCrew } from "../nations/_shared/pawns/fleet";
 import { getTerrainAssets } from "../nations/models";
 import { boardColorForOwner, MODEL_SETS } from "./factionModels";
 import { SceneQuality } from "./SceneQuality";
@@ -29,7 +29,7 @@ import { Overview, planOverview } from "./Overview";
 import { knownTerrainHeight, terrainCapOffset } from "./terrainElevation";
 import { TerrainInlays } from "./TerrainInlays";
 import { hasFieldSurface, quietSurface } from "./boardStyle";
-import { heroCaption, labelBand, planQuietLabels, quietPixelsPerTile, type Plate, type ViewBand } from "./quietLabels";
+import { heroCaption, labelBand, planQuietLabels, quietPixelsPerTile, showBoardHealth, type Plate, type ViewBand } from "./quietLabels";
 import { TerritoryBorders } from "./TerritoryBorders";
 import { CityTerritoryOutline } from "./CityTerritoryOutline";
 import { ShippingLanes } from "./ShippingLanes";
@@ -54,7 +54,7 @@ import { carryStrikes, collapseDuration, hitFeedbackDuration, planEncounter } fr
 import type { CombatFrame, Strike } from "./combatMotion";
 import { legEndsAt } from "./unitSight";
 import { UnitMist } from "./UnitMist";
-import { UnitShadows, useUnitShadow } from "./UnitShadow";
+import { UnitShadows, useUnitShadow, hasUnitShadow } from "./UnitShadow";
 import { unitAppearDuration, usePresentedUnits, useUnitMotion } from "./unitMotion";
 import { getMapBadges, MapBadgeLayer, MapBadgePositions } from "./ActionBadges";
 import type { MapBadgesProps, OpenBadge } from "./ActionBadges";
@@ -87,6 +87,8 @@ export interface GameSceneProps {
   selectedUnit: string | null;
   reachable: number[];
   attackTargets: string[];
+  cursorTile?: number | null;
+  observing?: boolean;
   focusedTarget?: string | null;
   swapTargetTile?: number | null;
   onTileClick: (id: number) => void;
@@ -939,7 +941,7 @@ const TileView = memo(function TileView({
               cityBackgroundOpacity={editor ? .86 : .84}
               cityAnchor={cityAnchor}
               plate={plate}
-              cityDetails={!plate || plate.expanded ? cityLabel?.details : undefined}
+              cityDetails={cityLabel?.details}
               cityMark={cityLabel?.mark}
               reducedMotion={reducedMotion}
               minimumTextPixels={plate ? 12 : !editor || (selected && !simple) ? 13 : 8}
@@ -996,6 +998,7 @@ function UnitHealth({ record, reducedMotion, shift, plate }: { record: Presented
       hp = Math.min(unit.maxHp, hp + pending.reduce((sum, hit) => sum + hit.damage, 0));
     }
   } else if (cue.dying) return null;
+  if (!cue.dying && !showBoardHealth(unit, hp)) return null;
   const [x,y,z] = unitHealthAnchor(unit.type, unit.heroId);
   return (
     <Label
@@ -1020,6 +1023,7 @@ function AnimatedUnit({
   selected,
   targeted,
   labelShift,
+  observing,
   plate,
   actionsSpent,
   onClick,
@@ -1033,6 +1037,7 @@ function AnimatedUnit({
   offset: number;
   selected: boolean;
   targeted: boolean;
+  observing?: boolean;
   labelShift: number;
   plate?: Plate;
   actionsSpent: boolean;
@@ -1049,8 +1054,8 @@ function AnimatedUnit({
     onFinish,
     selected,
   );
-  useUnitShadow(shadows, shadowIndex, model, unit);
   const tile = game.tiles[unit.y * game.options.size + unit.x];
+  useUnitShadow(shadows, shadowIndex, model, unit, tile.building === "port");
   const color = boardColorForOwner(game.players, unit.owner);
   const { modelSet } = factionForOwner(game.players, unit.owner);
   const leaving = cue.journey?.at(-1)?.exited;
@@ -1080,11 +1085,12 @@ function AnimatedUnit({
           actionsSpent={actionsSpent}
         />
       </group>
-      <group ref={label}>
-        <UnitHealth record={record} reducedMotion={reducedMotion} shift={labelShift} plate={plate} />
+      <group ref={label} visible={!observing}>
+        {(cue.dying || showBoardHealth(unit)) &&
+          <UnitHealth record={record} reducedMotion={reducedMotion} shift={labelShift} plate={plate} />}
       </group>
       {!reducedMotion && cue.journey?.some(leg => leg.entered || leg.exited) && <UnitMist presence={presence} />}
-      {!cue.dying && unit.owner === 0 && !actionsSpent && (
+      {!observing && !cue.dying && unit.owner === 0 && !actionsSpent && (
         <Piece
           shape="sphere"
           position={[-0.12 * BOARD_UNIT_SCALE, 0.06 * BOARD_UNIT_SCALE, 0.24 * BOARD_UNIT_SCALE]}
@@ -1396,6 +1402,8 @@ function Effects({
 
 function World({
   game: committedGame,
+  cursorTile,
+  observing,
   selectedTile,
   selectedUnit,
   reachable,
@@ -1409,7 +1417,7 @@ function World({
   resetKey,
   reducedMotion = false,
   replayRate = 1,
-  showCityDetails = false,
+  showCityDetails = true,
   showResourceHints = true,
   showVision = false,
   preview: previewMode = false,
@@ -1664,7 +1672,7 @@ function World({
         preview={preview}
         editor={editor}
         boardShells={boardShells}
-        selectedTile={selectedTile}
+        selectedTile={cursorTile ?? selectedTile}
         cityPanel={cityPanel}
         replayRate={replayRate}
         playbackStep={playbackStep}
@@ -1725,7 +1733,7 @@ function World({
               offset={offset}
               simple={view.simple}
               reducedMotion={reducedMotion}
-              showCityNames={!preview || !!editor}
+              showCityNames={!observing && (!preview || !!editor)}
               showCityDetails={showCityDetails}
               plate={plates?.cities.get(tile.id)}
               occupied={occupied.has(tile.id)}
@@ -1740,21 +1748,34 @@ function World({
               tier={buildingTiers[tile.id]}
               change={playingStep?.structures.get(tile.id)}
               issuedAt={combat.issuedAt}
-              hovered={!previewingSwap && hoveredTile === tile.id}
+              hovered={!observing && cursorTile == null && !previewingSwap && hoveredTile === tile.id}
               onHover={setHoveredTile}
             />
           ))}
         </TileFrame.Provider>
+        {cursorTile != null && (
+          <group position={[cursorTile % game.options.size-offset, explored.has(cursorTile) ? terrainHeight(game.tiles[cursorTile])+.04 : .16,
+            Math.floor(cursorTile/game.options.size)-offset]}>
+            {[0,1,2,3].map(side=><group key={side} rotation={[0,side*Math.PI/2,0]}>
+              {[0,1].map(layer=><mesh key={layer} renderOrder={1000+layer} position={[.43,0,.43]}
+                rotation={[-Math.PI/2,0,Math.PI*3/4]} raycast={()=>{}}>
+                <circleGeometry args={[layer ? .084 : .116,3]}/>
+                <meshBasicMaterial color={layer?"#fff5a0":"#6b3915"} toneMapped={false} transparent depthTest={false} depthWrite={false}/>
+              </mesh>)}
+            </group>)}
+          </group>
+        )}
         {visibleUnits.map((record) => (
           <AnimatedUnit
             key={record.unit.id}
             record={record}
             shadows={shadows}
-            shadowIndex={isVessel(record.unit.type) ? -1 : shadowCount++}
+            shadowIndex={hasUnitShadow(record.unit.type) ? shadowCount++ : -1}
             game={game}
             offset={offset}
             selected={selectedUnit === record.unit.id}
             targeted={focusedTarget === record.unit.id}
+            observing={observing}
             labelShift={record.unit.heroId ? heroLabelShift(record.unit, pair) : 0}
             plate={plates?.units.get(record.unit.id)}
             actionsSpent={!preview && record.unit.owner === 0 &&
@@ -1883,8 +1904,8 @@ export default function GameScene(props: GameSceneProps) {
   }, []);
   const replay = props.playbackStep?.focusTile != null ? props.playbackStep : null;
   const badges = useMemo(
-    () => props.preview ? [] : getMapBadges(replay?.previousGame ?? props.game, !replay && !!props.onActionBadge),
-    [props.game, props.preview, props.onActionBadge, replay],
+    () => props.preview || props.observing ? [] : getMapBadges(replay?.previousGame ?? props.game, !replay && !!props.onActionBadge),
+    [props.game, props.preview, props.observing, props.onActionBadge, replay],
   );
   const badgeElements = useRef(new Map<string, HTMLElement>());
   return (

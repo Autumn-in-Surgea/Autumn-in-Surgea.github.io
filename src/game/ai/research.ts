@@ -1,5 +1,5 @@
-import { populationNeeded } from "../rules/cityEconomy";
-import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
+import { isProcessor, populationNeeded } from "../rules/cityEconomy";
+import { BUILDINGS, LOGGING_YIELDS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
   blocksDevelopment, getEmbassyCost, getTechCost, getTrainingCost,
@@ -23,6 +23,7 @@ interface Site {
 interface ResearchBudget {
   available: number;
   netIncome: number;
+  fundsByTurn: number[];
   horizon: number;
   coastal: boolean;
   armyShortage: boolean;
@@ -31,11 +32,29 @@ interface ResearchBudget {
 }
 
 const harvestTech = { fruit: "organization", animal: "hunting", fish: "fishing" } as const;
-const processors = { sawmill: "lumberHut", granary: "farm", factory: "mine" } as const;
-const economicBuildings = ["farm", "mine", "lumberHut", "sawmill", "granary", "factory"] as const;
+const economicBuildings = ["farm", "mine", "granary", "factory"] as const;
 const branches = new Map(TECHNOLOGIES.map((t) => [t.id, [
   ...t.prerequisites, ...TECHNOLOGIES.filter((other) => other.prerequisites.includes(t.id)).map((other) => other.id),
 ]]));
+
+export function loggingProfit(turns: number) {
+  return LOGGING_YIELDS.slice(0, Math.max(0, turns)).reduce<number>((total, income) => total + income, 0)
+    - BUILDINGS.lumberHut.cost;
+}
+
+/** Existing camps only pay their remaining instalments. Index 0 is today's balance. */
+export function forecastFunds(tiles: readonly Tile[], available: number, netIncome: number, horizon: number) {
+  const funds = Array.from({ length: horizon + 1 }, () => netIncome);
+  funds[0] = available;
+  for (const tile of tiles) {
+    if (tile.building !== "lumberHut") continue;
+    const paid = tile.loggingTurns ?? 0;
+    for (let i = 0; paid + i < LOGGING_YIELDS.length && i < horizon; i++)
+      funds[i + 1] += LOGGING_YIELDS[paid + i];
+  }
+  for (let i = 1; i <= horizon; i++) funds[i] += funds[i - 1];
+  return funds;
+}
 
 function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number, City>, plots: readonly Tile[]): Site[] {
   const projects = new Map(k.ownCities.map((city) => [city.id, { city, projects: [] as Project[] }]));
@@ -53,9 +72,7 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
       const b = BUILDINGS[id];
       if (!b.terrain.includes(plot.terrain) || (b.resource && b.resource !== resource)) continue;
       if (b.unique && city.territory.some((tileId) => s.tiles[tileId].building === id)) continue;
-      // Harvesting leaves the forest available for a second, paid lumber
-      // project. A crop, by contrast, can only be used by a farm.
-      const producer = id in processors ? processors[id as keyof typeof processors] : null;
+      const producer = isProcessor(id) ? PROCESSOR_SOURCES[id] : null;
       const population = producer ? adjacent.filter((t) => t.building === producer).length * (id === "factory" ? 2 : 1) : b.population;
       if (!population) continue;
       const project = { tech: b.tech!, cost: b.cost, population };
@@ -112,7 +129,7 @@ export function growthForecast(
   s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number, City>, plots: readonly Tile[], budget: ResearchBudget,
 ) {
   const known = new Set(s.players[k.player].technologies);
-  const spendingLimit = Math.min(64, budget.available + Math.max(0, budget.netIncome) * budget.horizon);
+  const spendingLimit = Math.min(64, Math.max(...budget.fundsByTurn));
   const sites = growthSites(s, k, cityByTile, plots);
   const baseline = sites.map(site => nextUpgrade(site, known, spendingLimit));
   const nextByCity = new Map(sites.map((site, i) => [site.city.id, baseline[i].cost]));
@@ -137,8 +154,10 @@ export function estimateResearch(
   for (const unit of k.own) if (!unit.upkeep)
     unitsByType.set(unit.type, (unitsByType.get(unit.type) ?? 0) + 1);
   const net = Math.max(0, budget.netIncome);
-  const turnsToFund = (cost: number) => cost <= budget.available ? 0
-    : net > 0 ? Math.ceil((cost - budget.available) / net) : Infinity;
+  const turnsToFund = (cost: number) => {
+    const turn = budget.fundsByTurn.findIndex(funds => funds >= cost);
+    return turn < 0 ? Infinity : turn;
+  };
   // Save for an actual upgrade to the army while the empire is still
   // small enough to afford the prerequisites. Otherwise a succession of
   // cheap recruits consumes the research budget as city prices climb.
@@ -178,6 +197,18 @@ export function estimateResearch(
         if (progress > 0) returns.push(Math.min(3, progress));
       }
     });
+    if (target === "forestry") {
+      let camps = 0;
+      for (const plot of plots) {
+        if (plot.terrain !== "forest" || blocksDevelopment(s, p, k.occupants.get(plot.id))) continue;
+        camps++;
+        const funding = turnsToFund(path.cost + camps * BUILDINGS.lumberHut.cost);
+        const profit = loggingProfit(budget.horizon - funding);
+        if (profit <= 0) break;
+        returns.push(profit);
+        if (camps === 2) break;
+      }
+    }
     returns.sort((a, b) => b - a);
     // Improvements compete for the same stars. Count at most one full
     // project and discount a second one within this short timeframe.
@@ -202,7 +233,7 @@ export function estimateResearch(
     if (target === "philosophy") {
       const subsequentPurchases = Math.min(4, Math.max(0, TECHNOLOGIES.length - techs.size));
       const savings = Math.floor((2 * k.ownCities.length + 4) / 3);
-      const futureFunds = budget.available + net * budget.horizon - path.cost;
+      const futureFunds = budget.fundsByTurn[budget.horizon] - path.cost;
       returnStars = Math.max(returnStars, Math.min(subsequentPurchases, Math.floor(futureFunds / (2 * savings + 1))) * savings);
     }
     let unitValue = 0;

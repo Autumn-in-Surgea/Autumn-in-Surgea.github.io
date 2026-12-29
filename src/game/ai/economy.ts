@@ -1,28 +1,29 @@
-import { populationNeeded } from "../rules/cityEconomy";
-import { BUILDINGS, TECHNOLOGIES, UNITS } from "../data/config";
+import { isCityUnderSiege, isProcessor, populationNeeded } from "../rules/cityEconomy";
+import { BUILDINGS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
-  blocksDevelopment, canApplyAction, getActiveUpkeep, getDeferredUpkeep, getEmbassyCost, getIncome, getPendingUpgradeCity, getPendingUpkeep,
+  blocksDevelopment, canApplyAction, getActiveUpkeep, getDeferredUpkeep, getEmbassyCost, getIncomeBreakdown, getPendingUpgradeCity, getPendingUpkeep,
   getSpendableStars, getTechCost, getTrainingCost, getTrainingRounds, getUnitUpkeep, getUpgradeRewards,
   getVisibleResource,
 } from "../rules/engine";
-import type { Action, BuildingId, City, GameState, Resource, UnitType } from "../types";
+import type { Action, City, GameState, Resource, UnitType } from "../types";
 import { getArmyTarget, type AiProfile } from "./profiles";
 import { expanding, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
-import { estimateResearch, growthForecast } from "./research";
+import { estimateResearch, forecastFunds, growthForecast, loggingProfit } from "./research";
 import { embassyPartners } from "./diplomacy";
 import { expansionAccess, localRecruitment, recruitmentOpen, recruitmentRisk, roadLink } from "./development";
 
 const regularTraining: UnitType[] = ["warrior", "rider", "archer", "swordsman", "defender"];
 const specialistTraining: UnitType[] = [...regularTraining, "catapult", "knight", "mindBender", "cloak"];
-const producer: Partial<Record<BuildingId, BuildingId>> = { sawmill: "lumberHut", granary: "farm", factory: "mine" };
 
 export function getMaintenanceBudget(s: GameState, k: Knowledge) {
   const available = getSpendableStars(k.view, k.player);
-  if (s.options.quickMode !== false) return { available, recurringRoom: Infinity };
+  const { total, logging } = getIncomeBreakdown(k.view, k.player);
+  const sustainableIncome = total - logging;
+  if (s.options.quickMode !== false) return { available, recurringRoom: Infinity, sustainableIncome };
   const active = getActiveUpkeep(k.view, k.player);
   const pending = getPendingUpkeep(k.view, k.player) + getDeferredUpkeep(k.view, k.player);
-  return { available, recurringRoom: getIncome(k.view, k.player) - active - pending };
+  return { available, recurringRoom: sustainableIncome - active - pending, sustainableIncome };
 }
 
 export function chooseReactivation(s: GameState, k: Knowledge, profile: AiProfile): Action | undefined {
@@ -60,8 +61,10 @@ export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats
   let reward = choices[0];
   if (choices.includes("income") && !lateScore) reward = "income";
   if (choices.includes("explore") && profile.coordinated && !danger && city.capitalOf !== k.player &&
-    k.known.size < Math.min(s.tiles.length * 0.35, 144) &&
-    (s.options.quickMode !== false ? getIncome(k.view, k.player) >= 4 : getMaintenanceBudget(s, k).recurringRoom >= 1)) reward = "explore";
+    k.known.size < Math.min(s.tiles.length * 0.35, 144)) {
+    const { recurringRoom, sustainableIncome } = getMaintenanceBudget(s, k);
+    if (s.options.quickMode !== false ? sustainableIncome >= 4 : recurringRoom >= 1) reward = "explore";
+  }
   if (choices.includes("territory") && profile.coordinated) {
     const edgeResources = [...k.known].filter((id) => {
       const tile = s.tiles[id];
@@ -84,7 +87,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const reactivation = chooseReactivation(s, k, profile);
   if (reactivation) return reactivation;
   const p = s.players[k.player], competitive = profile.coordinated;
-  const { available, recurringRoom } = getMaintenanceBudget(s, k);
+  const { available, recurringRoom, sustainableIncome } = getMaintenanceBudget(s, k);
   const cities = k.ownCities, units = k.own.filter((unit) => !unit.upkeep), armyTarget = getArmyTarget(s);
   // Independent units may help a local fight, but they do not occupy
   // a barracks slot, so their presence must not suppress regular orders.
@@ -113,7 +116,8 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     (water > k.known.size * .42 && k.cities.length === cities.length));
   const naval = units.filter((u) => UNITS[u.type].skills.includes("water"));
   const enemyNaval = k.enemies.filter((u) => UNITS[u.type].skills.includes("water"));
-  const netIncome = Number.isFinite(recurringRoom) ? recurringRoom : getIncome(k.view, p.id);
+  const netIncome = Number.isFinite(recurringRoom) ? recurringRoom : sustainableIncome;
+  const fundsByTurn = forecastFunds(tiles, available, netIncome, horizon);
   const pressure = [...threats.cityPressure.values()].reduce((n, v) => n + v, 0);
   // Capture transfers the scout's home slot to the new village. Refill the
   // freed slot before spending the treasury on a second research branch.
@@ -125,13 +129,13 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     Math.max(1, Math.min(5, Math.ceil(cities.length / 2)));
   const partners = embassyPartners(k);
   const embassyIncome = partners[0]?.income ?? 0;
-  const budget = { available, netIncome, horizon, coastal, reserve, armyShortage: armySize < armyTarget, embassyIncome };
+  const budget = { available, netIncome, fundsByTurn, horizon, coastal, reserve, armyShortage: armySize < armyTarget, embassyIncome };
   const forecast = competitive ? growthForecast(s, k, cityByTile, empty, budget) : undefined;
   let best: Action | undefined, bestScore = 0, savingForInvestment = 0;
   const secure = pressure <= 3 || (armySize >= 3 && netIncome >= 3 &&
     !cities.some(c => k.enemies.some(e => distance(c,e) <= 1)));
   const futureStars = competitive && armySize > 0 && secure && remaining > 2 ?
-    Math.max(0, netIncome * Math.min(3, remaining - 1)) : 0;
+    Math.max(0, fundsByTurn[Math.min(3, remaining - 1)] - available) : 0;
   const fundedView = futureStars > 0 ? { ...k.view, players: k.view.players.map((player) =>
     player.id === p.id ? { ...player, resources: player.resources + futureStars } : player,
   ) } : k.view;
@@ -149,7 +153,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const growthValue = (c: City, pop: number, cost: number) => {
     const upgrade = c.population + pop >= populationNeeded(c);
     const target = forecast?.nextByCity.get(c.id) ?? Infinity;
-    const imminent = upgrade || target <= available + Math.max(0, netIncome);
+    const imminent = upgrade || target <= Math.max(available, fundsByTurn[1]);
     const workshop = competitive && c.level === 1 && imminent ? (cost <= 2 ? 44 : 29) : 0;
     const progress = competitive && !upgrade ? (imminent ? 12 : -10) : 0;
     return 18 + pop / Math.max(1, cost) * 28 + workshop + progress +
@@ -191,7 +195,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       if (!danger && armySize > cities.length && cost > available * .7) score -= 8;
       if (competitive && remaining <= 2 && !danger) score *= .4;
       offer({ type: "TRAIN", cityId: c.id, unitType: type }, score - upkeep * 2, cost,
-        competitive && (type !== "warrior" || scoutPost) && cost <= available + netIncome);
+        competitive && (type !== "warrior" || scoutPost) && cost <= fundsByTurn[1]);
     }
   }
   for (const id of k.visible) {
@@ -204,6 +208,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const investInScore = timedCampaign && armySize >= cities.length && remaining <= s.options.maxRounds / 2;
   const availableBuildings = Object.values(BUILDINGS).filter((b) =>
     (!b.tech || p.technologies.includes(b.tech)) && b.cost <= available + futureStars);
+  const timberProfit = loggingProfit(horizon);
   for (const t of empty) {
     const c = cityByTile.get(t.id);
     if (!c) continue;
@@ -217,8 +222,18 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     const adjacent = nearby.filter(v => v.owner === p.id);
     for (const b of availableBuildings) {
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;
-      let population = b.population;
-      if (producer[b.id]) population = adjacent.filter((v) => v.building === producer[b.id]).length * (b.id === "factory" ? 2 : 1);
+      if (b.id === "lumberHut") {
+        // Hunt first. A threatened garrison may need the timber immediately.
+        const centre = c.y * s.options.size + c.x;
+        if (timberProfit <= 0 || (resource === "animal" && p.technologies.includes("hunting")) ||
+          threats.canOccupy.has(centre) || isCityUnderSiege(k.view, c, k.occupants.get(centre) ?? null) ||
+          (localPressure > 3 && available - b.cost < 3)) continue;
+        const score = 10 + timberProfit * 6 - (underPressure ? 12 : 0) - (resource ? 16 : 0);
+        offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, competitive);
+        continue;
+      }
+      const producer = isProcessor(b.id) ? PROCESSOR_SOURCES[b.id] : null;
+      const population = producer ? adjacent.filter(v => v.building === producer).length * (b.id === "factory" ? 2 : 1) : b.population;
       const upgrades = population + c.population >= populationNeeded(c);
       let score = growthValue(c, population, b.cost);
       if (b.monument) score = 100 + population * 3 + (competitive && upgrades ? 10 : 0);
@@ -288,10 +303,10 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     strategy: embassyIncome ? 66 : pressure > 3 ? 51 : 14,
     archery: enemyNaval.length ? 57 : k.enemies.length ? 46 : forests ? 27 : 18,
     smithery: k.enemies.length ? 53 : units.length >= 3 ? 40 : 26,
-    mathematics: k.enemies.some((u) => UNITS[u.type].defense >= 3) ? 48 : forests >= 3 ? 30 : 12,
+    mathematics: k.enemies.some((u) => UNITS[u.type].defense >= 3) ? 48 : 12,
     chivalry: k.enemies.filter((u) => u.hp <= 10).length >= 3 ? 62 : units.length >= 4 ? 38 : 22,
     roads: cities.length > 1 ? 27 + Math.min(cities.length, 8) : 10,
-    trade: tiles.filter((t) => ["sawmill", "granary", "factory"].includes(t.building ?? "")).length ? 43 : 8,
+    trade: tiles.some(t => isProcessor(t.building)) ? 43 : 8,
     sailing: ports.length ? (island ? 92 : 53) : coastal ? 31 : 0,
     ramming: enemyNaval.length ? 55 : naval.length ? 39 : 5,
     navigation: naval.length >= 2 ? 47 : naval.length ? 33 : 5,
@@ -319,7 +334,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     for (const other of partners)
       offer({ type: "EMBASSY", targetPlayer: other.id }, other.score, getEmbassyCost(s, p.id), competitive);
   if (available >= 3 && p.technologies.includes("roads") && cities.length > 1) {
-    const link = roadLink(s, k, available + (competitive ? Math.max(0, netIncome) : 0));
+    const link = roadLink(s, k, competitive ? Math.max(available, fundsByTurn[1]) : available);
     if (link) offer({ type: "ROAD", tileId: link.tileId }, competitive ? link.score : 16, 3);
   }
   if (best && savingForInvestment > bestScore + 5 && best.type !== "CITY_REWARD" &&

@@ -11,7 +11,8 @@ import { anchor, pitch, bearing } from "./atlas/plates";
 import { usePlaybackClock } from "./playbackClock";
 import { flightArt } from "./atlas/tokens";
 import { flightTiming, samplePopulationFlight } from "./populationFlightMotion";
-import { cityRoofHeight } from "./buildingVisualTier";
+import { berthSide } from "./portLayout";
+import { BOARD_FACILITY_SCALE, cityRoofHeight } from "./buildingVisualTier";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
 const gleamColor = "#f4d88a";
@@ -46,11 +47,15 @@ function makeCue(
     terrainHeight(source) + terrainCapOffset + center.y,
     source.y - offset + center.z,
   );
+  if (gain.source.kind === "building" && gain.source.building === "port") {
+    const quay = .27 * berthSide(game, source);
+    from.add(new Vector3(quay, 0, quay));
+  }
   // City rewards start at the near side of their own square and spring into the roofline.
   if (source.id === city.id) from.add(new Vector3(0.28, 0.08, 0.25));
   const to = new Vector3(
     city.x - offset - .09,
-    terrainHeight(city) + terrainCapOffset + cityRoofHeight(level) + .045,
+    terrainHeight(city) + terrainCapOffset + cityRoofHeight(level) * BOARD_FACILITY_SCALE + .045,
     city.y - offset - .09,
   );
   return {

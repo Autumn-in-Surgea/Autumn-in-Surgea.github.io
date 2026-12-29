@@ -65,6 +65,7 @@ export function TechTreeViewport({
   const pointers = useRef(new Map<number, Point>());
   const dragged = useRef(false);
   const lastScale = useRef<number | null>(null);
+  const manualZoom = useRef(false);
 
   useLayoutEffect(() => {
     const view = viewport.current!;
@@ -75,12 +76,19 @@ export function TechTreeViewport({
       const fit = fitScale(view, treeSize);
       if (fit === previousFit) return;
       const current = Number(view.style.getPropertyValue("--tech-scale"));
-      showCentered(view, treeSize, current <= previousFit ? fit : Math.max(fit, current));
+      // A desktop chart can fit without zooming out. Switching to portrait
+      // should keep it legible unless the player explicitly asked to fit it.
+      const scale = manualZoom.current ? (current <= previousFit ? fit : current) : minInitialScale;
+      showCentered(view, treeSize, Math.max(fit, scale));
+      view.querySelector<HTMLElement>(".research-node[aria-pressed=true]")?.scrollIntoView({
+        block: "nearest", inline: "nearest",
+      });
       previousFit = fit;
     });
     resize.observe(view);
     function wheel(event: WheelEvent) {
       event.preventDefault();
+      manualZoom.current = true;
       const rect = view.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientHeight : 1;
@@ -146,6 +154,7 @@ export function TechTreeViewport({
       const point = midpoint(points);
       return { x: point.x - rect.left, y: point.y - rect.top };
     };
+    manualZoom.current = true;
     zoomAt(view, treeSize, span(after) / Math.max(1, span(before)), localMidpoint(before), localMidpoint(after));
   }
 
@@ -154,6 +163,7 @@ export function TechTreeViewport({
   }
 
   function changeZoom(factor?: number) {
+    manualZoom.current = true;
     const view = viewport.current!;
     if (factor) zoomAt(view, treeSize, factor, center(view), center(view));
     else showCentered(view, treeSize, fitScale(view, treeSize));

@@ -1,6 +1,6 @@
 import { facilitySize, type BuildingVisualTier as Tier } from "../../scene/buildingVisualTier";
 import { Miniature } from "../../scene/miniature";
-import { type Shop, type Point, type XY, ink, iron, brass, cream, walnut, cedar, maple, front, sides, pin, cut } from "./facilityKit";
+import { type Shop, type Point, type XY, ink, iron, brass, cream, walnut, cedar, front, sides, pin, cut } from "./facilityKit";
 
 const axleY = .397, axleZ = .185;
 export function windmillHub(tier: Tier): Point {
@@ -52,44 +52,6 @@ export function mill(site: Shop, split: boolean) {
   if (tier >= 3) m.part("crown",brass,0,.664,-.075,.065,.07,.065);
 }
 
-// The disc and teeth share one centre. A log running through the feed bed
-// makes the cut end visible beside the blade even at the smallest tier.
-function saw(site: Shop) {
-  const {m, tier, simple} = site;
-  const teal = "#108878", steel = "#c9deea", edge = "#f0fcff";
-  m.part("bevel",ink,0,.059,0,.702,.118,.393);
-  m.part("bevel",teal,0,.128,0,.744,.137,.409);
-  m.box(walnut,0,.203,0,.797,.06,.445);
-  m.box(maple,0,.237,0,.798,.022,.443);
-  m.box(walnut,-.075,.249,-.039,.59,.008,.105);
-  const cx = -.075, cy = .329;
-  const at = (i: number,r: number): XY => {
-    const a = i*Math.PI/7;
-    return [cx+r*Math.cos(a),cy+r*Math.sin(a)];
-  };
-  m.part("disc",iron,cx,cy,-.039,.482,.063,.482,Math.PI/2);
-  for (let i=0;i<14;i++) {
-    cut(m,edge,"#637591",[at(i,.207),at(i+.2,.308),at(i+1,.239)],-.039,.06);
-  }
-  m.part("disc",steel,cx,cy,-.005,.446,.014,.446,Math.PI/2);
-  if (!simple) for (const i of [1,3,5]) {
-    m.part("octagon",iron,...at(i+.5,.168),.003,.033,.012,.033,Math.PI/2);
-  }
-  m.part("drum",iron,cx,cy,.013,.218,.036,.218,Math.PI/2);
-  pin(site,cx,cy,.042,.149);
-  const log = (x: number,y: number,z: number,r: number) => {
-    m.part("drum",cedar,x,y,z-.285,r,.57,r,Math.PI/2);
-    m.part("drum",maple,x,y,z,r*.81,.011,r*.81,Math.PI/2);
-    if (!simple) {
-      m.part("octagon",cedar,x,y,z+.007,r*.46,.006,r*.46,Math.PI/2);
-      m.part("octagon",maple,x,y,z+.011,r*.29,.005,r*.29,Math.PI/2);
-    }
-  };
-  log(.273,.354,.318,.218);
-  if (tier>=2) m.box(brass,0,.135,.207,.628,.025,.018);
-  if (tier>=3) for (const side of sides) m.box(iron,.321*side,.135,.201,.05,.132,.034);
-}
-
 function factory(site: Shop) {
   const {m,tier,simple}=site;
   const brick="#b64a2c";
@@ -122,12 +84,8 @@ function factory(site: Shop) {
   pin(site,-.224,.204,.329,.099);
 }
 
-export function workshop(site: Shop, id: "sawmill" | "factory") {
-  let angle = front;
-  switch (id) {
-    case "sawmill": saw(site); angle += .32; break;
-    case "factory": factory(site); angle = 0; break;
-  }
+export function workshop(site: Shop) {
+  factory(site);
   const s = facilitySize(site.tier);
-  return site.m.finish().rotateY(angle).scale(s,s,s);
+  return site.m.finish().scale(s,s,s);
 }

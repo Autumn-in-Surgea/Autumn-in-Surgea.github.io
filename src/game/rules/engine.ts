@@ -2,11 +2,13 @@ import {
   BUILDINGS,
   DEFAULT_OPTIONS,
   DEFAULT_MAP_SETTINGS,
+  LOGGING_YIELDS,
   NAVAL_UPGRADES,
   NEUTRAL_NAMES,
   OPENING_PROFILES,
   opponentLimit,
   PLAYER_COLORS,
+  PROCESSOR_SOURCES,
   TECHNOLOGIES,
   UNITS,
   VETERAN_KILLS_REQUIRED,
@@ -24,7 +26,7 @@ import {
 export { getUnitSightTiles, getUnitVision, isUnitVisible } from "./sight";
 import { getReachableTiles, hasMovementAllowance, movementCost, movementIndex, searchMovement, travelsByWater } from "./movement";
 export { getMovement, getMovementPath, getReachableTiles, hasMovementAllowance, movementCost } from "./movement";
-import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, populationNeeded } from "./cityEconomy";
+import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, isProcessor, populationNeeded } from "./cityEconomy";
 import { cityRates } from "./cityRates";
 import { getUpgradeRewards, oneTimeReward } from "./cityRewards";
 export { getUpgradeRewards } from "./cityRewards";
@@ -255,12 +257,28 @@ export function getVisibleResource(
 function buildingPopulation(s: GameState, tile: Tile): number {
   if (!tile.building) return 0;
   const id = tile.building;
-  return ["granary", "sawmill", "factory"].includes(id)
+  return isProcessor(id)
     ? getBuildingLevel(s, tile) * (id === "factory" ? 2 : 1)
     : BUILDINGS[id].population;
 }
+export function getLoggingYield(tile: Pick<Tile, "building" | "loggingTurns">): number {
+  return tile.building === "lumberHut" ? LOGGING_YIELDS[tile.loggingTurns ?? 0] ?? 0 : 0;
+}
+
+/** How many future instalments still fit before the score deadline. */
+export function loggingHorizon(s: GameState, id: number): number {
+  if (s.status === "finished") return 0;
+  if (s.options.mode !== "score") return LOGGING_YIELDS.length;
+  const dueThisRound = s.round > 1 && id > s.currentPlayer;
+  return Math.max(0, Math.min(LOGGING_YIELDS.length, s.options.maxRounds - s.round + Number(dueThisRound)));
+}
+
 export function getIncomeBreakdown(s: GameState, id: number) {
-  if (s.players[id]?.eliminated) return { cities: 0, diplomacy: 0, campaign: 0, heroes: 0, total: 0 };
+  return incomeForTurn(s, id, loggingHorizon(s, id) > 0);
+}
+
+function incomeForTurn(s: GameState, id: number, includeLogging: boolean) {
+  if (s.players[id]?.eliminated) return { cities: 0, diplomacy: 0, campaign: 0, heroes: 0, logging: 0, total: 0 };
   const cities = s.cities
     .filter((c) => c.owner === id)
     .reduce((a, c) => a + cityTax(s, c), 0);
@@ -272,8 +290,12 @@ export function getIncomeBreakdown(s: GameState, id: number) {
         if (!s.players[other].eliminated) diplomacy += isAtPeace(s, id, other) ? 4 : 2;
     }
   const campaign = getCampaignIncome(s, id), heroes = getHeroIncome(s, id);
-  const total = Math.max(0, cities + diplomacy + campaign + heroes);
-  return { cities, diplomacy, campaign, heroes, total };
+  let logging = 0;
+  if (includeLogging) {
+    for (const tile of s.tiles) if (tile.owner === id) logging += getLoggingYield(tile);
+  }
+  const total = Math.max(0, cities + diplomacy + campaign + heroes) + logging;
+  return { cities, diplomacy, campaign, heroes, logging, total };
 }
 export function getIncome(s: GameState, id: number): number {
   return getIncomeBreakdown(s, id).total;
@@ -840,22 +862,9 @@ function canPlaceBuilding(
   );
   if (id === "port" && !adjacent.some((n) => !isWater(n))) return false;
   if (id === "bridge" && !bridgeConstructionAxis(s, t, p)) return false;
-  const need =
-    id === "granary"
-      ? "farm"
-      : id === "sawmill"
-        ? "lumberHut"
-        : id === "factory"
-          ? "mine"
-          : null;
+  const need = isProcessor(id) ? PROCESSOR_SOURCES[id] : null;
   if (need && !adjacent.some((t) => t.building === need)) return false;
-  if (
-    id === "town" &&
-    !adjacent.some((t) =>
-      ["granary", "sawmill", "factory"].includes(t.building ?? ""),
-    )
-  )
-    return false;
+  if (id === "town" && !adjacent.some((t) => isProcessor(t.building))) return false;
   return true;
 }
 
@@ -1245,6 +1254,28 @@ function deliverReadyTraining(s: GameState, city: City): void {
   s.units.push(freshUnit(s, city.owner, order.unitType, city, city.id, "arrival"));
   delete city.training;
 }
+
+function removeBuilding(tile: Tile): void {
+  // Once harvesting has begun, dismantling must not allow the forest to pay twice.
+  if (tile.building === "lumberHut" && tile.loggingTurns) {
+    tile.terrain = "plain";
+    tile.resource = null;
+  }
+  tile.building = null;
+  delete tile.bridgeAxis;
+  delete tile.builtTurn;
+  delete tile.buildingLevel;
+  delete tile.loggingTurns;
+}
+
+function advanceLogging(s: GameState, owner: number): void {
+  for (const tile of s.tiles) {
+    if (tile.owner !== owner || tile.building !== "lumberHut") continue;
+    tile.loggingTurns = (tile.loggingTurns ?? 0) + 1;
+    if (tile.loggingTurns >= LOGGING_YIELDS.length) removeBuilding(tile);
+  }
+}
+
 function nextTurn(s: GameState): void {
   checkVictory(s);
   if (s.status === "finished") return;
@@ -1271,9 +1302,12 @@ function nextTurn(s: GameState): void {
     restoreAllies(s);
   }
   const p = s.players[next];
-  const income = s.round > 1 ? getIncome(s, next) : 0;
+  // At the start of the final round the current instalment is still due.
+  const breakdown = s.round > 1 ? incomeForTurn(s, next, true) : undefined;
+  const income = breakdown?.total ?? 0;
   p.resources += income;
   p.stats.resourcesEarned += income;
+  if (breakdown?.logging) advanceLogging(s, next);
   for (const u of s.units)
     if (u.owner === next) {
       if (u.navalTraining && u.navalTraining.readyRound <= s.round) {
@@ -1729,9 +1763,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         old = c.owner,
         productionBefore = new Map(
           s.tiles
-            .filter((t) =>
-              ["granary", "sawmill", "factory"].includes(t.building ?? ""),
-            )
+            .filter((t) => isProcessor(t.building))
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );
       if (old !== null) {
@@ -1962,14 +1994,13 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         p.resources -= BUILDINGS[a.building].cost;
         t.building = a.building;
         if (a.building === "bridge") t.bridgeAxis = bridgeConstructionAxis(s, t, p);
+        if (a.building === "lumberHut") t.loggingTurns = 0;
         t.builtTurn = s.round;
         t.resource = null;
         if (BUILDINGS[a.building].monument)
           p.builtMonuments.push(a.building as MonumentId);
       } else {
-        t.building = null;
-        delete t.bridgeAxis;
-        delete t.builtTurn;
+        removeBuilding(t);
       }
       updateAdjacentPopulation(s, before, award, a.type === "BUILD" ? t.id : undefined);
       break;

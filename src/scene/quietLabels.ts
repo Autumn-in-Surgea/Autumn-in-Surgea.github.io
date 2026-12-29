@@ -1,7 +1,9 @@
 import type { GameState, Tile, Unit } from "../game/types";
 import { HEROES } from "../game/story/heroes";
 import { mapCameraDirection } from "./boardView";
-import { pawnOffset } from "./boardStyle";
+import { berthSide } from "./portLayout";
+import { occupiedLayout, pawnOffset } from "./boardStyle";
+import { BOARD_FACILITY_SCALE } from "./buildingVisualTier";
 import { BOARD_UNIT_SCALE } from "./unitMetrics";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
 
@@ -18,6 +20,10 @@ export function labelBand(zoom: number): ViewBand {
 
 export function heroCaption(unit: Unit) {
   return unit.companionId === "oriha" ? "明瑾×折葉" : unit.heroId && HEROES[unit.heroId].name.split("·")[0];
+}
+
+export function showBoardHealth(unit: Unit, hp = unit.hp) {
+  return !!unit.heroId || hp !== unit.maxHp;
 }
 
 // Coordinates in the plane of the orthographic camera, in tile widths.
@@ -49,7 +55,7 @@ const street: Point[] = [
 ];
 
 // Try short, local displacements first. When they would cover a face or
-// health label, favour a single line over pushing the name onto another tile.
+// health label, shorten hero names before moving them to another tile.
 function place(origin: Point, spots: Point[], options: (Pick<Box,"w"|"h"> & {expanded: boolean})[], blocks: Obstacle[]) {
   let best = Infinity;
   let choice!: Plate;
@@ -82,14 +88,22 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
   for (const index of explored) {
     const tile = game.tiles[index];
     if (!tile.building || tile.building === "bridge") continue;
-    const p = project(tile, terrainCapOffset, occupied.has(index) ? -.18 : 0);
-    blocks.push({ ...p, y: p.y - .16, w: .56, h: .48, weight: 76 });
+    if (tile.building === "port") {
+      const p = project(tile, terrainCapOffset, .27 * berthSide(game, tile, explored));
+      blocks.push({ ...p, y: p.y - .13, w: .26, h: .38, weight: 76 });
+      continue;
+    }
+    const layout = occupiedLayout(tile);
+    const shared = occupied.has(index);
+    const p = project(tile, terrainCapOffset, shared ? (layout.x + layout.z) / 2 : 0);
+    if (shared) p.y += (layout.z - layout.x) * Math.SQRT1_2 * mapCameraDirection.y;
+    blocks.push({ ...p, y: p.y - .16, w: .56 * BOARD_FACILITY_SCALE, h: .48 * BOARD_FACILITY_SCALE, weight: 76 });
   }
   for (const city of visibleCities) {
     const index = id(city);
-    const offset = occupied.has(index) ? -.125 : 0;
+    const offset = occupied.has(index) ? occupiedLayout(game.tiles[index]).x : 0;
     const p = project(game.tiles[index], terrainCapOffset, offset);
-    blocks.push({ ...p, y: p.y - .23, w: offset ? .48 : .62, h: .56, weight: 118 });
+    blocks.push({ ...p, y: p.y - .23, w: .62 * BOARD_FACILITY_SCALE, h: .56 * BOARD_FACILITY_SCALE, weight: 118 });
   }
   for (const unit of pieces) {
     const t = game.tiles[id(unit)];
@@ -102,7 +116,8 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
   // Reserve space for numbers before assigning city plaques. Only the pieces
   // already presented by the fog renderer may influence the visible layout.
   const priority = (u: Unit) => Number(id(u) === selection) * 4 + Number(u.hp < u.maxHp) * 2 + Number(!!u.heroId);
-  const order = [...pieces].sort((a,b) => priority(b) - priority(a) || id(a) - id(b));
+  const order = pieces.filter(unit => showBoardHealth(unit))
+    .sort((a,b) => priority(b) - priority(a) || id(a) - id(b));
   for (const unit of order) {
     const index = id(unit), tile = game.tiles[index], picked = index === selection;
     const name = heroCaption(unit);
@@ -119,14 +134,16 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
     units.set(unit.id, place(p, foot, full && (picked || !compact) ? (picked ? [full] : [full,short]) : [short], blocks));
   }
   for (const city of visibleCities) {
-    const index = id(city), picked = selection === index;
+    const index = id(city);
     const scale = band === "close" ? 1 : band === "field" ? 1.33 : 1.57;
     const w = (.13 * city.name.length + .1) * scale;
     const short = { w, h: .17 * scale, expanded: false };
     const full = { w: Math.max(.57, w / scale + .29) * scale, h: .3 * scale, expanded: true };
-    const showRow = cityDetails && city.owner === 0 && (picked || !compact);
+    // Reserve both rows even at map scale or under a garrison. Only the
+    // player's explicit map setting may collapse their development meters.
+    const showRow = cityDetails && city.owner === 0;
     const origin = project(game.tiles[index], terrainCapOffset);
-    const plate = place(origin, street, showRow ? (picked ? [full] : [full,short]) : [short], blocks);
+    const plate = place(origin, street, [showRow ? full : short], blocks);
     cities.set(index, plate);
   }
   return { cities, units };

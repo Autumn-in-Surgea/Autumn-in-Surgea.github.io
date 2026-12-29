@@ -218,7 +218,7 @@ describe('economic foresight', () => {
     const state = tactical();
     state.options.quickMode = true;
     state.players[0].resources = 6;
-    state.players[0].technologies = ['riding', 'roads', 'forestry', 'farming', 'construction', 'mathematics'];
+    state.players[0].technologies = ['riding', 'roads', 'climbing', 'mining', 'smithery', 'farming', 'construction'];
     state.cities[0].level = 2;
     const id = (x: number, y: number) => y * state.options.size + x;
     for (let y = 2; y <= 4; y++) for (let x = 1; x <= 4; x++) {
@@ -228,10 +228,10 @@ describe('economic foresight', () => {
     }
     for (const [x,y] of [[1,2],[1,3],[1,4],[2,2],[2,4],[3,2],[3,4]]) {
       const plot = state.tiles[id(x, y)];
-      plot.terrain = 'forest';
-      plot.building = 'lumberHut';
+      plot.terrain = 'mountain';
+      plot.building = 'mine';
     }
-    state.tiles[id(2, 3)].building = 'sawmill';
+    state.tiles[id(2, 3)].building = 'factory';
     state.tiles[id(4, 3)].building = 'granary';
     for (const y of [2,4]) state.tiles[id(4, y)].building = 'farm';
     for (const [x,y] of [[4,4],[4,5]]) {

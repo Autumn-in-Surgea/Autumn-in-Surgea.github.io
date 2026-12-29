@@ -173,7 +173,8 @@ export const useGameStore = create<Store>((set, get) => {
       const game = deserializeGame(raw);
       const envelope = JSON.parse(raw);
       const restoredNotices = savedNotices(envelope.pendingNotices);
-      const restoredUndo = readTurnUndo(game, envelope.undo);
+      // Rebuild the old board before migration so shared facilities are counted in both snapshots.
+      const restoredUndo = readTurnUndo(envelope.game, envelope.undo);
       cancel();
       slot = identity;
       notices = restoredNotices;

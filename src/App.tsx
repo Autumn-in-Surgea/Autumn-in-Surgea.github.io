@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useTransition } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { X } from "lucide-react";
+import { Rose } from "./ui/HarbourArt";
+import { useNavigation } from "./ui/navigation";
 import { client } from "./client/native";
 import { useGameStore } from "./store/gameStore";
 import { MainMenu, About, type MenuPage } from "./ui/Menu";
@@ -32,6 +34,7 @@ function suppressTouchContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
 }
 
 export default function App() {
+  useNavigation();
   const screen = useGameStore(s => s.screen);
   const game = useGameStore(s => s.game);
   const sessionId = useGameStore(s => s.sessionId);
@@ -66,13 +69,12 @@ export default function App() {
     return () => window.removeEventListener("keydown", warmSound, true);
   }, []);
   useEffect(() => {
-    if (!client) return;
-    const unsubscribe = client.onNotice?.(setNotice);
-    const close = client.onClose?.(() => useGameStore.getState().saveAndFlush());
+    const unsubscribe = client?.onNotice?.(setNotice);
+    const close = client?.onClose?.(() => useGameStore.getState().saveAndFlush());
     const keyboard = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS" && screen === "game") {
         e.preventDefault();
-        if (screen === "game") void useGameStore.getState().saveAndFlush();
+        if (!e.repeat) void useGameStore.getState().saveAndFlush();
       }
     };
     window.addEventListener("keydown", keyboard, true);
@@ -103,7 +105,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice, setNotice]);
   const loading = <div className="page-loading" role="status">
-    <span className="spinner" aria-hidden="true" />{game && screen === "game" ? "正在铺开地图…" : "加载中…"}
+    <Rose className="loading-rose" />{game && screen === "game" ? "正在铺开地图…" : "加载中…"}
   </div>;
 
   return (

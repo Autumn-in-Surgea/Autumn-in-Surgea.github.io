@@ -10,6 +10,8 @@ export interface NativeClient {
   choose(kind?: "map" | "save"): Promise<string | null>;
   exportFile(name: string, raw: string): Promise<boolean>;
   fullscreen(): Promise<void>;
+  quit?(): Promise<void>;
+  capture?(): Promise<boolean>;
   showFolder?(): Promise<string>;
   onClose?(cb: () => Promise<boolean>): () => void;
   onNotice?(cb: (text: string) => void): () => void;

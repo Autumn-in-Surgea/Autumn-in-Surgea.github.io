@@ -8,6 +8,7 @@ import type { BuildingId, City, GameState, Terrain } from "../game/types";
 import type { EditorBuildingTool } from "../game/map/editorDraft";
 import { representativeTerrain } from "../nations/models";
 import { getNation } from "../nations/registry";
+import { OrderArt } from "./OrderArt";
 import { NationEmblem } from "./NationEmblem";
 
 const tools = [
@@ -199,7 +200,9 @@ export function MapEditorPanel({
             ))}
           </div>
           {brush.construction === "place" && (
-            <label className="editor-brush">建筑类型
+            <label className="editor-brush editor-building">
+              <OrderArt building={brush.building} color={owner?.color ?? "#315a57"} nation={nation?.id}/>
+              建筑类型
               <select aria-label="建筑类型" value={brush.building}
                 onChange={event => onBrush({ building: event.target.value as BuildingId })}>
                 {buildingChoices.map(item => <option key={item.id} value={item.id}>
@@ -217,12 +220,16 @@ export function MapEditorPanel({
           <h2>五国版图</h2>
           {draft.players.map(player => {
             const count = cities.filter(c => c.owner === player.id);
-            return <div key={player.id}>
-              <i style={{ background: player.color }} />
+            const target = count.find(c => c.capitalOf===player.id) ?? count[0];
+            const country = getNation(player.civilization);
+            return <button key={player.id} type="button" disabled={!target} onClick={()=>onCity(target.id)}
+              title={target ? "定位至"+target.name : "没有城市"}>
+              {country ? <img src={country.images.emblem} alt=""/> : <i style={{ background: player.color }}/>}
               <span>{player.name}</span>
-              <span>{count.find(c => c.capitalOf === player.id)?.name ?? "—"}</span>
+              <span>{target?.name ?? "—"}</span>
               <strong>{count.length} 城</strong>
-            </div>;
+              <LocateFixed size={15} aria-hidden/>
+            </button>;
           })}
         </div>
       </div>

@@ -10,6 +10,9 @@
     form { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem 2rem;
       position: sticky; top: 0; background: #edf2f3; border-bottom: 1px solid #ccdadf }
     a { color: #155889 } canvas { display: block; width: 100% }
+    button, select { color: inherit; border: 1px solid #adc2ca; background: #fff; padding: 5px 9px; border-radius: 5px; font: inherit; cursor: pointer }
+    button[aria-pressed="true"] { color: #fff; background: #23536a; border-color: #23536a }
+    main { overflow-x: auto }
   </style>
   <form>
     <label>设施档位
@@ -19,10 +22,11 @@
         <option value="3" selected>三档 · 城市 5 级起</option>
       </select>
     </label>
+    <button id="board" type="button" aria-pressed="false">棋盘尺寸 · 三档</button>
     <label><input id="far" type="checkbox"> 远景</label>
     <label><input id="mono" type="checkbox"> 单色轮廓</label>
     <a download="buildings.png">保存图集</a>
   </form>
-  <canvas aria-label="五国二十类设施对照"></canvas>
+  <main><canvas aria-label="五国设施对照"></canvas></main>
   <script type="module" src="./building-atlas.ts"></script>
 </html>

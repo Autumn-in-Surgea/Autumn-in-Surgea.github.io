@@ -62,7 +62,7 @@ describe("城市发展度、人口上限、税收", () => {
       }
       expect(budget.cities).toBe(cities.reduce((sum, c) => sum + getCityStats(s, c).retained, 0));
       expect(budget.total).toBe(getIncome(s, p.id));
-      expect(budget.total).toBe(budget.cities + budget.diplomacy + budget.campaign + budget.heroes);
+      expect(budget.total).toBe(budget.cities + budget.diplomacy + budget.campaign + budget.heroes + budget.logging);
     }
     expect(getIncomeBreakdown(s, 0).cities).toBe(74);
     const before = getTechCost(s, 0, "hunting");

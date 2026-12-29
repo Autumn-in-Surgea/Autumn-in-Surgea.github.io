@@ -4,7 +4,7 @@
 }
 
 .map-editor {
-  --editor-pane: var(--menu-panel);
+  --editor-pane: #fffdf5;
   --editor-ink: var(--menu-ink);
   --editor-muted: var(--menu-muted);
   --editor-rule: var(--chrome-brass);
@@ -55,9 +55,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  color: #20463e;
-  background: linear-gradient(116deg,var(--chrome-ink),var(--chrome-deep));
-  border-bottom: 1px solid var(--editor-rule);
+  color: #fffbe7;
+  margin: 5px clamp(5px, 1.2vw, 18px);
+  border-radius: 12px;
+  background: var(--grain),linear-gradient(110deg,#123f3d,#206054 48%,#123f3d);
+  border: 1px solid #d9c18d;
+  box-shadow: 0 2px 5px #19362a14;
   padding: calc(7px + env(safe-area-inset-top, 0px)) max(12px,env(safe-area-inset-right,0px))
     7px max(12px,env(safe-area-inset-left,0px));
 }
@@ -73,9 +76,9 @@
   letter-spacing: .06em;
   white-space: nowrap;
 }
-.map-editor-count { margin-left: 12px; color: #885c1f; white-space: nowrap; }
-.map-editor-header :is(button,select) { background-color: var(--menu-panel); border-color: var(--menu-edge); }
-.map-editor-header svg { color: var(--menu-brass); }
+.map-editor-count { margin-left: 12px; color: #ffdb9f; white-space: nowrap; }
+.map-editor-header :is(button,select) { color:#fffcf2; background-color:#ffffff0e; border-color:#d7be8794; border-radius:5px; }
+.map-editor-header svg { color:#ffdc96; }
 .map-editor-header .map-editor-back { padding: 0; width: 40px; border: 0; background: transparent; }
 .map-editor-template { position: relative; }
 .map-editor-template svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
@@ -216,9 +219,10 @@
   letter-spacing: .06em;
   margin-bottom: 9px;
 }
-.editor-census > div {
+.editor-census > button {
+  width:100%; background:transparent; border:0; border-bottom:1px solid #e2dcc6; text-align:left; padding:5px;
   display: grid;
-  grid-template-columns: 12px 1fr .8fr auto;
+  grid-template-columns: 24px 1fr .8fr auto 16px;
   align-items: center;
   gap: 8px;
   min-height: 35px;
@@ -295,3 +299,12 @@
   .editor-fields select { padding-inline: 5px; }
   .editor-city-stats { font-size: 12px; }
 }
+.editor-census img {width:24px; height:26px; object-fit:contain}
+.editor-census svg {color:#996b2c}
+.editor-census > button:hover {background:#f6f2de}
+.editor-building canvas,.editor-building svg {flex:none; width:34px; height:34px}
+.editor-building select {min-width:0; flex:1}
+.map-editor-toolbar {background:linear-gradient(#fffcf1,#f1ecdb)}
+.map-editor-toolbar button {border-radius:5px}
+.map-editor-panel {box-shadow:-6px 0 12px #11373214; z-index:1}
+.map-editor-history,.map-editor-feedback {border-radius:7px; border-color:#cfb27c}

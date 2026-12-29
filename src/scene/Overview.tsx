@@ -67,7 +67,7 @@ const IllustrationBatch = memo(function IllustrationBatch({ batch, game, sight }
     target.instanceMatrix.needsUpdate = true;
     if (target.instanceColor) target.instanceColor.needsUpdate = true;
     target.computeBoundingSphere();
-  },[batch,game,resource,sight]);
+  },[atlas,batch,game,resource,sight]);
   return <instancedMesh ref={mesh} args={[atlas.sheet,atlas.get(batch.art),batch.tiles.length]}
     renderOrder={resource ? 0 : -.12} raycast={noPick} />;
 });

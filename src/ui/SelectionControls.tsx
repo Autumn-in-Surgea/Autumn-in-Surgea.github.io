@@ -1,14 +1,12 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
-  ArrowLeftRight, ArrowUpRight, Award, Building2, Binoculars, BriefcaseMedical, ChartNoAxesColumnIncreasing, Compass, Crosshair, Eye, Feather, Flag,
-  Footprints, Hammer, Heart, PersonStanding, RotateCcw, Route, Shield, Shovel, Sprout, Swords,
-  Target, Trash2, Trees, UsersRound, Waves, Zap, createLucideIcon,
+  ArrowLeftRight, Award, BriefcaseMedical, ChartNoAxesColumnIncreasing, Eye, Hammer, RotateCcw, Trash2, UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
-  BUILDINGS, NAVAL_UPGRADES, UNITS, VETERAN_KILLS_REQUIRED,
+  BUILDINGS, LOGGING_YIELDS, NAVAL_UPGRADES, UNITS, VETERAN_KILLS_REQUIRED,
   canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
-  getMovement, getTerrainDefense,
+  loggingHorizon, getMovement, getTerrainDefense,
   getNavalUpgradeOrderCost, getNavalUpgradeRefund, getTrainingOrderCost, getTrainingRefund,
   getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep, getUnitSightTiles, guerrillaLimit,
   getUpgradeRewards, getVisibleResource, hasTech, isTerritoryResourceHarvestable, isUnitVisible,
@@ -17,19 +15,25 @@ import {
 import type { Action, City, GameState, HeroId, Resource, Reward, Terrain, Tile, Unit, UnitType } from "../game";
 import { getHeroSkill, getHeroStatus, getHeroUnitName as unitName, HEROES } from "../game/story/heroes";
 import { roadOccupier } from "../game/rules/roadAccess";
+import { boardColorForOwner } from "../scene/factionModels";
 import { getNation } from "../nations/registry";
 import { AnimatedNumber, AnimatedNumbersInText } from "./AnimatedNumber";
 import { Cost, ResourceIcon } from "./Common";
 import { NationEmblem } from "./NationEmblem";
+import { BurningField, Citadel, ClaimFlag } from "./BoardInsignia";
+import { TechSeal } from "./TechSeal";
+import { UnitPortrait } from "./UnitPortrait";
+import { OrderArt } from "./OrderArt";
+import { OrderPreview, OrderRail, useOrderPreview } from "./OrderRail";
 import { UnitTraits } from "./UnitTraits";
 import { HeroFace, type Locate } from "./StoryHeroes";
 import { CitySlots, getCityDisplay, RoadLocator } from "./StoryCities";
 import "./selection-details.css";
 
 export function HudAction({
-  icon: Icon, label, onClick, badge, title, disabled, pressed, variant, className, ariaLabel, secondaryText, upkeep,
+  icon: Icon = Hammer, label, onClick, badge, title, disabled, pressed, variant, className, ariaLabel, secondaryText, upkeep, art, shortcut, preview,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon | ComponentType<{ size: number }>;
   label: string;
   onClick: () => void;
   badge?: ReactNode;
@@ -41,28 +45,52 @@ export function HudAction({
   ariaLabel?: string;
   secondaryText?: string;
   upkeep?: number;
+  art?: ReactNode;
+  shortcut?: string;
+  preview?: { note?: string; reason: string | null; piece?: UnitType; fee?: string; carriedHealth?: string };
 }) {
+  const { anchor, handlers, setAnchor } = useOrderPreview(!!(preview?.note || preview?.reason || preview?.piece));
+  const def = preview?.piece && UNITS[preview.piece];
+  const stats = def && preview && [
+    ["生命", preview.carriedHealth ?? def.hp], ["攻击", def.attack],
+    ["防御", def.defense], ["移动", def.movement], ["射程", def.range],
+  ];
+  const thumbnail = art ?? <Icon size={21} aria-hidden="true" />;
   return (
-    <button
-      type="button"
-      className={className ? `hud-action ${className}` : "hud-action"}
-      data-variant={variant}
-      title={title}
-      disabled={disabled}
-      aria-pressed={pressed}
-      aria-label={ariaLabel ?? label}
-      onClick={onClick}
-    >
-      {badge === undefined ? <Icon size={21} aria-hidden="true" /> : (
-        <span className="hud-action-icon-row">
-          <Icon size={21} aria-hidden="true" />
-          <span className="hud-action-badge">{badge}</span>
-        </span>
-      )}
-      <span className="hud-action-label">{label}</span>
-      {secondaryText && <span className="hud-action-secondary"><AnimatedNumbersInText text={secondaryText} /></span>}
-      {upkeep !== undefined && <span className="hud-action-upkeep">维护 <AnimatedNumber value={upkeep} /> 星/回合</span>}
-    </button>
+    <>
+      <button
+        {...handlers}
+        type="button"
+        className={className ? `hud-action ${className}` : "hud-action"}
+        data-variant={variant}
+        title={title}
+        aria-keyshortcuts={shortcut}
+        data-order={preview ? (def ? "unit" : "action") : undefined}
+        aria-description={preview && ([preview.reason, preview.note, stats?.map(row => row.join(" ")).join("，")].filter(Boolean).join(" ") || undefined)}
+        disabled={disabled}
+        aria-pressed={pressed}
+        aria-label={ariaLabel ?? label}
+        onClick={onClick}
+      >
+        {badge === undefined ? thumbnail : (
+          <span className="hud-action-icon-row">
+            {thumbnail}
+            <span className="hud-action-badge">{badge}</span>
+          </span>
+        )}
+        <span className="hud-action-label">{label}</span>
+        {secondaryText && <span className="hud-action-secondary"><AnimatedNumbersInText text={secondaryText} /></span>}
+        {upkeep !== undefined && <span className="hud-action-upkeep">维护 <AnimatedNumber value={upkeep} /> 星/回合</span>}
+      </button>
+      {anchor && preview && <OrderPreview button={anchor} close={() => setAnchor(null)}>
+        <header>{thumbnail}<strong>{label}</strong>{badge}<small>{secondaryText}</small></header>
+        {preview.reason && <p className="hud-order-unavailable">{preview.reason}</p>}
+        {stats && <dl>{stats.map(([name, value]) =>
+          <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
+        {preview.note && <p>{preview.note}</p>}
+        {preview.fee && <p>{preview.fee}</p>}
+      </OrderPreview>}
+    </>
   );
 }
 
@@ -81,46 +109,22 @@ const resourceNames: Record<Resource, string> = {
   fish: "鱼",
   starfish: "海星",
 };
-const InfantryTank = createLucideIcon("InfantryTank", [
-  ["path", { d: "M6 11V8a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3M16 8h6M10 5V3", key: "turret" }],
-  ["rect", { x: "2", y: "11", width: "20", height: "9", rx: "4.5", key: "tracks" }],
-  ["path", { d: "M7 15.5h.01M12 15.5h.01M17 15.5h.01", strokeWidth: "3", key: "wheels" }],
-]);
-const unitIcons: Record<UnitType, LucideIcon> = {
-  warrior: PersonStanding,
-  rider: Zap,
-  defender: Shovel,
-  archer: Crosshair,
-  swordsman: ArrowUpRight,
-  catapult: Target,
-  knight: Feather,
-  mindBender: BriefcaseMedical,
-  cloak: Binoculars,
-  dagger: Footprints,
-  giant: InfantryTank,
-  raft: Waves,
-  scout: Compass,
-  rammer: Waves,
-  bomber: Crosshair,
-  juggernaut: Waves,
-  dinghy: Waves,
-  pirate: Swords,
-};
-const rewards: Record<Reward, { title: string; note: string; icon: LucideIcon }> = {
-  income: { title: "工坊", note: "税收 +1", icon: Hammer },
-  explore: { title: "探索者", note: "探索 15 步", icon: Compass },
-  resources: { title: "资源", note: "立即 +5 星", icon: Sprout },
-  defense: { title: "城墙", note: "城市防御提升", icon: Shield },
-  population: { title: "城市发展度", note: "+3", icon: ChartNoAxesColumnIncreasing },
-  territory: { title: "边界扩张", note: "领土扩大 1 格", icon: Flag },
-  park: { title: "公园", note: "+250 分", icon: Trees },
-  giant: { title: UNITS.giant.name, note: "立即部署", icon: unitIcons.giant },
+const rewards: Record<Reward, { title: string; note: string; art?: ReactNode }> = {
+  income: { title: "工坊", note: "税收 +1", art: <TechSeal id="smithery" /> },
+  explore: { title: "探索者", note: "探索 15 步", art: <TechSeal id="navigation" /> },
+  resources: { title: "资源", note: "立即 +5 星", art: <TechSeal id="organization" /> },
+  defense: { title: "城墙", note: "城市防御提升", art: <TechSeal id="strategy" /> },
+  population: { title: "城市发展度", note: "+3", art: <TechSeal id="construction" /> },
+  territory: { title: "边界扩张", note: "领土扩大 1 格", art: <ClaimFlag /> },
+  park: { title: "公园", note: "+250 分", art: <TechSeal id="spiritualism" /> },
+  giant: { title: UNITS.giant.name, note: "立即部署" },
 };
 
 interface Command {
   action: Action;
   label: string;
-  icon: LucideIcon;
+  icon?: LucideIcon;
+  art?: ReactNode;
   cost?: number;
   note?: string;
   variant?: "accent";
@@ -128,12 +132,23 @@ interface Command {
   upkeep?: number;
 }
 
+function loggingSchedule(game: GameState, paid = 0) {
+  return LOGGING_YIELDS.slice(paid, paid + loggingHorizon(game, 0));
+}
+
+function loggingSummary(game: GameState) {
+  const schedule = loggingSchedule(game);
+  if (!schedule.length) return "本局无收益";
+  if (schedule.length < LOGGING_YIELDS.length) return `仅收 ${schedule.join("/")} 星`;
+  return `${schedule.join("/")} 星`;
+}
+
 function tileDevelopment(game: GameState, tile: Tile) {
   const candidates: Command[] = [];
   const player = game.players[0];
   if (hasTech(player, "roads") && (tile.owner === null || tile.owner === 0) &&
     !tile.road && !tile.cityId && ["forest", "plain"].includes(tile.terrain)) {
-    candidates.push({ action: { type: "ROAD", tileId: tile.id }, label: "道路", icon: Route, cost: 3 });
+    candidates.push({ action: { type: "ROAD", tileId: tile.id }, label: "道路", art: <TechSeal id="roads" />, cost: 3 });
   }
   if (tile.owner !== 0 && tile.resource !== "starfish") return candidates;
   const resource = getVisibleResource(game, tile, 0);
@@ -144,7 +159,6 @@ function tileDevelopment(game: GameState, tile: Tile) {
     candidates.push({
       action: { type: "HARVEST", tileId: tile.id },
       label: `采集${resourceNames[resource]}`,
-      icon: Sprout,
       cost: resource === "starfish" ? undefined : 2,
       secondaryText: resource === "starfish" ? "+8 星" : "发展度 +1",
     });
@@ -158,7 +172,12 @@ function tileDevelopment(game: GameState, tile: Tile) {
       ) continue;
       const action = { type: "BUILD", tileId: tile.id, building: building.id } as const;
       if (building.monument && validateAction(game, action)) continue;
-      candidates.push({ action, label: building.name, icon: Hammer, cost: building.cost, note: building.description });
+      const logging = building.id === "lumberHut";
+      candidates.push({
+        action, label: building.name, cost: building.cost,
+        note: logging && resource === "animal" ? building.description + "。建造会移除动物，可先采集。" : building.description,
+        secondaryText: logging ? loggingSummary(game) : undefined,
+      });
     }
   }
   return candidates;
@@ -172,16 +191,21 @@ function tileManagement(game: GameState, tile: Tile) {
   if (!tile.building && !tile.cityId && !tile.ruin) {
     if (tile.terrain === "forest") {
       if (hasTech(player, "forestry"))
-        candidates.push({ action: { type: "CLEAR_FOREST", tileId }, label: "砍伐", icon: Trees, note: "获得 1 星星" });
+        candidates.push({ action: { type: "CLEAR_FOREST", tileId }, label: "砍伐", art: <TechSeal id="forestry" />, secondaryText: "即时 +1 星" });
       if (hasTech(player, "construction"))
-        candidates.push({ action: { type: "BURN_FOREST", tileId }, label: "烧毁", icon: Sprout, cost: 3 });
+        candidates.push({ action: { type: "BURN_FOREST", tileId }, label: "烧毁", art: <BurningField />, cost: 3 });
     }
     if (tile.terrain === "plain" && !tile.resource && hasTech(player, "spiritualism")) {
-      candidates.push({ action: { type: "GROW_FOREST", tileId }, label: "种植森林", icon: Trees, cost: 5 });
+      candidates.push({ action: { type: "GROW_FOREST", tileId }, label: "种植森林", art: <TechSeal id="spiritualism" />, cost: 5 });
     }
   }
   if (tile.building && !BUILDINGS[tile.building].monument && hasTech(player, "chivalry")) {
-    candidates.push({ action: { type: "DESTROY", tileId }, label: "拆除", icon: Trash2 });
+    const logging = tile.building === "lumberHut";
+    candidates.push({
+      action: { type: "DESTROY", tileId }, label: "拆除", icon: Trash2,
+      secondaryText: logging ? (tile.loggingTurns ? "同时清林" : "保留森林") : undefined,
+      note: logging ? "拆除后将放弃剩余伐木收入" : undefined,
+    });
   }
   return candidates;
 }
@@ -197,16 +221,18 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
   }
   if (unit.navalTraining) return navalCommands(game, unit);
   const commands: Command[] = [];
+  // On narrow screens show refits before low-frequency maintenance actions.
+  if (!unit.heroId && unit.type === "raft") commands.push(...navalCommands(game, unit));
   const skills = UNITS[unit.type].skills;
   if (city && city.owner !== 0 && !skills.includes("water") && (city.owner === null || !skills.includes("infiltrate"))) {
-    commands.push({ action: { type: "CAPTURE", unitId }, label: "占领", icon: Flag, variant: "accent" });
+    commands.push({ action: { type: "CAPTURE", unitId }, label: "占领", art: <ClaimFlag />, variant: "accent" });
   }
   if (tile.resource === "starfish" && skills.includes("water") && hasTech(game.players[0], "navigation")) {
-    commands.push({ action: { type: "HARVEST", tileId: tile.id }, label: "采集海星", icon: Sprout, secondaryText: "+8 星" });
+    commands.push({ action: { type: "HARVEST", tileId: tile.id }, label: "采集海星", secondaryText: "+8 星" });
   }
-  if (tile.ruin) commands.push({ action: { type: "EXAMINE", unitId }, label: "探索遗迹", icon: Compass });
-  if (unit.hp < unit.maxHp) commands.push({ action: { type: "HEAL", unitId }, label: "恢复", icon: Heart });
-  if (skills.includes("heal")) commands.push({ action: { type: "HEAL_OTHERS", unitId }, label: "治疗友军", icon: Heart });
+  if (tile.ruin) commands.push({ action: { type: "EXAMINE", unitId }, label: "探索遗迹", art: <TechSeal id="navigation" /> });
+  if (unit.hp < unit.maxHp) commands.push({ action: { type: "HEAL", unitId }, label: "恢复", art: <TechSeal id="philosophy" /> });
+  if (skills.includes("heal")) commands.push({ action: { type: "HEAL_OTHERS", unitId }, label: "治疗友军", art: <TechSeal id="philosophy" /> });
   if (!unit.heroId && unit.kills >= VETERAN_KILLS_REQUIRED && !unit.veteran && !skills.includes("static")) {
     commands.push({ action: { type: "PROMOTE", unitId }, label: "晋升老兵", icon: Award });
   }
@@ -220,7 +246,6 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
   if (!unit.heroId && hasTech(game.players[0], "freeSpirit")) {
     commands.push({ action: { type: "DISBAND", unitId }, label: "解散", icon: Trash2 });
   }
-  if (!unit.heroId && unit.type === "raft") commands.push(...navalCommands(game, unit));
   return commands;
 }
 
@@ -248,7 +273,6 @@ function navalCommands(game: GameState, unit: Unit): Command[] {
     commands.push({
       action: { type: "UPGRADE_NAVAL", unitId, unitType },
       label: def.name,
-      icon: unitIcons[unitType],
       ...orderTerms(game, unitType, getUnitTrainingRounds(game, unitType), cost),
     });
   }
@@ -275,7 +299,6 @@ function cityCommands(game: GameState, city: City) {
     commands.push({
       action: { type: "TRAIN", cityId: city.id, unitType: def.id },
       label: training ? `改训${def.name}` : def.name,
-      icon: unitIcons[def.id],
       note: def.description,
       ...orderTerms(game, def.id, rounds, cost),
     });
@@ -359,19 +382,29 @@ function HeroCommands({ game, unit, onHero }: { game: GameState; unit: Unit; onH
   });
 }
 
-function CombatSide({ unit, incoming, enemy = false }: {
+function CombatSide({ game, unit, incoming, enemy = false }: {
+  game: GameState;
   unit: Unit;
   incoming: number;
   enemy?: boolean;
 }) {
+  const remaining = Math.max(0, unit.hp - incoming);
   return (
     <dl className="hud-combat-side" data-enemy={enemy}>
-      <dt><span>{enemy ? "目标" : "我方"}</span> {unitName(unit)}</dt>
+      <dt>
+        {unit.heroId ? <HeroFace id={unit.heroId} /> :
+          <UnitPortrait type={unit.type} color={boardColorForOwner(game.players, unit.owner)} nation={getNation(game.players[unit.owner].civilization)?.id} />}
+        <span>{enemy ? "目标" : "我方"}</span><strong>{unitName(unit)}</strong>
+      </dt>
       <dd>
         <strong><span className="hud-combat-health-label">生命 </span>
-          <AnimatedNumber value={unit.hp} /> → <AnimatedNumber value={Math.max(0, unit.hp - incoming)} />
+          <AnimatedNumber value={unit.hp} /> → <AnimatedNumber value={remaining} />
         </strong>
         <span>{enemy ? "预计伤害" : "预计反击"} <b><AnimatedNumber value={incoming} /></b></span>
+        <span aria-hidden="true" className="hud-combat-meter">
+          <i style={{ width: 100 * remaining / unit.maxHp + "%" }} />
+          <i style={{ width: 100 * (unit.hp - remaining) / unit.maxHp + "%" }} />
+        </span>
       </dd>
     </dl>
   );
@@ -410,13 +443,20 @@ export function SelectionControls({
   const disabledReason = (action: Action) => game.status !== "playing" ? "对局已结束。"
     : !canAct ? "等待己方回合。" : validateAction(observed, action);
 
-  function commandButton({ action, label, icon, cost, note, variant, secondaryText, upkeep }: Command,
+  function commandButton({ action, label, icon, art, cost, note, variant, secondaryText, upkeep }: Command,
     reason = disabledReason(action)) {
     const fee = upkeep !== undefined ? `交付后维护费每回合 ${upkeep} 星，出场当回合免收` : undefined;
     const price = cost ? (cost < 0 ? `返还 ${-cost} 星` : `${cost} 星`) : undefined;
     const ariaLabel = [label, price, secondaryText, fee]
       .filter(Boolean).join("，");
-    const tooltip = selectedCity && fee ? [reason ?? note, fee].filter(Boolean).join("\n") : reason ?? note;
+    const piece = action.type === "TRAIN" || action.type === "UPGRADE_NAVAL" ? action.unitType :
+      action.type === "CITY_REWARD" && action.reward === "giant" ? "giant" : undefined;
+    const own = getNation(player.civilization);
+    const graphic = piece ? <UnitPortrait nation={own?.id} type={piece} color={boardColorForOwner(game.players, 0)} /> :
+      action.type === "BUILD" ? <OrderArt building={action.building} nation={own?.id} color={boardColorForOwner(game.players, 0)} /> :
+      action.type === "HARVEST" && tile.resource ? <OrderArt resource={tile.resource} color={player.color} /> : undefined;
+    const carriedHealth = action.type === "UPGRADE_NAVAL" && unitVisible
+      ? `${unitVisible.hp}/${unitVisible.maxHp}` : undefined;
     return (
       <HudAction
         key={JSON.stringify(action)}
@@ -424,7 +464,9 @@ export function SelectionControls({
         label={label}
         badge={cost ? <>{cost < 0 && "退"}<Cost value={Math.abs(cost)} /></> : undefined}
         ariaLabel={ariaLabel}
-        title={tooltip}
+        art={graphic ?? art}
+        className={action.type === "DESTROY" || action.type === "DISBAND" ? "hud-destructive" : undefined}
+        preview={{ note: note ?? (piece ? UNITS[piece].description : undefined), reason, piece, fee, carriedHealth }}
         variant={variant}
         secondaryText={secondaryText}
         upkeep={upkeep}
@@ -442,7 +484,7 @@ export function SelectionControls({
   const occupier = !preview && explored ? roadOccupier(observed, tile, 0) : null;
   let commands: Command[] = [];
   if (unitVisible?.owner === 0) {
-    if (!swapping) commands = unitCommands(observed, unitVisible, tile, knownCity);
+    if (!preview) commands = unitCommands(observed, unitVisible, tile, knownCity);
     // An observer may be standing on the very resource it made actionable.
     if (!preview && !knownCity && tile.owner === 0 && tile.resource && tile.resource !== "starfish" &&
         player.visible.includes(tileId)) {
@@ -476,39 +518,55 @@ export function SelectionControls({
   // Disabled buttons have no hover on touch screens. Explain the common constraint once.
   const trainingStatus = canAct && selectedCity?.owner === 0 && !selectedCity.training &&
     reasons[0] && reasons.every(reason => reason === reasons[0]) ? reasons[0].replace(/。$/, "") : null;
-  const actionStatus = swapping ? "再点友军确认换位" : upkeepStatus ?? trainingStatus ??
+  const logging = !unitVisible && explored && tile.owner === 0 && tile.building === "lumberHut"
+    ? loggingSchedule(game, tile.loggingTurns) : null;
+  const loggingLeft = LOGGING_YIELDS.length - (tile.loggingTurns ?? 0);
+  const loggingStatus = !logging ? null : !logging.length ? "本局不再结算伐木收入"
+    : `下回合 +${logging[0]} 星 · ` + (logging.length < loggingLeft ? "终局前无法清林" : `${loggingLeft} 回合后清林`);
+  const actionStatus = swapping ? "再点友军确认换位" : preview ? "再点目标确认行动" : upkeepStatus ?? trainingStatus ?? loggingStatus ??
     (explored && tile.owner === 0 && !player.visible.includes(tileId) ? "没有视野，暂不能开发" : null);
   const choices = selectedCity?.owner === 0 ? getUpgradeRewards(selectedCity) : [];
   const armorUpkeep = getUnitUpkeep(game, { type: "giant" });
+  const [trainingTab, setTrainingTab] = useState(false);
+  const rewardsOpen = choices.length > 0 && (!trainingTab || commands.length === 0);
+  const warning = actionStatus && commands.length > 0 && !rewardsOpen;
 
   return (
     <>
       {selectedCity && choices.length > 0 && (
         <section className="hud-city-rewards" aria-label="城市升级奖励">
-          <header>
-            <strong>{selectedCity.pendingRewardLevels[0]} 级奖励</strong>
-          </header>
-          <div>
-            {choices.map(reward => commandButton({
-              action: { type: "CITY_REWARD", cityId: selectedCity.id, reward },
-              label: rewards[reward].title,
-              icon: rewards[reward].icon,
-              secondaryText: reward === "giant" && armorUpkeep ? `维护 ${armorUpkeep} 星/回合` : rewards[reward].note,
-              variant: "accent",
-            }))}
-          </div>
+          <button type="button" aria-pressed={rewardsOpen} onClick={() => setTrainingTab(false)}>
+            <Award size={17} aria-hidden="true" />{selectedCity.pendingRewardLevels[0]} 级奖励
+          </button>
+          {commands.length > 0 &&
+            <button type="button" aria-pressed={!rewardsOpen} onClick={() => setTrainingTab(true)}>
+              <UsersRound size={17} aria-hidden="true" />招募
+            </button>}
         </section>
       )}
-      {(!selectedCity || commands.length > 0) && <div className="hud-selection-actions" role="group" aria-label="所选对象操作">
+      {selectedCity && rewardsOpen ? (
+        <OrderRail key="rewards">
+          {choices.map(reward => commandButton({
+            action: { type: "CITY_REWARD", cityId: selectedCity.id, reward },
+            label: rewards[reward].title,
+            art: rewards[reward].art,
+            secondaryText: reward === "giant" && armorUpkeep ? `维护 ${armorUpkeep} 星/回合` : rewards[reward].note,
+            note: reward === "giant" ? UNITS.giant.description : undefined,
+          }))}
+        </OrderRail>
+      ) : (!selectedCity || commands.length > 0) && <OrderRail key="orders">
         {heroId && unitVisible && !preview && <HeroCommands game={game} unit={unitVisible} onHero={onHero} />}
         {unitVisible && knownCity && !preview && (
-          <HudAction icon={Building2} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
+          <HudAction icon={Citadel} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
         )}
         {commands.map((command, index) => commandButton(command, reasons[index]))}
-        {((!commands.length && ((!heroId && !knownCity) || preview || hasDestinations)) || actionStatus) && (
-          <span className="hud-selection-empty">{actionStatus ?? (preview ? "再点目标执行行动" : unitVisible && hasDestinations ? "点选高亮地块行动" : "点选其他地块")}</span>
+        {(!commands.length && ((!heroId && !knownCity) || preview || hasDestinations || actionStatus)) && (
+          <span className="hud-selection-empty">{actionStatus ?? (unitVisible && hasDestinations ? "点选高亮地块行动" : "点选其他地块")}</span>
         )}
-      </div>}
+        {commands.length === 1 && commands[0].action.type === "DISBAND" && hasDestinations && !knownCity &&
+          <span className="hud-selection-empty">点选高亮地块行动</span>}
+      </OrderRail>}
+      {warning && <div className="hud-order-warning"><span className="hud-selection-empty">{actionStatus}</span></div>}
       {refit ? (
         <div className="hud-order-fee" aria-label="当前改装计划">
           <span>改装{UNITS[refit.unitType].name} · 剩余 <AnimatedNumber value={refit.readyRound - game.round} /> 回合</span>
@@ -524,9 +582,12 @@ export function SelectionControls({
         <CityReadout game={game} city={selectedCity} crest={crest} onLocate={busy ? undefined : onLocate} />
       ) : (
         <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
-          {crest}
+          {!preview && (unitVisible && !unitVisible.heroId ?
+            <span className="hud-piece">
+              <UnitPortrait nation={nation?.id} type={unitVisible.type} color={boardColorForOwner(game.players, unitVisible.owner)} />{crest}
+            </span> : crest)}
           {!preview && <strong className="hud-selection-title">{title}</strong>}
-          {preview ?? selectionDetails(observed, tile, explored, unitVisible)}
+          {preview ?? selectionDetails(observed, tile, explored, unitVisible, logging)}
         </div>
       )}
     </>
@@ -555,14 +616,14 @@ function targetPreview(game: GameState, unit: Unit, target: Unit) {
   if (!preview.canAttack) return null;
   return (
     <div className="hud-combat-preview" role="status" aria-label="战斗预估" aria-atomic="true">
-      <CombatSide unit={unit} incoming={preview.retaliation} />
-      <CombatSide unit={target} incoming={preview.damage} enemy />
+      <CombatSide game={game} unit={unit} incoming={preview.retaliation} />
+      <CombatSide game={game} unit={target} incoming={preview.damage} enemy />
     </div>
   );
 }
 
 function selectionDetails(
-  game: GameState, tile: Tile, explored: boolean, unit: Unit | null,
+  game: GameState, tile: Tile, explored: boolean, unit: Unit | null, logging: number[] | null,
 ) {
   if (!explored) return <span className="hud-selection-description">派单位探索后可查看地形。</span>;
   if (unit) {
@@ -582,6 +643,7 @@ function selectionDetails(
           ...(promotion ? [promotion] : []),
         ]} />
         <Details rows={[
+          ["生命", `${unit.hp}/${unit.maxHp}`],
           ["视野", getUnitSightTiles(game, unit).length + " 格"],
           ["攻击", def.attack],
           ["防御", multiplier === 1 ? def.defense : `${def.defense} × ${multiplier}`],
@@ -598,6 +660,7 @@ function selectionDetails(
       ...(tile.terrain === "mountain" ? [["登山", "探索半径至少 2 格"] as const] : []),
       ...(resource ? [["资源", resourceNames[resource]] as const] : []),
       ...(tile.building ? [["建筑", BUILDINGS[tile.building].name] as const] : []),
+      ...(logging?.length ? [["待收", logging.join(" / ") + " 星"] as const] : []),
       ...(tile.road ? [["道路", "已修建"] as const] : []),
       ...(tile.ruin ? [["遗迹", "尚可探索"] as const] : []),
       ...(tile.lighthouse ? [["设施", "灯塔"] as const] : []),

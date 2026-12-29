@@ -10,6 +10,7 @@ import { bridgeAxes } from "../game/map/bridgeBanks";
 import {
   BUILDINGS,
   CIVILIZATIONS,
+  LOGGING_YIELDS,
   NAVAL_UPGRADES,
   OPENING_PROFILES,
   TECHNOLOGIES,
@@ -403,6 +404,7 @@ export function deserializeGame(raw: string): GameState {
       !players[game.winner as number].eliminated,
     "胜者",
   );
+  const retiredMills = new Set<number>();
   const tiles = game.tiles.map((value, id) => {
     const tile = record(value, "地块");
     check(
@@ -420,6 +422,14 @@ export function deserializeGame(raw: string): GameState {
     if (tile.building === "market") tile.building = "town";
     if (tile.building === "windmill") tile.building = "granary";
     if (tile.building === "forge") tile.building = "factory";
+    // Retire the old mill in place. Roads and past city growth stay intact.
+    if (tile.building === "sawmill") {
+      check(tile.terrain === "plain" && tile.cityId === null && !tile.lighthouse && !tile.ruin && tile.resource === null, "旧锯木厂");
+      retiredMills.add(id);
+      tile.building = null;
+      delete tile.builtTurn;
+      delete tile.buildingLevel;
+    }
     if (!Object.hasOwn(tile, "terrainVariant")) tile.terrainVariant = DEFAULT_TERRAIN_VARIANT;
     check(text(tile.terrainVariant) && getNation(tile.terrainVariant), "地块资产变体");
     check(
@@ -432,6 +442,14 @@ export function deserializeGame(raw: string): GameState {
       booleans(tile, ["road", "ruin"]) &&
         (tile.lighthouse === undefined || typeof tile.lighthouse === "boolean"),
       "道路或遗迹",
+    );
+    check(
+      tile.building === "lumberHut"
+        ? tile.terrain === "forest" && tile.cityId === null && !tile.lighthouse &&
+          !tile.ruin && tile.resource === null &&
+          (tile.loggingTurns === undefined || (count(tile.loggingTurns) && tile.loggingTurns < LOGGING_YIELDS.length))
+        : tile.loggingTurns === undefined,
+      "伐木场",
     );
     check(
       (tile.builtTurn === undefined ||
@@ -704,7 +722,19 @@ export function deserializeGame(raw: string): GameState {
         : unit.type === HEROES[id].type), "故事人物");
     characters.add(id);
   }
-  migrateCityLinks(state);
+  migrateCityLinks(state, retiredMills);
+  // A chapter may have started with ports only. Preserve the old facility
+  // count without changing either the works or the port baseline.
+  if (state.story && retiredMills.size) {
+    check(state.story.mandates.every(row => row.baseline.retiredMills === undefined), "故事进度");
+    for (const id of retiredMills) {
+      const { owner } = state.tiles[id];
+      if (owner === null) continue;
+      const { baseline, decisions } = state.story.mandates[owner];
+      if (decisions.length === 1 || decisions.length === 2)
+        baseline.retiredMills = (baseline.retiredMills ?? 0) + 1;
+    }
+  }
   if (state.story) mergeStoryCompanions(state);
   // Old saves used the entire chart as sight. Preserve the exact survey
   // (including unopened lighthouses) and derive contacts from current sources.
@@ -767,7 +797,7 @@ function mergeStoryCompanions(state: GameState) {
 
 // Earlier campaigns excluded weak districts from the starting totals of a
 // mission. Include them on both sides of its progress calculation on import.
-function migrateCityLinks(state: GameState) {
+function migrateCityLinks(state: GameState, retiredMills: Set<number>) {
   const story = state.story;
   if (story && "controlLog" in story) delete story.controlLog;
   if (story && "roadTax" in story) delete story.roadTax;
@@ -796,6 +826,7 @@ function migrateCityLinks(state: GameState) {
     baseline.levels = Math.min(levels, baseline.levels + city.level);
     if (city.connected && baseline.links < state.cities.length) baseline.links++;
     for (const id of city.territory) {
+      retiredMills.delete(id); // This district did not contribute to the old mission.
       const tile = state.tiles[id];
       if (tile.owner !== city.owner || !tile.building) continue;
       if (baseline.works < state.tiles.length) baseline.works++;

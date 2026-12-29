@@ -5,6 +5,10 @@ export const cityRoofHeight = (level: number) => roofHeights[Math.min(level,6)];
 /** Development of the sculpture only. Production and temple age use game rules. */
 export type BuildingVisualTier = 1 | 2 | 3;
 
+// Keep small silhouettes legible in all three tiers. Occupancy only affects position.
+export const BOARD_FACILITY_SCALE = .92;
+export const scaleOf = (tier: number) => BOARD_FACILITY_SCALE * (.73 + tier * .066);
+
 // Leave room around facilities for terrain, resources and neighbouring pieces.
 export const facilitySize = (tier: BuildingVisualTier) => .85 * (.65 + .087 * tier);
 
@@ -19,5 +23,5 @@ export const bridgeDeckHeight = 0.162;
 export const roadSurfaceHeight = 0.009;
 
 // Port gangways meet the fixed wharf deck. Bridge footings align with the outer stringers.
-export const mooringDeck = 0.141;
+export const mooringDeck = 0.06;
 export const bridgePierOffset = (tier: BuildingVisualTier) => tier === 1 ? .108 : .134;

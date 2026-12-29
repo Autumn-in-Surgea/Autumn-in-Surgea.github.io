@@ -2,7 +2,7 @@ import type { UnitType } from "../game/types";
 
 // Models, portraits and their equipment share sculpt coordinates. Only the
 // board converts those coordinates to tile units, outside animated poses.
-export const BOARD_UNIT_SCALE = .9;
+export const BOARD_UNIT_SCALE = .75;
 
 const radius: Partial<Record<UnitType, number>> = {
   rider: .324, knight: .324, giant: .351, catapult: .31,

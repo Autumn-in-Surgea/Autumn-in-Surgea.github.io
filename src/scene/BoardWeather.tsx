@@ -3,6 +3,8 @@ import * as THREE from "three";
 import type { GameState } from "../game/types";
 import { getVisibleResource } from "../game/rules/engine";
 import { terrainCapOffset, terrainHeight } from "./terrainElevation";
+import { BOARD_FACILITY_SCALE } from "./buildingVisualTier";
+import { berthSide } from "./portLayout";
 import { hasFieldSurface } from "./boardStyle";
 import { sightBrightness } from "./territoryMaterials";
 
@@ -99,9 +101,15 @@ export function groundMarks(game: GameState, tileIds: readonly number[], explore
     // Keep the broad grounding under cities and terrain, but fit each small
     // illustration to its base so adjacent shadows never form a dark band.
     if (hasFieldSurface(game, t)) continue;
-    const sizeOfShadow = t.cityId ? .453 :
+    if (t.building === "port") {
+      // The central water stays open. Ground just the signal house on its piles.
+      const quay = .27 * berthSide(game, t, explored);
+      band(shadows,x+quay,h,z+quay+.14,0,1,.16,.32,light,.14);
+      continue;
+    }
+    const sizeOfShadow = t.cityId ? .453 * BOARD_FACILITY_SCALE :
       t.terrain === "forest" || t.terrain === "mountain" ? .426 :
-        t.building ? .281 : t.lighthouse || t.ruin ? .30 : getVisibleResource(game,t,0) ? .185 : 0;
+        t.building ? .281 * BOARD_FACILITY_SCALE : t.lighthouse || t.ruin ? .30 : getVisibleResource(game,t,0) ? .185 : 0;
     if (sizeOfShadow) {
       band(shadows,x+.024,h,z+sizeOfShadow-.028,0,1,sizeOfShadow,sizeOfShadow*2,light,t.cityId ? .23 : .05);
     }

@@ -105,3 +105,17 @@
 }
 .tech-name-editor form > div { justify-content: flex-end; }
 .tech-name-editor .draft-remove { margin-right: auto; color: #a33b2d; }
+.menu-page .radial-tech.draft-point {
+  height:56px; width:80px; gap:1px; padding:2px;
+  border:1px solid #ae8748; border-radius:11px;
+}
+.menu-page .radial-tech.draft-point .tech-seal {width:24px;height:24px;flex-shrink:0}
+.menu-page .radial-tech.draft-point[aria-pressed=true] {background:var(--menu-selected);color:#fff7e1}
+.draft-point[aria-pressed=true] .tech-seal {filter:drop-shadow(0 0 1px #fffbcb)}
+.menu-page .tech-viewport:has(.draft-center) {
+  background:var(--grain),radial-gradient(ellipse at 50% 50%,#fffdf6,#ebe9d9);
+  border:1px solid #d2bd8e;
+}
+.draft-bar { background:#fcf6e8; border-color:#d2bd8e; border-radius:6px }
+.draft-tools button,.draft-tools select,.draft-bar button {border-radius:5px}
+.draft-tools button:hover,.draft-bar button:hover {background:#e2ede6}

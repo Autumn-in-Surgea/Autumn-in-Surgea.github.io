@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Telescope, Building2, ChevronDown, Eye, Handshake, LockKeyhole, Mail, Swords } from "lucide-react";
 import {
   assessRelations, attitudeName, diplomaticStatus, getEmbassyCost, getIncomeBreakdown,
@@ -26,7 +26,7 @@ function Opinion({ report }: { report: RelationReport }) {
         <strong><AnimatedNumber value={value} /></strong><small>/100</small>
         <b data-tone={change > 0 ? "positive" : change < 0 ? "negative" : undefined}
           aria-label={change ? `预计下轮${change > 0 ? "增加" : "减少"}${Math.abs(change)}点` : "关系稳定"}>
-          {change ? `${change > 0 ? "↑" : "↓"}${Math.abs(change)}` : "—"}
+          {change ? `下轮 ${change > 0 ? "↑" : "↓"}${Math.abs(change)}` : "稳定"}
         </b>
       </div>
       <div className="opinion-track" aria-hidden="true"><span style={{ width: value + "%" }} /></div>
@@ -54,15 +54,16 @@ function Connections({ game, other }: { game: GameState; other: Player }) {
   </div>;
 }
 
-export function DiplomacyRow({ game, other, busy, onCommand }: {
+export function DiplomacyRow({ game, other, busy, onCommand, report }: {
   game: GameState; other: Player; busy: boolean; onCommand: Command;
+  report?: RelationReport | null;
 }) {
   const [confirmBreak, setConfirmBreak] = useState(false);
   const player = game.players[0], id = other.id;
   const nation = getNation(other.civilization);
   const status = other.eliminated ? "已出局" : diplomaticStatus(game, 0, id);
   const incoming = player.peaceOffers.includes(id), outgoing = other.peaceOffers.includes(0);
-  const opinion = !other.eliminated && assessRelations(game, id).get(0);
+  const opinion = !other.eliminated && (report === undefined ? assessRelations(game, id).get(0) : report);
   const canAct = !busy && game.currentPlayer === 0 && game.status === "playing";
   const sharing = sharesVisionWith(game, 0, id);
   const breakLosses = confirmBreak ? game.units.filter(u =>
@@ -87,7 +88,8 @@ export function DiplomacyRow({ game, other, busy, onCommand }: {
     </button>;
   };
   return (
-    <article className="diplomacy-row" data-incoming={incoming} aria-label={other.name}>
+    <article className="diplomacy-row" data-incoming={incoming} aria-label={other.name}
+      style={{"--dispatch-ink": other.color} as CSSProperties}>
       <header>
         {nation ? <NationEmblem nation={nation} /> : <i style={{ background: other.color }} />}
         <h3 className="nation-name">{other.name}{nation && <small lang="en">{nation.english}</small>}</h3>
@@ -124,6 +126,12 @@ export function DiplomacyRow({ game, other, busy, onCommand }: {
           </> : !outgoing && button("PEACE", "提议和平")}
           {!confirmBreak && !player.embassies.includes(id) && button("EMBASSY", "大使馆")}
         </div>
+        {canAct && !confirmBreak && <div className="foreign-help">
+          {!incoming && !outgoing && status !== "和平" && !player.technologies.includes("strategy") &&
+            <span>研究「筑垒战术」可提议和平</span>}
+          {!player.embassies.includes(id) && !player.technologies.includes("diplomacy") &&
+            <span>研究「外交情报」可派驻使馆</span>}
+        </div>}
       </>}
     </article>
   );
@@ -136,6 +144,10 @@ export function DiplomacyPanel({ game, onClose, onCommand }: {
   const busy = useGameStore(state => state.busy || !!state.playbackStep || !!state.eventNotice);
   const rank = (p: Player) => p.eliminated ? 2 : player.peaceOffers.includes(p.id) ? 0 : 1;
   const others = game.players.filter(p => player.metPlayers.includes(p.id)).sort((a,b) => rank(a) - rank(b));
+  const [picked, setPicked] = useState<number>();
+  const selected = others.find(p => p.id === picked) ?? others[0];
+  const reports = useMemo(() => new Map(game.players[0].metPlayers.map(id =>
+    [id, assessRelations(game, id).get(0)])), [game]);
   const treaties = others.filter(p => !p.eliminated && player.peaceWith.includes(p.id)).length;
   return (
     <Modal title="外交" onClose={onClose} menuSurface>
@@ -145,8 +157,31 @@ export function DiplomacyPanel({ game, onClose, onCommand }: {
           <span><Building2 />使馆 +{getIncomeBreakdown(game, 0).diplomacy} 星/回合</span>
           <span>可支配 <ResourceIcon /><AnimatedNumber value={getSpendableStars(game, 0)} /></span>
         </div>
-        {others.length ? others.map(other => <DiplomacyRow key={other.id} other={other}
-          game={game} busy={busy} onCommand={onCommand} />) : <div className="empty-ledger">
+        {selected ? <div className="diplomacy-register">
+          <nav aria-label="已接触阵营" className="foreign-roster">
+            {others.map(other => {
+              const nation = getNation(other.civilization);
+              const report = reports.get(other.id);
+              const letter = player.peaceOffers.includes(other.id);
+              const status = other.eliminated ? "已出局" : diplomaticStatus(game, 0, other.id);
+              return <button type="button" key={other.id} title={other.name}
+                aria-pressed={selected.id === other.id}
+                onClick={event => {
+                  setPicked(other.id);
+                  event.currentTarget.scrollIntoView({block:"nearest", inline:"nearest"});
+                }}>
+                {nation ? <NationEmblem nation={nation} /> : <i style={{background:other.color}} />}
+                <strong>{other.name}</strong>
+                <small data-status={status}>{letter && !other.eliminated ?
+                  <><Mail size={14} aria-hidden="true"/>待答复</> : status}
+                  {report && <span>{report.value}</span>}
+                </small>
+              </button>;
+            })}
+          </nav>
+          <DiplomacyRow key={selected.id} other={selected}
+            game={game} busy={busy} report={reports.get(selected.id) ?? null} onCommand={onCommand} />
+        </div> : <div className="empty-ledger">
             <Telescope size={32} aria-hidden="true" /><strong>尚未遇见其他阵营</strong>
             <p>派单位探开迷雾。与邻国相遇后，可在这里查看关系、提议和平或设立使馆。</p>
           </div>}

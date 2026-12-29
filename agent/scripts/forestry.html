@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>西陆经略 · 伐木场</title>
+<style>
+  @import "../../src/styles/typography.css";
+  * { box-sizing: border-box; }
+  body { background: #faf9f3; color: #1c443f; margin: 0; font: 16px var(--font-body); }
+  main { width: min(1120px, 94%); margin: auto; }
+  header, nav, label, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  header, footer { justify-content: space-between; padding: 21px 0; }
+  h1 { font-size: 24px; margin: 0; }
+  label, select { font: 15px var(--font-body); color: inherit; }
+  label { gap: 4px; }
+  select { padding: 7px; border: 1px solid #b4c8c1; background: #fff; border-radius: 6px; }
+  input { width: 17px; height: 17px; accent-color: #16614e; }
+  section { display: grid; grid-template-columns: repeat(4,1fr); border-block: 1px solid #c8d1c5; }
+  figure { width: 100%; text-align: center; margin: 0; padding: 20px 0; }
+  h2 { margin: 0; font: bold 18px var(--font-body); }
+  canvas { display: block; width: 100%; }
+  figcaption { color: #526863; }
+  strong { font-variant-numeric: tabular-nums; margin-right: 8px; font-size: 20px; color: #9c581c; }
+  a { color: inherit; text-underline-offset: .3em; }
+  @media (max-width: 750px) {
+    section { grid-template-columns: repeat(2,1fr); }
+    strong { font-size: 17px; }
+    figcaption { font-size: 14px; }
+    figure { padding-block: 12px; }
+  }
+</style>
+<main>
+  <header>
+    <h1>伐木场</h1>
+    <nav>
+      <select aria-label="阵营" id="nation"></select>
+      <select aria-label="所属城市等级" id="tier">
+        <option value="1">城级 1–2</option>
+        <option value="2" selected>城级 3–4</option>
+        <option value="3">城级 5–6</option>
+      </select>
+      <label><input id="small" type="checkbox">缩远</label>
+    </nav>
+  </header>
+  <section></section>
+  <footer><span id="total"></span><a href="./quiet-board.html?scene=garrison">查看城防驻军棋盘 ↗</a></footer>
+</main>
+<script type="module" src="./forestry.ts"></script>
+</html>

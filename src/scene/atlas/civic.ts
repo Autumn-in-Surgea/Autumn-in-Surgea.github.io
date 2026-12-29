@@ -24,13 +24,24 @@ function cup(p:Pen,water:boolean,back:boolean) {
 export function civic(p: Pen, id: Civic, color: string, tier: number, nation: NationId) {
   const base:Paint=[paper,"#e3ba76","#a77146"];
   const w=id==="gateOfPower"?59:43, d=id==="gateOfPower"?32:43;
-  shadow(p,4,-4,w+12,d+9);
-  block(p,[0,0,0],w,d,7,base);
+  shadow(p,2,-3,w+14,d+11);
+  block(p,[0,0,0],w,d,8,base);
   if(tier>=2) {
-    // The west steps leave the owner's enamel visible on the other side.
-    block(p,[0,0,7],w-6,d-6,2,["#f3d18f",straw,"#b07a44"]);
-    block(p,[-w/2-5,0,0],10,18,3,base);
-    block(p,[-w/2-2,0,3],5,18,3,base);
+    // A broad stair at the second tier, then a ceremonial runner on its
+    // two treads. Leave the national roofline and the near badge clear.
+    block(p,[0,0,8],w-6,d-6,1,["#f3d18f",straw,"#b07a44"]);
+    for (const rise of [4,0]) {
+      const step = -w/2 - (rise ? 7 : 14);
+      block(p,[step+3.5,0,0],7,24,rise+4,base);
+      if(tier===3) {
+        face(p,color,[step,-6,rise+4],[step+7,-6,rise+4],[step+7,6,rise+4],[step,6,rise+4]);
+        if(rise) {
+          const fold:Point[]=[[step,-6,4],[step,6,4],[step,6,8],[step,-6,8]];
+          face(p,color,...fold);
+          face(p,"#34243f42",...fold);
+        }
+      }
+    }
   }
   badge(p,color,"right",[0,d/2,4]);
   switch(id) {
@@ -48,22 +59,21 @@ export function civic(p: Pen, id: Civic, color: string, tier: number, nation: Na
       }
       cup(p,water,false);
       if(tier===3) {
-        for(const [x,z] of [[-17,4],[-4,17]]) {
-          if(water) facets(p,[paper,"#abeeee","#55aac7"],[ring(4,16,4,x,z),ring(5,22,5,x,z),ring(2,26,2,x,z)]);
-          else face(p,straw,[x-5,z,16],[x-10,z,32],[x,z,23]);
+        for(const [x,z] of [[-20,2],[-2,20]]) {
+          if(water) facets(p,[paper,"#abeeee","#55aac7"],[ring(4,14,4,x,z),ring(6,22,6,x,z),ring(2,30,2,x,z)]);
+          else face(p,"#ffdd62",[x*1.2,z*1.2,33],[x*.45,z*.45,17],[x,z,15]);
         }
       }
       return;
     }
     case "forestTemple":
       block(p,[0,0,8],21,21,16,[straw,timber,"#784135"],9,9);
-      facets(p,["#a9d757","#56af50","#187352"],[ring(9,21),ring(20,30)]);
-      facets(p,["#ecbd50",straw,"#bc8229"],[ring(20,30),ring(23,34)]);
-      // Narrow gold belt around the canopy, leaving the crown visible.
-      facets(p,["#a9d757","#56af50","#187352"],[ring(23,34),ring(25,36),ring(21,49),ring(11,57)]);
-      place(p,-16,16,32,1,()=>p.path("M0 -8L6 0L0 8L-6 0Z","#ffeb89"));
-      if(tier===3) for(const [x,z] of [[-22,0],[0,22]])
-        place(p,x,z,34,1,()=>p.path("M-1 0H1V6L4 12H-4L-1 6Z",straw));
+      facets(p,["#a9d757","#56af50","#187352"],[ring(9,21),ring(23,30)]);
+      facets(p,["#ecbd50",straw,"#bc8229"],[ring(23,30),ring(24,37)]);
+      facets(p,["#a9d757","#56af50","#187352"],[ring(24,37),ring(21,49),ring(11,57)]);
+      place(p,-16,16,34,1,()=>p.path("M0 -8L7 0L0 8L-7 0Z","#ffeb89"));
+      if(tier===3) for(const [x,z] of [[-23,3],[-3,23]])
+        place(p,x,z,34,1,()=>p.path("M-2 0H2L5 14L0 11L-5 14Z",straw));
       return;
     case "mountainTemple":
       block(p,[0,0,8],25,25,38,["#7bc4d4","#5899bd","#2c537d"],19,19);

@@ -47,7 +47,6 @@ export type BuildingId =
   | "lumberHut"
   | "mine"
   | "granary"
-  | "sawmill"
   | "factory"
   | "town"
   | "port"
@@ -129,6 +128,8 @@ export interface Tile extends Position {
   ruin: boolean;
   builtTurn?: number;
   buildingLevel?: number;
+  /** Payments already made by this logging camp, independent of its owner. */
+  loggingTurns?: number;
   lighthouse?: boolean;
 }
 /** Directed memory. The dates describe this player's actions toward the

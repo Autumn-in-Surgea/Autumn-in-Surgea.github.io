@@ -1,0 +1,100 @@
+/* The same register is used for current funds and the end of a campaign. */
+.account-ledger,
+.menu-page .results-content { font-variant-numeric: tabular-nums; }
+.account-totals,
+.results-content .result-stats,
+.victor {
+  display: flex;
+  margin: 0;
+  padding: clamp(15px, 4cqi, 30px) 0;
+  justify-content: center;
+  align-items: center;
+  background: var(--grain), linear-gradient(110deg,#efe4c94a,#f9eed6a3,#efe4c94a);
+  border-block: 3px double #b5904e96;
+}
+.account-totals > div, .results-content .result-stats > div {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+}
+.account-totals > div + div, .results-content .result-stats > div + div { border-left: 1px solid #ab854646; }
+.account-totals dt { font-size: clamp(13px, 3.6cqi, 15px); color: var(--menu-muted); }
+.account-totals dd, .results-content .result-stats strong .animated-number {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 700;
+  font-size: clamp(20px, 6cqi, 33px);
+  line-height: 1.25;
+  margin: 0;
+  gap: 5px;
+  color: var(--jade);
+}
+.account-totals > div:nth-child(2) dd { color: var(--menu-brass); font-size: clamp(24px, 7cqi, 43px); }
+.account-totals [data-deficit=true] { color: var(--rust); }
+.account-totals svg { color: #d0942f; width: clamp(16px, 5cqi, 24px); }
+.account-book { margin-block: 12px; }
+.account-book .star-budget .setting-row { min-height: 42px; padding-inline: 0; font-size: 16px; font-weight: 700; }
+.account-book .star-budget .setting-row:hover { background: transparent; color: inherit; }
+.account-book .star-budget .story-budget { min-height: 36px; padding-left: 1em; color: var(--menu-muted); font-size: 14px; font-weight: 500; }
+.account-book .upkeep-forecast .setting-row { font-size: 14px; font-weight: 500; gap: 4px; }
+.account-book .upkeep-forecast .setting-row strong { font-size: 15px; }
+.account-forces summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  list-style: none;
+  color: var(--menu-brass);
+  font-weight: 700;
+  cursor: pointer;
+}
+.account-forces summary::-webkit-details-marker { display: none; }
+.account-forces[open] summary svg { transform: rotate(180deg); }
+.account-forces dl { margin: 0; }
+.account-forces div {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0 7px 1em;
+  color: var(--menu-muted);
+  border-bottom: 1px dotted var(--menu-edge);
+}
+@container (min-width: 630px) {
+  .account-book:has(.upkeep-forecast) {
+    display: grid;
+    grid-template-columns: 1fr 1.06fr;
+    margin-block: 25px;
+    column-gap: 24px;
+  }
+  .account-book:has(.upkeep-forecast) > div + div { border-inline-start: 1px solid var(--menu-edge); padding-inline-start: 22px; }
+}
+.victor { gap: 13px; text-align: center; font-weight: 700; }
+.victor h3 { font-size: clamp(22px, 5cqi, 32px); overflow-wrap: anywhere; }
+.victor small { color: var(--menu-brass); font-size: 14px; letter-spacing: .15em; }
+.victor .nation-emblem { width: 62px; height: 62px; filter: drop-shadow(0 3px 2px #6d401d28); }
+.menu-page .results-content .result-stats { flex-direction: row; border-top: none; margin: 0; padding-block: 15px; background: transparent; }
+.results-content .result-stats > div { flex-direction: column; }
+.results-content .result-stats strong .animated-number { font-size: clamp(20px, 5cqi, 27px); }
+.results-content .ranking { gap: 0; }
+.results-content .ranking > div { padding-inline: 8px; }
+.results-content .ranking > [data-own="true"] { background: #19695010; }
+.results-content .ranking .nation-emblem { width: 28px; height: 30px; }
+.results-content .ranking strong { width: min(42%, 150px); overflow-wrap: anywhere; }
+.results-content .ranking > div > span:first-child { width: 20px; }
+.results-content .rank-scale { flex: 1; background: var(--menu-edge); }
+.results-content .rank-scale span { display: block; height: 5px; margin: 0; }
+.results-content .ranking > div > span:last-child { min-width: 4.7em; text-align: end; }
+.results-content footer { display: flex; justify-content: center; gap: 12px; flex-direction: row-reverse; }
+.results-content footer button { width: min(45%,210px); }
+@container (max-width: 380px) {
+  .results-content .rank-scale { display: none; }
+  .results-content .ranking > div { gap: 6px; padding-inline: 3px; }
+  .results-content footer button { padding: 6px 2px; }
+}
+.menu-page:has(.account-ledger, .diplomacy-body, .results-content) {
+  align-content: center;
+  grid-template-rows: auto minmax(0,max-content) auto;
+}

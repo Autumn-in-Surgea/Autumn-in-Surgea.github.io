@@ -277,6 +277,66 @@ describe("故事议程", () => {
     }
   });
 
+  it("多座旧锯木厂保留当章应急任务进度，逾期后不结转", () => {
+    const s = start("nosta");
+    Object.assign(s.tiles[916], { building: "lumberHut", resource: null });
+    advance(s, 10);
+    // The two starting ports and a single camp are the whole chapter baseline.
+    const baseline = s.story!.mandates[0].baseline;
+    Object.assign(s.tiles[1305], { building: "lumberHut", resource: null });
+    for (const id of [852, 1241]) Object.assign(s.tiles[id], { building: "factory", resource: null });
+    const raw = serializeGame(s).replaceAll('"building":"factory"', '"building":"sawmill"');
+    const loaded = deserializeGame(raw);
+    expect(loaded.story!.mandates[0].baseline).toEqual({ ...baseline, retiredMills: 2 });
+    expect(view(loaded).task?.relief).toMatchObject({ gain: 3, target: 3 });
+    expect(view(loaded).choices).toHaveLength(2);
+    expect(view(loaded)).toEqual(view(s));
+    advance(loaded, 18);
+    expect(loaded.story!.mandates[0].baseline.retiredMills).toBeUndefined();
+    expect(loaded.story!.mandates[0].baseline.works).toBe(4);
+  });
+
+  it("旧厂记录只接受进行中章节的正整数，禁止与未迁移旧厂同时存在", () => {
+    const s = start();
+    const opening = structuredClone(s);
+    opening.story!.mandates[0].baseline.retiredMills = 1;
+    expect(isValidCampaign(opening)).toBe(false);
+    const playing = choose(s);
+    const baseline = playing.story!.mandates[0].baseline;
+    for (const count of [null, "1", -1, 0, 1.5, playing.tiles.length + 1]) {
+      Object.assign(baseline, { retiredMills: count });
+      expect(isValidCampaign(playing)).toBe(false);
+    }
+    baseline.retiredMills = 1;
+    const site = playing.tiles.find(t => t.owner === 0 && t.terrain === "plain" && !t.cityId && !t.ruin && !t.building)!;
+    Object.assign(site, { building: "factory", resource: null });
+    const mixed = serializeGame(playing).replace('"building":"factory"', '"building":"sawmill"');
+    expect(() => deserializeGame(mixed)).toThrow(/故事进度/);
+  });
+
+  it("伐木场须留存至表决时才会被选为调查项目，采完后不再计入设施净增", () => {
+    let s = choose(start());
+    const p = s.players[0];
+    p.resources = 100;
+    if (!p.technologies.includes("forestry")) p.technologies.push("forestry");
+    const tile = s.cities.find(c => c.capitalOf === 0)!.territory.map(id => s.tiles[id])
+      .find(t => p.visible.includes(t.id) && !t.cityId && !t.building && !t.ruin)!;
+    Object.assign(tile, { terrain: "forest", resource: null });
+    const findCamp = (game: GameState) => getCampaignProject(game, (state, action) =>
+      action.type === "BUILD" && action.building === "lumberHut" && action.tileId === tile.id && canApplyAction(state, action));
+    expect(view(s).task?.votingRound).toBe(4);
+    expect(findCamp(s)).toBeNull();
+    advance(s, 2);
+    const camp = findCamp(s);
+    expect(camp).toMatchObject({ type: "BUILD", building: "lumberHut" });
+    s = applyAction(s, camp!).state;
+    for (let round = 3; round <= 5; round++) {
+      for (let i = 0; i < s.players.length; i++) s = applyAction(s, { type: "END_TURN" }).state;
+      expect(s.round).toBe(round);
+      expect(view(s).task?.gain).toBe(round < 5 ? 1 : 0);
+    }
+  });
+
   it("AI 可在未通首都的松津建港，设施立即计入调查进度", () => {
     const s = choose(start("rina"));
     const town = s.cities.find(c => c.name === "松津")!;

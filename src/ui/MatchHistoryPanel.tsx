@@ -7,6 +7,7 @@ import { getNation } from "../nations/registry";
 import { useGameStore, type MatchHistoryEntry } from "../store/gameStore";
 import type { SavedMatch } from "../store/matchArchive";
 import { MAX_SAVE_BYTES } from "../store/save";
+import { ArchiveChart } from "./ArchiveChart";
 import { NationEmblem } from "./NationEmblem";
 import { Modal } from "./Common";
 import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
@@ -85,6 +86,45 @@ function FreeSettings({ options }: { options: GameOptions }) {
 }
 
 type Entry = SavedMatch | MatchHistoryEntry;
+function identity(entry: Entry) {
+  const { options } = entry;
+  const nation = getNation(options.civilization);
+  const match = "id" in entry ? entry : undefined;
+  const faction = match?.name || nation?.name || options.factionNames[0] || "随机阵营";
+  const date = new Date(match?.updatedAt ?? entry.startedAt);
+  return { match, nation, faction, date };
+}
+
+const filters = { all: "全部", playing: "进行中", finished: "已结束", seeds: "仅种子" };
+type Filter = keyof typeof filters;
+
+function entryType(entry: Entry): Filter {
+  return "id" in entry ? entry.outcome === "playing" ? "playing" : "finished" : "seeds";
+}
+
+function MatchTab({entry, selected, disabled, choose}: { entry: Entry; selected: boolean; disabled: boolean; choose: () => void }) {
+  const { match, nation, faction, date } = identity(entry);
+  return (
+    <li>
+      <button className="archive-record" type="button" disabled={disabled} onClick={e => {
+        choose();
+        e.currentTarget.scrollIntoView({block: "nearest", inline: "nearest"});
+      }} aria-current={selected || undefined} tabIndex={selected ? 0 : -1}>
+        {nation ? <NationEmblem nation={nation} /> : <Flag size={26} aria-hidden="true" />}
+        <span>
+          <strong>{faction}</strong>
+          <small>{scenarioLabels[entry.options.scenario]}</small>
+          <time dateTime={date.toISOString()}>{timestamp.format(date)}</time>
+        </span>
+        <span>
+          <b>{match ? `第 ${match.round} 回合` : "仅种子"}</b>
+          {match?.unsaved ? <small className="match-save-warning">未写入</small>
+            : match && match.outcome !== "playing" && <small>{match.outcome === "won" ? "胜利" : "战败"}</small>}
+        </span>
+      </button>
+    </li>
+  );
+}
 
 function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
   entry: Entry;
@@ -95,10 +135,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
   run: (message: string, task: () => Promise<boolean | null>, success?: string) => void;
 }) {
   const { options } = entry;
-  const match = "id" in entry ? entry : undefined;
-  const nation = getNation(options.civilization);
-  const faction = match?.name || nation?.name || options.factionNames[0] || "随机阵营";
-  const date = new Date(match?.updatedAt ?? entry.startedAt);
+  const { match, nation, faction, date } = identity(entry);
   const [copied, setCopied] = useState<boolean>();
   const [rounds, setRounds] = useState<number[]>();
   const finished = match && match.outcome !== "playing";
@@ -122,7 +159,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
   }
 
   return (
-    <li className="match-history-entry" data-latest={latest} data-confirming={confirming}
+    <section className="match-history-entry" aria-label="对局详情" data-latest={latest} data-confirming={confirming}
       onKeyDown={e => {
         if (confirming && e.key === "Escape") {
           e.stopPropagation();
@@ -140,6 +177,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
           <time dateTime={date.toISOString()}>{timestamp.format(date)}</time>
         </div>
       </header>
+      {match && <ArchiveChart key={match.updatedAt} match={match} />}
       <div className="match-progress">
         {match ? <>
           <strong>第 {match.round} 回合</strong>
@@ -153,13 +191,14 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
         <span>{options.aiCount} 个 AI · {difficultyOptions[options.difficulty].name}</span>
         <span>{mode}{options.quickMode !== false && " · 快速"}</span>
       </p>
-      {match?.unsaved && <p className="match-save-warning">进度未写入本机，请在关闭页面前导出存档。</p>}
+      {!match && <p className="archive-seed-note">这条旧记录只保留了开局设置，可以复制种子重开地图。</p>}
       {match && !confirming && (
         <button type="button" className="secondary match-continue" disabled={disabled}
           onClick={() => run("正在恢复对局…", () => useGameStore.getState().restoreMatch(match))}>
           <Play size={15} fill="currentColor" aria-hidden="true" />{finished ? "查看终局" : "继续游戏"}
         </button>
       )}
+      {match?.unsaved && <p className="match-save-warning">进度未写入本机，请在关闭页面前导出存档。</p>}
       <div className="match-history-tools">
         <button className="match-history-seed" type="button" aria-label={`复制种子 ${options.seed}`}
           title="复制种子" onClick={async () => setCopied(await copySeed(options.seed))}>
@@ -203,7 +242,7 @@ function MatchRow({ entry, latest, disabled, confirming, confirm, run }: {
         </details>
       )}
       {options.scenario === "free" && <FreeSettings options={options} />}
-    </li>
+    </section>
   );
 }
 
@@ -217,7 +256,23 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
   const [confirmId, setConfirmId] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const unavailable = busy || working;
-  const entries: Entry[] = [...matches, ...history.filter(h => !h.matchId)];
+  const [selectedId, setSelectedId] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const entries = [
+    ...matches.map(entry => ({entry, key: entry.id})),
+    ...history.filter(entry => !entry.matchId).map((entry, i) => ({entry, key: `seed-${entry.startedAt}-${i}`})),
+  ];
+  const availableFilters = (Object.keys(filters) as Filter[]).filter(type =>
+    type === "all" || entries.some(({entry}) => entryType(entry) === type));
+  const activeFilter = availableFilters.includes(filter) ? filter : "all";
+  const list = activeFilter === "all" ? entries : entries.filter(({entry}) => entryType(entry) === activeFilter);
+  const selected = list.find(item => item.key === selectedId) ?? list[0];
+
+  function choose(key: string) {
+    setSelectedId(key);
+    setConfirmId(undefined);
+    setStatus("");
+  }
 
   async function run(message: string, task: () => Promise<boolean | null>, success = "") {
     if (unavailable) return;
@@ -243,7 +298,11 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
   }
 
   return (
-    <Modal title="对局历史" onClose={() => { if (!working) onClose(); }} menuSurface>
+    <Modal title="对局历史" wide={entries.length > 1} onClose={() => {
+      if (working) return;
+      if (confirmId) setConfirmId(undefined);
+      else onClose();
+    }} menuSurface>
       <section className="match-history-save" aria-label="存档">
         <header className="match-history-actions">
           <strong>本机存档 <span>{matches.filter(m => !m.unsaved).length}</span></strong>
@@ -274,14 +333,36 @@ export default function MatchHistoryPanel({ onClose }: { onClose: () => void }) 
         <p className="match-history-status" role="status">{status || (client ? "每局保留最近六回合，回溯或导入会另建一局。" : "各局自动保存，导入存档会另建一局。")}</p>
       </section>
       {entries.length ? (
-        <ol className="match-history-list" aria-label="最近对局">
-          {entries.map((entry, index) => {
-            const key = "id" in entry ? entry.id : `seed-${entry.startedAt}-${index}`;
-            return <MatchRow entry={entry} key={key} latest={index === 0 && "id" in entry}
-              disabled={unavailable} run={run} confirming={confirmId === key}
-              confirm={value => setConfirmId(value ? key : undefined)} />;
-          })}
-        </ol>
+        <div className="archive-grid">
+          {entries.length > 1 && <div className="archive-index">
+            {availableFilters.length > 2 && <div className="archive-filters" role="group" aria-label="筛选对局">
+              {availableFilters.map(type =>
+                <button key={type} type="button" aria-pressed={type === activeFilter} disabled={unavailable}
+                  onClick={() => { setFilter(type); choose(""); }}>{filters[type]}</button>)}
+            </div>}
+            <ol className="match-history-list" aria-label="最近对局" data-step-row="column" key={activeFilter}
+              onKeyDown={e => {
+                const keys: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
+                if (!keys[e.key] || e.altKey || e.ctrlKey || e.metaKey) return;
+                const next = list.indexOf(selected) + keys[e.key];
+                if (next < 0 || next >= list.length) return;
+                e.preventDefault();
+                const item = e.currentTarget.querySelectorAll("button")[next];
+                item?.focus({preventScroll:true});
+                item?.click();
+              }}>
+              {list.map(({entry,key}) => <MatchTab entry={entry} key={key}
+                selected={selected.key === key} disabled={unavailable} choose={() => choose(key)} />)}
+            </ol>
+          </div>}
+          <MatchRow key={selected.key} entry={selected.entry}
+            latest={selected === entries[0] && "id" in selected.entry}
+            disabled={unavailable} run={run} confirming={confirmId === selected.key}
+            confirm={value => {
+              if (value) setSelectedId(selected.key);
+              setConfirmId(value ? selected.key : undefined);
+            }} />
+        </div>
       ) : <div className="empty-ledger">
         <BookOpen size={32} aria-hidden="true" /><strong>暂无对局记录</strong>
         <p>开局后会自动保存地图种子和进度，也可以导入其他设备的存档。</p>

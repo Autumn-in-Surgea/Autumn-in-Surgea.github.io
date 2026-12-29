@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyAction,
+  BUILDINGS,
   canBuild,
   getBuildingLevel,
   getCityIncome,
@@ -545,20 +546,18 @@ describe("remaining development branches and reusable ruins", () => {
       expect(game.cities[0].population).toBe(1);
     },
   );
-  it("builds forestry and mathematics production with real population gains", () => {
+  it("makes logging temporary income, with no development or town supply", () => {
     let game = battlefield();
-    own(game, at(3, 1));
-    addUnit(game, 0, "warrior", 2, 2);
-    game.cities[0].level = 10;
     game.tiles[at(2, 1)].terrain = "forest";
     game = act(game, {
       type: "BUILD",
       tileId: at(2, 1),
       building: "lumberHut",
     });
-    game = act(game, { type: "BUILD", tileId: at(3, 1), building: "sawmill" });
-    expect(game.cities[0].population).toBe(2);
-    expect(game.players[0].resources).toBe(92);
+    expect(game.cities[0].population).toBe(0);
+    expect(game.players[0].resources).toBe(97);
+    expect(BUILDINGS).not.toHaveProperty("sawmill");
+    expect(canBuild(game, at(2, 2), "town")).toBe(false);
   });
   it("requires waiting after entering ruins and deterministically resolves exploration only once", () => {
     let game = battlefield();

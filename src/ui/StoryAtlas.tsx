@@ -1,13 +1,23 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { neighbors } from "../game/map/generate";
 import type { GameState, Terrain } from "../game/types";
 
 const terrain: Record<Terrain, string> = {
-  plain: "#e8d5a3", forest: "#9eac77", mountain: "#a1927d", deep: "#46748b", shallow: "#77a7ad",
+  plain: "#eee0b4", forest: "#bec58e", mountain: "#c1ac9b", deep: "#467b81", shallow: "#98bdb0",
 };
 
 /** Render both the opening and the live political map from the same board state. */
-export function StoryAtlas({ game }: { game: GameState }) {
+export function StoryAtlas({ game, onLocate }: { game: GameState; onLocate?: (id: number) => void }) {
+  const [pointed, setPointed] = useState(0);
+  const pins = useRef<(HTMLButtonElement | null)[]>([]);
+  const coord = (pos: number) => (pos + .5) / game.options.size * 100 + "%";
+  function nextCity(event: KeyboardEvent, index: number) {
+    const backwards = event.key === "ArrowLeft" || event.key === "ArrowUp";
+    if (!backwards && event.key !== "ArrowDown" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = (index + (backwards ? -1 : 1) + game.cities.length) % game.cities.length;
+    pins.current[next]?.focus();
+  }
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -31,6 +41,24 @@ export function StoryAtlas({ game }: { game: GameState }) {
       ctx.fillRect(i * size / 8, 0, 1, size);
       ctx.fillRect(0, i * size / 8, size, 1);
     }
+    // Trace only the coastline. The cities and roads retain board coordinates.
+    ctx.beginPath();
+    for (const tile of game.tiles) {
+      if (tile.terrain === "deep" || tile.terrain === "shallow") continue;
+      for (const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0]]) {
+        const col = tile.x + dx, row = tile.y + dy;
+        if (col < 0 || col >= game.options.size) continue;
+        const neighbor = game.tiles[row * game.options.size + col];
+        if (!neighbor || neighbor.terrain !== "shallow" && neighbor.terrain !== "deep") continue;
+        const x = (tile.x + .5 + dx/2) * step, y = (tile.y + .5 + dy/2) * step;
+        ctx.moveTo(x - dy * step / 2, y - dx * step / 2);
+        ctx.lineTo(x + dy * step / 2, y + dx * step / 2);
+      }
+    }
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#fff1b99c";
+    ctx.lineWidth = 3;
+    ctx.stroke();
     ctx.beginPath();
     for (const tile of game.tiles) {
       if (!tile.road && tile.building !== "bridge") continue;
@@ -40,8 +68,11 @@ export function StoryAtlas({ game }: { game: GameState }) {
         ctx.lineTo((to.x + .5) * step, (to.y + .5) * step);
       }
     }
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#f9dfae";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#74562e52";
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#fff3be";
     ctx.stroke();
     for (const city of game.cities) {
       const x = (city.x + .5) * step, y = (city.y + .5) * step;
@@ -55,8 +86,11 @@ export function StoryAtlas({ game }: { game: GameState }) {
       } else ctx.arc(x, y, city.owner === null ? 5 : Math.min(11, 6 + city.level), 0, Math.PI * 2);
       ctx.fillStyle = city.owner === null ? "#fff9e8" : game.players[city.owner].color;
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#122d26";
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#243d33";
+      ctx.stroke();
+      ctx.lineWidth = 2.75;
+      ctx.strokeStyle = city.owner === 0 ? "#fff9e8" : "#ffdda4";
       ctx.stroke();
     }
     for (const city of game.cities) {
@@ -75,14 +109,24 @@ export function StoryAtlas({ game }: { game: GameState }) {
 
   return (
     <figure className="story-atlas">
-      <canvas className="setup-map" ref={ref} width={768} height={768} role="img" aria-label="西陆五国疆域，菱形标出各国首都" />
+      <div className="atlas-frame">
+        <canvas className="setup-map" ref={ref} width={768} height={768} role="img" aria-label="西陆五国疆域，菱形标出各国首都" />
+        {onLocate && game.cities.map((city, i) => <button type="button" key={city.id}
+          ref={node => { pins.current[i] = node; }}
+          className="atlas-pin" style={{left:coord(city.x), top:coord(city.y)}}
+          tabIndex={i === pointed ? 0 : -1} aria-label={`在棋盘定位${city.name}`}
+          onFocus={() => setPointed(i)} onKeyDown={event => nextCity(event, i)}
+          onClick={() => onLocate(city.y * game.options.size + city.x)}>
+          <span>{city.name}</span>
+        </button>)}
+      </div>
       <figcaption>
         {game.players.map(player => (
           <span key={player.id}>
             <i style={{ background: player.color }} />{player.name}
           </span>
         ))}
-        <span className="story-legend"><b>◇</b>首都</span>
+        <span className="story-legend"><b>◇</b>首都{onLocate && " · 点选城市返回棋盘"}</span>
       </figcaption>
     </figure>
   );

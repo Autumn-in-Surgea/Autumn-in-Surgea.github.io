@@ -231,6 +231,48 @@ describe("编辑器辖区与设施", () => {
     }
   });
 
+  it("旧地图和撤销快照移除平地锯木厂，保留道路、发展度和星数", () => {
+    const draft = createEditorDraft(), city = draft.cities[0];
+    const site = city.y * draft.options.size + city.x + 1;
+    const plain = paintEditorTiles(setEditorCityRadius(draft, city.id, 2), [site], "plain");
+    const placed = paintEditorBuildings(plain, city.id, [site], "factory");
+    const old = paintEditorBuildings(placed, city.id, [site], "road");
+    old.tiles[site].buildingLevel = 2;
+    old.cities[0].population = 1;
+    const legacy = (raw: string) => raw.replaceAll('"building":"factory"', '"building":"sawmill"');
+    const loaded = deserializeGame(legacy(serializeGame(old)));
+    const restored = deserializeDraft(legacy(serializeDraft(old)));
+    const previous = JSON.parse(legacy(serializeGame(plain, [], undefined, old))).undo;
+    const undo = readTurnUndo(plain, previous);
+    if (!undo || undo === "spent") throw new Error("缺少撤销快照");
+    for (const state of [loaded, restored, undo]) {
+      expect(state.tiles[site]).toMatchObject({ building: null, terrain: "plain", road: true, owner: city.owner });
+      expect(state.tiles[site].builtTurn).toBeUndefined();
+      expect(state.tiles[site].buildingLevel).toBeUndefined();
+      expect(state.cities[0].population).toBe(1);
+      expect(state.players[0].resources).toBe(old.players[0].resources);
+    }
+  });
+
+  it("伐木场绘制道路和读写草稿保留进度，拆换建筑、改绘地形和撤销领地清空进度", () => {
+    const draft = createEditorDraft(), city = draft.cities[0];
+    const site = city.y * draft.options.size + city.x + 1;
+    const forest = paintEditorTiles(setEditorCityRadius(draft, city.id, 2), [site], "forest");
+    const camp = paintEditorBuildings(forest, city.id, [site], "lumberHut");
+    expect(camp.tiles[site].loggingTurns).toBe(0);
+    camp.tiles[site].loggingTurns = 2;
+    const saved = deserializeDraft(serializeDraft(camp));
+    const road = paintEditorBuildings(saved, city.id, [site], "road");
+    expect(road.tiles[site]).toMatchObject({ road: true, loggingTurns: 2 });
+    for (const changed of [
+      paintEditorBuildings(road, city.id, [site], "removeBuilding"),
+      paintEditorBuildings(road, city.id, [site], "forestTemple"),
+      paintEditorTiles(road, [site], "plain"),
+      paintEditorTerritory(road, city.id, [site], false),
+    ]) expect(changed.tiles[site].loggingTurns).toBeUndefined();
+    expect(road.tiles[site].loggingTurns).toBe(2);
+  });
+
   it("全部建筑可直接放置和清除，地形不相容时提示且不改图", () => {
     const draft = createEditorDraft();
     const city = draft.cities[0];

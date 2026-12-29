@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, Check, Compass, Flag, Info, Scale, Shuffle, Zap }
 import { getTerrainColor } from "../nations/terrainColors";
 import {
   createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, NAVAL_UPGRADES, OPENING_PROFILES,
-  TECHNOLOGIES, UNITS, getUnitUpkeep, opponentLimit,
+  UNITS, opponentLimit,
 } from "../game";
 import { NATIONS } from "../nations/registry";
 import { distance, generateMap, isSettlementTerrain } from "../game/map/generate";
@@ -12,11 +12,15 @@ import type { CivilizationId, GameOptions, MapSettings, Tile } from "../game/typ
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber, useNumberMotion } from "./AnimatedNumber";
 import { Modal } from "./Common";
+import { ChoiceRow, StepRow, chooseAdjacent, OpeningNation } from "./OpeningControls";
 import { NationEmblem } from "./NationEmblem";
 import { StoryOpening } from "./StoryOpening";
 import { difficultyOptions, mapLabels, scenarioLabels } from "./setupLabels";
 
 const scenarioIcons = { fair: Scale, story: BookOpen, free: Compass };
+const mapPresets = {
+  dryland: [1, 4], lakes: [.76, 6], continents: [.57, 3.2], archipelago: [.32, 8], waterworld: [.08, 10],
+};
 const randomSeed = () => Math.random().toString(36).slice(2, 10);
 
 const unitDefinitions = Object.values(UNITS);
@@ -39,13 +43,13 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
     mapSettings: { ...DEFAULT_OPTIONS.mapSettings, customSpawns: [] },
   }));
   const [freeCivilization, setFreeCivilization] = useState<CivilizationId>("neutral");
-  const [randomMapSize, setRandomMapSize] = useState(DEFAULT_OPTIONS.size);
+  // Switching to a story preview should not discard pending custom starts.
+  const maps = useRef<Partial<Record<GameOptions["scenario"], Pick<GameOptions, "size" | "mapType" | "aiCount" | "mapSettings">>>>({});
   const [error, setError] = useState("");
   const [spawnIndex, setSpawnIndex] = useState(0);
   const difficultyNote = useRef<HTMLParagraphElement>(null);
-  const sizeControl = useNumberMotion<HTMLSelectElement>(options.size);
-  const countControl = useNumberMotion<HTMLSelectElement>(options.aiCount);
   const chosenSpawn = options.mapSettings.customSpawns[spawnIndex];
+  const geography = useRef<HTMLElement>(null);
   const spawnControl = useNumberMotion<HTMLSelectElement>(
     chosenSpawn ? chosenSpawn.y * options.size + chosenSpawn.x + 1 : -spawnIndex,
   );
@@ -57,7 +61,6 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   const civilization = free ? freeCivilization : options.civilization;
   const nation = free && civilization === "neutral" ? undefined :
     roster.find(item => item.id === civilization) ?? roster[0];
-  const reserve = nation ? getUnitUpkeep({ options }, { type: nation.opening.unit }) : 0;
   const manualSpawns = free && options.mapSettings.spawnMode === "custom";
   const change = (patch: Partial<GameOptions>) => {
     setError("");
@@ -83,7 +86,9 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   }), [scenario, civilization, size, mapType, seed, aiCount, landRatio, forestRatio, mountainRatio,
     resourceDensity, villageDensity, noiseScale, previewSpawnMode]);
   // Use the actual opening so previews include capitals, developed cities, and deployed characters.
-  const storyPreview = useMemo(() => story ? createGame(previewOptions) : null, [story, previewOptions]);
+  const storyPreview = useMemo(() => story
+    ? createGame({ ...previewOptions, mode: options.mode, quickMode, difficulty: options.difficulty })
+    : null, [story, previewOptions, options.mode, options.difficulty, quickMode]);
   const displayedOptions = useDeferredValue(previewOptions);
   const preview = useMemo(() => {
     if (displayedOptions.scenario !== "free") return null;
@@ -119,18 +124,37 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   };
   const switchScenario = (scenario: GameOptions["scenario"]) => {
     if (scenario === options.scenario) return;
-    change({
-      scenario,
-      size: scenario === "story" ? STORY_SIZE : randomMapSize,
-      aiCount: scenario === "story" ? opponentLimit(scenario) : Math.min(options.aiCount, opponentLimit(scenario)),
-      mapType: scenario === "story" ? "continents" : options.mapType,
-      mapSettings: {
-        ...options.mapSettings,
-        customSpawns: [],
-        spawnMode: "balanced",
-      },
-    });
+    maps.current[options.scenario] = { size, mapType, aiCount, mapSettings: options.mapSettings };
+    const previous = maps.current[scenario];
+    const next = scenario === "story" ? {
+      size: STORY_SIZE, mapType: "continents" as const, aiCount: opponentLimit(scenario), mapSettings: DEFAULT_OPTIONS.mapSettings,
+    } : previous ?? {
+      size: story ? DEFAULT_OPTIONS.size : size, mapType, aiCount: Math.min(aiCount, opponentLimit(scenario)),
+      mapSettings: mapType === DEFAULT_OPTIONS.mapType ? DEFAULT_OPTIONS.mapSettings :
+        { ...DEFAULT_OPTIONS.mapSettings, landRatio: mapPresets[mapType][0], noiseScale: mapPresets[mapType][1] },
+    };
+    change({ scenario, ...next });
     setSpawnIndex(0);
+  };
+  const changeFaction = (index: number, field: "factionNames" | "startingProfiles", value: string) => {
+    const list = Array.from({ length: aiCount + 1 }, (_, i) => i === index ? value : options[field][i] ?? "");
+    change({ [field]: list });
+  };
+  const factionInputs = (index: number) => {
+    const label = index === 0 ? "玩家" : `AI ${index}`;
+    return (
+      <div key={index} className="faction-row">
+        <span>{label}</span>
+        <input aria-label={(index ? label + " " : label) + "阵营名称"} placeholder="随机阵营名" maxLength={20}
+          value={options.factionNames[index] || ""}
+          onChange={e => changeFaction(index, "factionNames", e.target.value)} />
+        <select aria-label={(index ? label + " " : label) + "开局"} value={options.startingProfiles[index] || "random"}
+          onChange={e => changeFaction(index, "startingProfiles", e.target.value)}>
+          <option value="random">随机开局</option>
+          {OPENING_PROFILES.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+    );
   };
   return (
     <Modal
@@ -147,6 +171,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
           )}
           <div className="setup-footer">
             <span>
+              <strong>{nation?.name || options.factionNames[0]?.trim() || "自定义"}</strong>
               {options.mode === "conquest" ? "消灭所有对手" : "30 回合后比总分"}
             </span>
             <button
@@ -172,12 +197,12 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <div className="setup-body new-setup">
-        <div className="scenario-tabs" role="group" aria-label="游戏模式">
+      <div className="setup-body new-setup" data-scenario={scenario}>
+        <div className="scenario-tabs" role="group" data-step-row="" aria-label="游戏模式" onKeyDown={chooseAdjacent}>
           {(Object.keys(scenarioLabels) as GameOptions["scenario"][]).map(s => {
             const Icon = scenarioIcons[s];
             return (
-              <button key={s} aria-pressed={options.scenario === s} onClick={() => switchScenario(s)}>
+              <button key={s} tabIndex={scenario === s ? 0 : -1} aria-pressed={options.scenario === s} onClick={() => switchScenario(s)}>
                 <Icon size={18} aria-hidden="true" />
                 {scenarioLabels[s]}
               </button>
@@ -185,10 +210,11 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
           })}
         </div>
         <section className="nation-picker" aria-label="选择国家">
-          <div className={`civilization-grid${free ? " civilization-grid--free" : ""}`} role="group" aria-label="国家">
+          <div className={`civilization-grid${free ? " civilization-grid--free" : ""}`} role="group" data-step-row="" aria-label="国家" onKeyDown={chooseAdjacent}>
             {roster.map(c => (
               <button
                 key={c.id}
+                tabIndex={nation?.id === c.id ? 0 : -1}
                 className={`civ-card ${nation?.id === c.id ? "selected" : ""}`}
                 style={{ "--civ": c.color } as React.CSSProperties}
                 aria-pressed={nation?.id === c.id}
@@ -202,9 +228,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
                 }}
               >
                 <NationEmblem nation={c} />
-                <img className="nation-portrait" src={c.images.portrait} alt="" draggable={false} />
                 <strong>{c.name}</strong>
-                <small lang="en">{c.english}</small>
                 {nation?.id === c.id && <Check className="civ-check" size={15} aria-hidden="true" />}
               </button>
             ))}
@@ -212,172 +236,79 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
               <button
                 className={`civ-card ${!nation ? "selected" : ""}`}
                 style={{ "--civ": "#8b7653" } as React.CSSProperties}
+                tabIndex={nation ? -1 : 0}
                 aria-pressed={!nation}
                 onClick={() => {
                   setFreeCivilization("neutral");
                   setError("");
                 }}
               >
-                <span className="nation-portrait civ-emblem--custom"><Flag size={36} aria-hidden="true" /></span>
+                <span className="nation-emblem civ-emblem--custom"><Flag size={36} aria-hidden="true" /></span>
                 <strong>自定义</strong>
                 {!nation && <Check className="civ-check" size={15} aria-hidden="true" />}
               </button>
             )}
           </div>
-          {storyPreview ? <StoryOpening game={storyPreview} /> : nation && (
-            <dl className="nation-opening" aria-label="开局配置">
-              <div>
-                <dt><img src={nation.images.emblem} width="30" height="30" alt="" />科技</dt>
-                <dd>{nation.opening.technologies.map(id => TECHNOLOGIES.find(tech => tech.id === id)?.name ?? id).join("、") || "无"}</dd>
-              </div>
-              <div><dt>单位</dt><dd>{UNITS[nation.opening.unit].name}</dd></div>
-              <div><dt>首都</dt><dd>{nation.capital} · <AnimatedNumber value={nation.opening.cityLevel} /> 级</dd></div>
-              <div><dt>国库</dt><dd><AnimatedNumber value={nation.opening.stars} /> 星
-                {reserve > 0 && <span className="opening-spendable">可用 {Math.max(0, nation.opening.stars - reserve)}</span>}
-              </dd></div>
-            </dl>
-          )}
+          {storyPreview ? <StoryOpening game={storyPreview} /> : nation
+            ? <OpeningNation nation={nation} options={options} />
+            : <section className="custom-opening">
+                <div className="custom-terrain">
+                  {preview && (
+                    <button type="button" aria-label="调整地图与出生点"
+                      onClick={() => {
+                        geography.current?.scrollIntoView({block:"start"});
+                        geography.current?.focus({preventScroll:true});
+                      }}>
+                      <MapPreview tiles={preview.tiles} size={displayedOptions.size}
+                        starts={manualSpawns && previewIsCurrent ? options.mapSettings.customSpawns : preview.starts} />
+                      <span>调整地图 <ArrowRight size={14} /></span>
+                    </button>
+                  )}
+                  <div>
+                    <h3>自定义阵营</h3>
+                    <p>留空后随机取名。可在下方为每位对手单独指定开局。</p>
+                  </div>
+                </div>
+                {factionInputs(0)}
+              </section>}
         </section>
-        <div className="setup-grid" data-story={story}>
-          <label hidden={story}>
-            <span>地图大小</span>
-            <select
-              ref={sizeControl}
-              className="number-motion-control"
-              aria-label="地图大小"
-              disabled={story}
-              value={options.size}
-              onChange={(e) => {
-                const size = Number(e.target.value);
-                setRandomMapSize(size);
+        <section className="opening-orders" aria-label="对局规则">
+          {!story && <>
+            <ChoiceRow label="地图大小" value={size} values={MAP_SIZE_CHOICES} render={n => n + " × " + n}
+              select={size => {
                 change({ size });
                 mapChange({ customSpawns: [] });
                 setSpawnIndex(0);
-              }}
-            >
-              {MAP_SIZE_CHOICES.map((n) => (
-                <option key={n} value={n}>
-                  {n} × {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label hidden={story}>
-            <span>地图类型</span>
-            <select
-              aria-label="地图类型"
-              disabled={story}
-              value={options.mapType}
-              onChange={(e) => {
-                const mapType = e.target.value as GameOptions["mapType"];
-                const preset = {
-                  dryland: [1, 4],
-                  lakes: [0.76, 6],
-                  continents: [0.57, 3.2],
-                  archipelago: [0.32, 8],
-                  waterworld: [0.08, 10],
-                }[mapType];
+              }} />
+            <StepRow label="地图类型" value={mapType} values={Object.keys(mapLabels) as GameOptions["mapType"][]}
+              render={id => mapLabels[id]}
+              select={mapType => {
+                const [landRatio, noiseScale] = mapPresets[mapType];
                 if (free) setSpawnIndex(0);
-                change({
-                  mapType,
-                  ...(free
-                    ? {
-                        mapSettings: {
-                          ...options.mapSettings,
-                          landRatio: preset[0],
-                          noiseScale: preset[1],
-                          customSpawns: [],
-                        },
-                      }
-                    : {}),
-                });
-              }}
-            >
-              {Object.entries(mapLabels).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label hidden={story}>
-            <span>AI 对手</span>
-            <select
-              ref={countControl}
-              className="number-motion-control"
-              aria-label="AI 对手"
-              disabled={story}
-              value={options.aiCount}
-              onChange={(e) => {
-                const aiCount = Number(e.target.value);
-                change({
-                  aiCount,
-                  mapSettings: {
-                    ...options.mapSettings,
-                    customSpawns: options.mapSettings.customSpawns.slice(
-                      0,
-                      aiCount + 1,
-                    ),
-                  },
-                });
+                change({ mapType, ...(free && {
+                  mapSettings: { ...options.mapSettings, landRatio, noiseScale, customSpawns: [] },
+                }) });
+              }} />
+            <StepRow label="AI 对手" value={aiCount}
+              values={Array.from({length: opponentLimit(scenario)}, (_, i) => i + 1)}
+              render={count => count + " 国"}
+              select={aiCount => {
+                change({ aiCount, mapSettings: {
+                  ...options.mapSettings, customSpawns: options.mapSettings.customSpawns.slice(0, aiCount + 1),
+                }});
                 setSpawnIndex(0);
-              }}
-            >
-              {Array.from({ length: opponentLimit(options.scenario) }, (_, i) => i + 1).map((n) => (
-                <option value={n} key={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>AI 难度</span>
-            <select
-              aria-label="AI 难度"
-              aria-describedby="difficulty-description"
-              value={options.difficulty}
-              onChange={e => {
-                change({ difficulty: e.target.value as GameOptions["difficulty"] });
-                // On short screens the longer subsidy text can fall below the footer.
-                requestAnimationFrame(() => difficultyNote.current?.scrollIntoView({ block: "nearest" }));
-              }}
-            >
-              {Object.entries(difficultyOptions).map(([id, level]) => (
-                <option key={id} value={id}>{level.name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>胜利条件</span>
-            <select
-              value={options.mode}
-              onChange={(e) =>
-                change({ mode: e.target.value as GameOptions["mode"] })
-              }
-            >
-              <option value="conquest">统治</option>
-              <option value="score">完美 · 30 回合</option>
-            </select>
-          </label>
-          <label hidden={story}>
-            <span>随机种子</span>
-            <div className="seed-input">
-              <input
-                aria-label="随机种子"
-                disabled={story}
-                maxLength={64}
-                value={options.seed}
-                onChange={(e) => change({ seed: e.target.value })}
-              />
-              <button
-                disabled={story}
-                aria-label="生成随机种子"
-                onClick={() => change({ seed: randomSeed() })}
-              >
-                <Shuffle size={16} />
-              </button>
-            </div>
-          </label>
+              }} />
+          </>}
+          <ChoiceRow label="胜利条件" value={options.mode} values={["conquest","score"] as const}
+            render={mode => mode === "score" ? "完美 · 30 回合" : "统治"}
+            select={mode => change({mode})} />
+          <ChoiceRow label="AI 难度" value={options.difficulty} description="difficulty-description"
+            values={Object.keys(difficultyOptions) as GameOptions["difficulty"][]}
+            render={id => difficultyOptions[id].name}
+            select={difficulty => {
+              change({ difficulty });
+              requestAnimationFrame(() => difficultyNote.current?.scrollIntoView({ block: "nearest" }));
+            }} />
           <p ref={difficultyNote} className="difficulty-note" id="difficulty-description" role="status">
             <Info size={16} aria-hidden="true" />
             <span className="difficulty-rules">
@@ -386,9 +317,6 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
               {"note" in difficulty && <span>{difficulty.note}</span>}
             </span>
           </p>
-        </div>
-        <fieldset className="setup-rules">
-          <legend>游戏规则</legend>
           <button
             className="setting-row"
             type="button"
@@ -399,61 +327,33 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
             onClick={() => change({ quickMode: !quickMode })}
           >
             <Zap size={20} aria-hidden="true" />
-            <span><strong id="quick-mode-label">快速模式</strong></span>
-            <small id="quick-mode-duration">{quickMode ? "即时训练 · 免维护费" : `${standardTraining} · ${standardUpkeep}`}</small>
+            <span>
+              <strong id="quick-mode-label">快速模式</strong>
+              <small id="quick-mode-duration">{quickMode ? "即时训练 · 免维护费" : `${standardTraining} · ${standardUpkeep}`}</small>
+            </span>
             <i className={`toggle ${quickMode ? "on" : ""}`} aria-hidden="true" />
           </button>
-        </fieldset>
+          {!story && <div className="opening-seed">
+            <label htmlFor="opening-seed">随机种子</label>
+            <div className="seed-input">
+              <input id="opening-seed" maxLength={64} value={options.seed}
+                onChange={e => change({ seed: e.target.value })} />
+              <button aria-label="生成随机种子" onClick={() => change({ seed: randomSeed() })}>
+                <Shuffle size={17} />
+              </button>
+            </div>
+          </div>}
+        </section>
         {free && (
           <details className="faction-settings" open>
-            <summary>
-              <Flag size={16} />
-              自定义阵营
-            </summary>
+            <summary><Flag size={16} />自定义对手</summary>
             <div className="faction-inputs">
-              {Array.from({ length: options.aiCount + 1 }, (_, i) => i).slice(nation ? 1 : 0).map((i) => (
-                <label key={i}>
-                  <span>{i === 0 ? "玩家" : `AI ${i}`}</span>
-                  <input
-                    aria-label={i === 0 ? "玩家阵营名称" : `AI ${i} 阵营名称`}
-                    placeholder="随机"
-                    maxLength={20}
-                    value={options.factionNames[i] || ""}
-                    onChange={(e) => {
-                      const names = Array.from(
-                        { length: options.aiCount + 1 },
-                        (_, j) => options.factionNames[j] || "",
-                      );
-                      names[i] = e.target.value;
-                      change({ factionNames: names });
-                    }}
-                  />
-                  <select
-                    aria-label={i === 0 ? "玩家开局" : `AI ${i} 开局`}
-                    value={options.startingProfiles[i] || "random"}
-                    onChange={(e) => {
-                      const profiles = Array.from(
-                        { length: options.aiCount + 1 },
-                        (_, j) => options.startingProfiles[j] || "random",
-                      );
-                      profiles[i] = e.target.value;
-                      change({ startingProfiles: profiles });
-                    }}
-                  >
-                    <option value="random">随机开局</option>
-                    {OPENING_PROFILES.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
+              {Array.from({ length: aiCount }, (_, i) => factionInputs(i + 1))}
             </div>
           </details>
         )}
         {free && (
-          <section className="setup-geography setup-geography-free">
+          <section className="setup-geography setup-geography-free" ref={geography} tabIndex={-1} aria-label="地图生成">
             <h3>地图生成</h3>
             <div className="setup-geography-body">
               <div className="generation-settings">
@@ -534,10 +434,11 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
                     </div>
                   )}
                   <MapPreview
+                    key={displayedOptions.size}
                     tiles={preview.tiles}
                     size={displayedOptions.size}
                     starts={manualSpawns && previewIsCurrent ? options.mapSettings.customSpawns : preview.starts}
-                    editable={manualSpawns && previewIsCurrent}
+                    editing={manualSpawns && previewIsCurrent ? spawnIndex : undefined}
                     onSelect={setSpawn}
                   />
                   <span className="setup-map-label">
@@ -558,16 +459,22 @@ function MapPreview({
   tiles,
   size,
   starts,
-  editable,
+  editing,
   onSelect,
 }: {
   tiles: Tile[];
   size: number;
   starts: { x: number; y: number }[];
-  editable: boolean;
-  onSelect: (x: number, y: number) => void;
+  editing?: number;
+  onSelect?: (x: number, y: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [precise, setPrecise] = useState(false);
+  const [cursor, setCursor] = useState<{ x: number; y: number; index: number }>();
+  const editable = editing !== undefined;
+  const center = Math.floor(size / 2);
+  const selected = editable ? starts[editing] : undefined;
+  const point = cursor && cursor.index === editing ? cursor : selected ?? { x: center, y: center };
   useLayoutEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
@@ -579,24 +486,36 @@ function MapPreview({
     }
     starts.forEach((p, i) => {
       if (!p) return;
-      ctx.fillStyle = i === 0 ? "#f7f0ce" : "#343b37";
+      ctx.fillStyle = i === 0 ? "#9c3925" : "#163e3b";
+      ctx.strokeStyle = "#fff9db";
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(
         (p.x + 0.5) * w,
         (p.y + 0.5) * w,
-        Math.max(7, w * 0.48),
+        Math.max(11, w * 0.55),
         0,
         Math.PI * 2,
       );
       ctx.fill();
-      ctx.fillStyle = i === 0 ? "#343b37" : "#fff";
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = 'bold 11px "Source Han Serif SC", serif';
-      ctx.fillText(String(i + 1), (p.x + 0.5) * w, (p.y + 0.5) * w);
+      ctx.font = "bold 15px sans-serif";
+      ctx.fillText(i ? String(i) : "★", (p.x + 0.5) * w, (p.y + 0.5) * w);
     });
-  }, [tiles, size, starts]);
+    if (editable && precise) {
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(point.x*w,point.y*w,w,w);
+      ctx.strokeStyle = "#b63f1d";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(point.x*w,point.y*w,w,w);
+    }
+  }, [tiles, size, starts, editable, precise, point.x, point.y]);
   return (
+    <>
     <canvas
       className={`setup-map ${editable ? "editable" : ""}`}
       ref={ref}
@@ -609,8 +528,24 @@ function MapPreview({
         const rect = canvas.getBoundingClientRect();
         const x = Math.floor((e.clientX - rect.left - canvas.clientLeft) * size / canvas.clientWidth);
         const y = Math.floor((e.clientY - rect.top - canvas.clientTop) * size / canvas.clientHeight);
-        onSelect(x, y);
+        setCursor(undefined);
+        onSelect?.(x, y);
       }}
     />
+    {editable && <details className="spawn-point" open={precise} onToggle={e => setPrecise(e.currentTarget.open)}>
+      <summary>坐标微调</summary>
+      {(["x", "y"] as const).map(axis =>
+        <label key={axis}>
+          {axis === "x" ? "横坐标" : "纵坐标"}
+          <select aria-label={axis === "x" ? "横坐标" : "纵坐标"} value={point[axis]}
+            onChange={e => setCursor({ ...point, index: editing, [axis]: Number(e.target.value) })}>
+            {Array.from({length:size-2}, (_, i) => <option key={i} value={i+1}>{i+2}</option>)}
+          </select>
+        </label>)}
+      <button className="secondary" type="button" onClick={() => onSelect?.(point.x, point.y)}>
+        设为{editing ? " AI " + editing + " " : "玩家"}出生点
+      </button>
+    </details>}
+    </>
   );
 }

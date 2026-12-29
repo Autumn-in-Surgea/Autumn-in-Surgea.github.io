@@ -1,9 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, Network, Pencil, Plus, Undo2, X } from "lucide-react";
 import { TECHNOLOGIES } from "../game/data/config";
 import { createTechDraft, parseTechDraft, serializeTechDraft, wouldCycle, type TechDraft } from "../game/techDraft";
 import { TechTreeViewport } from "./TechTreeViewport";
 import { techDraftLayout } from "./techDraftLayout";
+import { TechSeal } from "./TechSeal";
 import { Modal } from "./Common";
 import "./tech-editor.css";
 
@@ -147,6 +148,17 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
     setPast(history => history.slice(0,-1));
     persist(serializeTechDraft(last.draft));
   }
+  useEffect(()=>{
+    function key(event:KeyboardEvent) {
+      if (edit || event.isComposing || event.defaultPrevented || event.repeat) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==="z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      }
+    }
+    window.addEventListener("keydown",key,true);
+    return ()=>window.removeEventListener("keydown",key,true);
+  });
   function changeLinks(requires: string[]) {
     save({ ...draft, nodes: draft.nodes.map(n => n.id === id ? { ...n, requires } : n) }, category);
   }
@@ -162,7 +174,7 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   return (
-    <Modal title="科技树编辑器" onClose={onClose} wide menuSurface>
+    <Modal title="科技树编辑器" onClose={linking ? ()=>setLinking(false) : onClose} wide menuSurface>
       <TechTreeViewport treeSize={layout.size} minInitialScale={.77} focusPoint={id ? layout.points.get(id) : undefined}
         description="选中节点以编辑名称、类目和前置关系。"
         balance={<div className="draft-tools">
@@ -214,7 +226,8 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
               if (linking && node) changeLinks([...node.requires, item.id]);
               else select({id:item.id, category:item.category});
             }}>
-            <strong>{item.name}</strong><small>{item.category}</small>
+            {TECHNOLOGIES.some(tech=>tech.id===item.id) ? <TechSeal id={item.id}/> : <Network size={19}/>}
+            <strong>{item.name}</strong>
           </button>;
         })}
       </TechTreeViewport>
@@ -240,7 +253,7 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
           </div>}
         </> : <span className="draft-empty">添加首个节点</span>}
         <div className="draft-history">
-          <button type="button" title="撤销" aria-label="撤销" disabled={!last} onClick={undo}><Undo2 size={18} /></button>
+          <button type="button" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!last} onClick={undo}><Undo2 size={18} /></button>
           <button type="button" title="导出草稿" aria-label="导出草稿" onClick={download}><Download size={18} /></button>
         </div>
         {failed && <span role="alert">保存失败，请导出草稿</span>}

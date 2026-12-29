@@ -3,6 +3,7 @@ import { Matrix4, OrthographicCamera, Vector3 } from "three";
 import { getMapBadges, projectMapBadge } from "../../src/scene/ActionBadges";
 import { planEncounter } from "../../src/scene/combatMotion";
 import { terrainHeight } from "../../src/scene/terrainElevation";
+import { BOARD_FACILITY_SCALE } from "../../src/scene/buildingVisualTier";
 import { unitHealthAnchor } from "../../src/scene/unitModels";
 import { unitBoardPosition } from "../../src/scene/unitMotion";
 import { applyAction } from "../../src/game";
@@ -27,13 +28,14 @@ describe("map action badges", () => {
     expect(strikes[0].contact?.gap).toBeCloseTo(Math.hypot(tx - x, tz - z));
   });
 
-  it.each([[5, 1.36], [6, 1.69], [8, 1.69]])("keeps level %i flags and awards above the skyline", (level, clearance) => {
+  it.each([[5, 1.23], [6, 1.56], [8, 1.56]])("keeps level %i flags and awards above the skyline", (level, roof) => {
     const game = battlefield(), city = game.cities[0];
     city.level = level;
     city.pendingRewardLevels = [level];
     addUnit(game, 0, "warrior", city.x, city.y).kills = 3;
     const badges = getMapBadges(game);
     expect(badges.map(b => b.action)).toEqual(["upgrade", "promote"]);
+    const clearance = roof * BOARD_FACILITY_SCALE + .13;
     for (const badge of badges) {
       expect(badge.position[1]).toBeGreaterThanOrEqual(terrainHeight(game.tiles[badge.tileId]) + clearance);
     }

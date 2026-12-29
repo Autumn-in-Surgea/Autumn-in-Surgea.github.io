@@ -27,8 +27,7 @@ export function nationalBuilding(nation: NationId) {
       case "granary": granary(site); yaw += .39; z = -.064; x = .054; break;
       case "lumberHut": lumberHut(site); x = -.115; z = .165; break;
       case "mine": mine(site); yaw += .27; x = -.08; z = .169; break;
-      case "sawmill": case "factory":
-        return workshop(site, type);
+      case "factory": return workshop(site);
       case "port": port(site); return site.m.finish();
       case "bridge": bridge(site); return site.m.finish();
       default:

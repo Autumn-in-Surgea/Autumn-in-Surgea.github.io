@@ -6,7 +6,7 @@ import type { Tile } from "../game/types";
 import { terrainHeight } from "./terrainElevation";
 import { useIllustrationMaterial } from "./territoryMaterials";
 import { Miniature } from "./miniature";
-import { bridgeDeckHeight, bridgePierOffset, roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
+import { BOARD_FACILITY_SCALE, bridgeDeckHeight, bridgePierOffset, roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
 
 interface SpanProps {
   tile: Tile;
@@ -75,8 +75,8 @@ export function BridgeSpan({ children, tier, ...props }: SpanProps & { children:
             key={`${x}/${z}`}
             geometry={pierGeometry}
             material={material}
-            position={[x, 0, z * length]}
-            scale={[0.06, height + 0.008, 0.106]}
+            position={[x * BOARD_FACILITY_SCALE, 0, z * length]}
+            scale={[0.06 * BOARD_FACILITY_SCALE, height + 0.008, 0.106]}
             receiveShadow
             dispose={null}
           />

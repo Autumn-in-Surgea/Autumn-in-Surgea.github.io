@@ -4,16 +4,17 @@ import { applyPwaUpdate, checkForPwaUpdate, getPwaState, installPwa, subscribePw
 import "./pwa.css";
 
 interface Props {
+  showUnavailable?: boolean;
   canUpdate?: boolean;
   beforeUpdate?: () => boolean | Promise<boolean>;
 }
 
-export function PwaControls({ canUpdate = true, beforeUpdate }: Props) {
+export function PwaControls({ canUpdate = true, beforeUpdate, showUnavailable }: Props) {
   const pwa = useSyncExternalStore(subscribePwa, getPwaState, getPwaState);
   const [working, setWorking] = useState(false);
   const [instructions, setInstructions] = useState(false);
   const [error, setError] = useState("");
-  if (!pwa.supported) return null;
+  if (!pwa.supported) return showUnavailable ? <p>当前环境可直接游玩。安装与离线更新需使用支持此功能的浏览器和正式版。</p> : null;
   const checking = pwa.check === "checking" || pwa.check === "downloading";
   const status = pwa.needRefresh ? "新版已就绪"
     : !pwa.online ? "当前离线"

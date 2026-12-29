@@ -38,23 +38,28 @@ function tree(p:Pen,nation:NationId,accent:boolean) {
   block(p,[0,0,43],6,6,7,snow?["#fffaf2",gold,"#9dcfc9"]:[lit,lit,leaf],0,0);
 }
 
-export function woods(p:Pen,nation:NationId,layout:number,part:LandLayer) {
+export function woods(p:Pen,nation:NationId,layout:number,part:LandLayer,loggingTurns=0) {
   const turn=[-3,3,0,1][layout];
   function plant(x:number,z:number,s:number,accent=false) {
     p.at(60,60,1,()=>place(p,x,z,0,s,()=>tree(p,nation,accent)));
   }
+  function stump(x:number,z:number) {
+    p.at(60,60,1,()=>place(p,x,z,0,1,()=>facets(p,bark,[ring(5,0),ring(4,5)])));
+  }
   if(part==="native"||part==="standing"||part==="developed"){
     plant(26,-25+turn,.78);
     plant(2+turn,-26,.86,layout===2);
-    plant(27,1-turn,.79,layout===1);
-    plant(-22,-24,.65);
+    if(loggingTurns>=2) stump(27,1-turn);
+    else plant(27,1-turn,.79,layout===1);
+    if(loggingTurns>=1) stump(-22,-24);
+    else plant(-22,-24,.65);
   }
   if(part==="native"||part==="removed"){
     plant(1,0,1.04,layout===0||layout===3);
     plant(19,26,.76);
     plant(-21,4,.72);
   } else if(part==="worked"||part==="developed") {
-    p.at(60,60,1,()=>place(p,19,26,0,1,()=>facets(p,bark,[ring(5,0),ring(4,5)])));
+    stump(19,26);
   }
 }
 

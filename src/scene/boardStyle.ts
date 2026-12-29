@@ -1,3 +1,4 @@
+import { berthSide } from "./portLayout";
 import { getTerrainColor } from "../nations/terrainColors";
 import type { GameState, Tile } from "../game/types";
 import { getVisibleResource, isUnitVisible } from "../game/rules/engine";
@@ -8,12 +9,23 @@ export function hasFieldSurface(game: GameState, tile: Tile) {
     (tile.building === "farm" || (!tile.building && tile.resource === "crop" && getVisibleResource(game, tile, 0) === "crop"));
 }
 
+// The wharf and bridge meet fixed shorelines. Structures retain the same
+// silhouette when occupied. Only loose natural scenery makes room by shrinking.
+const building = { x: -.21, z: -.085, shrink: 0, pawn: .177 };
+const crossing = { x: 0, z: 0, shrink: 0, pawn: 0 };
+const city = { x: -.148, z: -.148, shrink: 0, pawn: .24 };
+const scenery = { x: -.172, z: -.19, shrink: .34, pawn: .185 };
+export function occupiedLayout(tile: Pick<Tile, "building" | "cityId">) {
+  if (tile.cityId) return city;
+  if (tile.building === "bridge" || tile.building === "port") return crossing;
+  return tile.building ? building : scenery;
+}
+
 // Keep the same side-by-side arrangement for the model, its shadow, movement
 // and its health plate. A concealed deposit must not move a pawn.
 export function pawnOffset(game: GameState, tile: Tile) {
-  if (tile.cityId) return .24;
-  if (tile.building === "bridge" || tile.building === "port") return 0;
-  if (tile.building || tile.ruin) return .185;
+  if (tile.building === "port") return -.115 * berthSide(game, tile);
+  if (tile.cityId || tile.building || tile.ruin) return occupiedLayout(tile).pawn;
   const resource = getVisibleResource(game, tile, 0);
   // The shared two-person figure extends further towards the next rank.
   // Keep the forward piece clear of its second face without moving a tile.

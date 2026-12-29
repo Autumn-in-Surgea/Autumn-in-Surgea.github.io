@@ -48,6 +48,7 @@ export function clearStructure(tile: Tile): Tile {
   delete cleared.bridgeAxis;
   delete cleared.builtTurn;
   delete cleared.buildingLevel;
+  delete cleared.loggingTurns;
   return cleared;
 }
 
@@ -69,6 +70,7 @@ export function editStructures(s: GameState, cityId: string, ids: readonly numbe
         next.builtTurn = s.round;
         next.resource = null;
         next.ruin = false;
+        if (tool === "lumberHut") next.loggingTurns = 0;
         if (tool === "bridge") next.bridgeAxis = bridgeAxis(s, t);
       }
     }

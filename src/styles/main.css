@@ -14,16 +14,16 @@
   --chrome-brass: #b39054;
   --chrome-gilt: #146456;
   --chrome-rule: #cdd9d4;
-  --menu-ink: #203d39;
+  --menu-ink: #163f3b;
   --menu-muted: #546c68;
   --menu-brass: #895918;
   --menu-edge: #d2dcd6;
   --menu-field: #fff;
-  --menu-panel: #f2f6f3;
+  --menu-panel: #f3f4ea;
   --menu-hover: #e5f1e9;
   --menu-inset: #d7b6783d;
   --menu-button: linear-gradient(165deg, #fff, #f4f7f4);
-  --menu-selected: linear-gradient(150deg, #227762, #105549);
+  --menu-selected: linear-gradient(155deg, #217462, #124943);
   --metal: linear-gradient(165deg, #ffe8ab, #efc77d 72%, #e5b769);
   --frame-shadow: 0 14px 40px #173e3526, 0 2px 5px #173e3510, inset 0 1px white;
   --grain: url("../assets/weave.svg");
@@ -82,8 +82,8 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--menu-brass);
-  outline-offset: 4px;
+  outline: 2px solid #cb7c1e;
+  outline-offset: 1px;
 }
 button svg {
   flex-shrink: 0;
@@ -117,7 +117,7 @@ a {
   position: relative;
   width: 100%;
   height: 100dvh;
-  min-height: 550px;
+  min-height: 0;
   overflow: hidden;
   background: var(--chrome-deep);
 }
@@ -651,9 +651,7 @@ a {
   }
 }
 @media (max-width: 560px) {
-  .app {
-    min-height: 500px;
-  }
+
   .setup-body {
     padding: 15px;
   }
@@ -1083,3 +1081,40 @@ a {
 .effects-volume { display: flex; align-items: center; gap: 16px; padding: 0 12px 12px 44px; }
 .effects-volume input { flex: 1; min-width: 0; height: 28px; accent-color: #197864; }
 .effects-volume output { font-variant-numeric: tabular-nums; width: 3.6em; text-align: right; }
+
+kbd {
+  display:inline-flex; justify-content:center; align-items:center;
+  font:600 12px/1.25 system-ui,sans-serif;
+  border:1px solid #c8b794; border-bottom-width:2px; border-radius:5px;
+  min-width:25px; min-height:24px; padding:2px 6px; color:#635436;
+}
+.menu-page .primary {
+  border-radius:6px; box-shadow:inset 0 0 0 3px #ffffff0f,inset 0 0 0 4px #efd18a82,
+   0 2px #0c392f,0 4px 9px #18382e1c;
+}
+.menu-page .secondary {border-radius:5px; border-color:#c4b68e; background:linear-gradient(#fffffb,#faf3df)}
+.app {user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
+.app :is(input,textarea,code,pre,[contenteditable=true]) {user-select:text; -webkit-user-select:text; -webkit-touch-callout:default}
+.menu-page :is(p,dd,.event-notice-message) {overflow-wrap:anywhere}
+.app .page-loading {
+  background:linear-gradient(#fffdf5ad,#fffdf5f7),url("../assets/autumn-harbour.webp") center/cover;
+  font-size:19px; letter-spacing:.14em;
+}
+.loading-rose {width:84px; color:#a37430; animation:turn-rose 4s linear infinite}
+@keyframes turn-rose {to { transform:rotate(1turn) }}
+[data-input=pad] .app :is(button,summary,input,select,a[href]):focus {
+  outline:3px solid #da871f; outline-offset:1px; box-shadow:0 0 0 5px #fff0ba;
+  z-index:3;
+}
+[data-input=pad] .page-key {display:none}
+.view-controls {
+  position:absolute; z-index:3; left:50%; bottom:max(18px,env(safe-area-inset-bottom));
+  translate:-50%; display:flex; align-items:center; gap:10px; width:max-content; max-width:95%;
+  padding:6px 8px 6px 18px; border-radius:10px; background:#fffdf6ef;
+  border:1px solid #9e783c; box-shadow:0 2px 8px #1d383838;
+  transition:opacity .14s ease;
+}
+.view-controls button {display:flex; flex:none; align-items:center; gap:6px; min-height:44px; border-radius:6px; color:var(--jade); font-weight:650; padding:0 12px}
+.view-controls button:hover {background:var(--menu-hover)}
+.view-controls[data-show=false]:not(:focus-within) {opacity:0; pointer-events:none}
+.view-controls[data-saving=true] {visibility:hidden}

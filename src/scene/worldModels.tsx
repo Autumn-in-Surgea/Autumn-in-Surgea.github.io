@@ -2,6 +2,7 @@ import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, us
 import { useFrame } from "@react-three/fiber";
 import type { Group } from "three";
 import { anchor, bearing, pitch, Plates, scaleOf, type Plate } from "./atlas/plates";
+import { BOARD_FACILITY_SCALE } from "./buildingVisualTier";
 import { hub, millScale } from "./atlas/works";
 import { project } from "./atlas/iso";
 import { siteLandscape, terrainLayout, type developedLandscape } from "./landscape";
@@ -69,7 +70,7 @@ function Drawing({art}: {art:Plate}) {
     return <mesh geometry={atlas.span} material={material} position-y={bridgeDeckHeight} raycast={ignoreRaycast} dispose={null} />;
   const ground = art.kind==="forest" || art.kind==="mountain";
   return <mesh name={art.kind} geometry={atlas.sheet} material={material} rotation={rotation}
-    position={ground ? base : art.kind==="resource" ? middle : front} renderOrder={ground ? -.12 : art.kind==="resource" ? 0 : .12}
+    position={ground || art.kind==="facility" && art.type==="port" ? base : art.kind==="resource" ? middle : front} renderOrder={ground ? -.12 : art.kind==="resource" ? 0 : .12}
     raycast={ignoreRaycast} dispose={null} />;
 }
 
@@ -78,12 +79,12 @@ export function WorksiteTerrain({tile,part="developed"}: {
   part?: Parameters<typeof developedLandscape>[2]; simple:boolean;
 }) {
   if (tile.terrain!=="forest" && tile.terrain!=="mountain") return null;
-  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),layer:part}} />;
+  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),loggingTurns:tile.loggingTurns,layer:part}} />;
 }
 
 export const TerrainDetails = memo(function TerrainDetails({ tile }: { tile: Tile; simple?: boolean }) {
   if (tile.cityId || tile.lighthouse || (tile.terrain!=="forest" && tile.terrain!=="mountain")) return null;
-  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),layer:tile.building?"developed":"native"}} />;
+  return <Drawing art={{kind:tile.terrain,nation:tile.terrainVariant,layout:terrainLayout(tile),loggingTurns:tile.loggingTurns,layer:tile.building?"developed":"native"}} />;
 });
 
 export const Resources = memo(function Resources({tile,highlight}: {simple:boolean;tile:Tile;highlight:boolean}) {
@@ -113,7 +114,7 @@ export const CityModel = memo(function CityModel({ city, players, seed, terrainV
   const { key, modelSet, color, level, capital, walls, layout } = cityModel(city, players, seed, terrainVariant);
   const geometry = cache.get(key, simple, () => MODEL_SETS[modelSet].city(color, level, capital, walls, layout, simple));
   useLayoutEffect(() => cache.retain(key), [cache, key]);
-  return <mesh geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
+  return <mesh scale={BOARD_FACILITY_SCALE} geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
 });
 
 function WindmillRotor({ tier, tileId }: { tier: BuildingVisualTier; tileId: number }) {
@@ -142,12 +143,12 @@ function TownModel({ nation, color, tier, simple }: {
   const geometry = cache.get(key, simple, () =>
     MODEL_SETS[nation].building("town", color, tier, false, false, simple));
   useLayoutEffect(() => cache.retain(key), [cache, key]);
-  return <mesh name="town" geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
+  return <mesh name="town" scale={BOARD_FACILITY_SCALE} geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
 }
 
-export const BuildingModel = memo(function BuildingModel({ type,tier,players,owner,rotorTile,simple }: {
+export const BuildingModel = memo(function BuildingModel({ type,tier,players,owner,rotorTile,simple,portSide }: {
   simple:boolean; players:readonly Player[];owner:Tile["owner"];type:BuildingId;
-  tier:BuildingVisualTier;includeNativeStock?:boolean;rotorTile?:number;
+  tier:BuildingVisualTier;includeNativeStock?:boolean;rotorTile?:number;portSide?:number;
 }) {
   const color = owner===null ? "#a8a48a" : boardColorForOwner(players,owner);
   const pack = owner === null ? undefined : getNation(players[owner]?.civilization);
@@ -158,7 +159,7 @@ export const BuildingModel = memo(function BuildingModel({ type,tier,players,own
   }
   const moving = type==="farm" && rotorTile!==undefined;
   return <>
-    <Drawing art={{kind:"facility",type,tier,color,moving,nation}} />
+    <Drawing art={{kind:"facility",type,tier,color,moving,nation,portSide}} />
     {moving && <WindmillRotor tier={tier} tileId={rotorTile} />}
   </>;
 });

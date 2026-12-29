@@ -1,0 +1,75 @@
+.menu-page:has(.desk-settings,.about-body) { --menu-page-max:780px; align-content:center; grid-template-rows:auto minmax(0,max-content) auto }
+.menu-page-content:has(>.desk-settings) {padding:0}
+.desk-settings {display:grid; grid-template-columns:minmax(125px,24%) 1fr; min-height:min(445px,64dvh)}
+.desk-settings nav {
+  background:var(--grain),linear-gradient(#f3f0df,#f9f4e8); border-right:1px solid #ceb889;
+  padding:26px 0; display:flex; flex-direction:column; gap:4px; align-items:stretch;
+}
+.desk-dial {color:#ae8345; width:68px; margin:0 auto 23px; --dial-paper:#fff}
+.desk-settings nav button {
+  min-height:50px; display:flex; align-items:center; justify-content:center; gap:12px;
+  color:#496456; font-weight:650; font-size:17px; letter-spacing:.08em;
+}
+.desk-settings nav button:hover {background:#ffffff94}
+.desk-settings nav button[aria-pressed=true] {
+  background:var(--menu-selected); color:#fff8dd;
+  box-shadow:inset 4px 0 #d5a853, 0 1px 3px #77876266;
+}
+.desk-settings nav button[aria-pressed=true] svg {color:#ffe0a2}
+.desk-options {min-width:0; padding:clamp(15px,4cqi,34px) clamp(14px,4.6cqi,40px)}
+.desk-options h3 {display:flex; gap:12px; align-items:center; font-size:15px; color:#965d22; letter-spacing:.12em; margin:26px 0 6px}
+.desk-options h3:first-child {margin-top:0}
+.desk-options h3::after {content:""; flex:1; height:1px; background:linear-gradient(90deg,#d9bf89,transparent)}
+.desk-options .setting-row {min-height:58px; padding:12px 4px; border-bottom:1px solid #d8d9c9; gap:14px}
+.desk-options .setting-row strong {font-weight:650}
+.desk-options .setting-row span {gap:3px}
+.desk-options .setting-row small {font-size:13px; text-wrap:pretty}
+.desk-options p {line-height:1.8; color:#496456; margin-top:14px; text-wrap:pretty}
+.desk-options .toggle {width:46px; height:25px; background:#d3dad1; box-shadow:inset 0 0 0 1px #97a598,inset 0 2px 4px #3d4b3952}
+.desk-options .toggle.on {background:#176957; box-shadow:inset 0 0 0 1px #105249,inset 0 2px 4px #073a34}
+.desk-options .toggle::after {
+  width:19px; height:19px; background:linear-gradient(#fffdf4,#f3e1bc);
+  box-shadow:0 0 0 1px #916e3c66,0 1px 3px #27352875;
+}
+.desk-options .toggle.on::after {transform:translateX(21px)}
+.desk-actions,.desk-map,.desk-map button,.desk-match,.binding-device,.binding-device button {
+  display:flex; align-items:center; gap:9px;
+}
+.desk-map {margin-top:14px; justify-content:flex-end}
+.desk-actions button {font-size:15px; padding:7px 15px; gap:6px}
+.desk-actions button:last-child {margin-left:auto; min-width:25%}
+.desk-match {border-top:1px solid #e2d0ac; padding:10px var(--menu-page-inset); color:#656248; font-size:13px; flex-wrap:wrap}
+.desk-match code {margin-left:auto; overflow-wrap:anywhere}
+.desk-map button,.binding-device button {font-weight:700; min-height:44px; padding-inline:12px; color:var(--jade)}
+.binding-device button[aria-pressed=true],.desk-map button:hover {background:#e2ede6; box-shadow:inset 0 -2px var(--jade)}
+.binding-sheet dl {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 24px}
+.binding-sheet dl div {display:flex; align-items:center; justify-content:space-between; padding:6px 0; border-bottom:1px solid #e3dccb}
+.binding-sheet dd {margin:0}
+.desk-options .pwa-button {min-height:42px; padding-inline:10px}
+.desk-options .pwa-status {flex-basis:100%}
+@container (max-width:590px) {
+  .desk-settings {display:block; min-height:0}
+  .desk-settings nav {position:sticky; top:0; z-index:3; flex-direction:row; padding:0; border-right:none; border-bottom:1px solid #ceb889; gap:0}
+  .desk-dial {display:none}
+  .desk-settings nav button {flex:1; font-size:15px; min-height:46px; letter-spacing:0; gap:4px; padding:0}
+  .desk-settings nav button[aria-pressed=true]{box-shadow:inset 0 -3px #d5a853}
+  .desk-options .setting-row {min-height:52px; gap:9px}
+  .desk-options .setting-row strong {font-size:15px}
+  .desk-match {gap:4px}
+  .desk-match code {width:100%}
+  .binding-sheet dl {gap:0 12px; font-size:13px}
+  .binding-sheet kbd {padding:1px 3px; min-width:19px}
+}
+@media(max-width:480px) {
+  .desk-actions {gap:6px}
+  .desk-actions button {font-size:14px; padding-inline:9px; gap:4px}
+  .desk-actions button:nth-child(2) svg {display:none}
+}
+@media (max-height:560px) {
+  .desk-settings nav {padding:8px 0; gap:1px}
+  .desk-dial {display:none}
+  .desk-options {padding-block:10px}
+  .desk-options h3 {margin-block:8px 2px}
+  .desk-options .setting-row {padding-block:5px; min-height:46px}
+  .desk-map {margin:2px 0}
+}

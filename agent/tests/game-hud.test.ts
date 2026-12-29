@@ -1,10 +1,17 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { applyAction, tileAt, type GameState } from "../../src/game";
+import { applyAction, getIncome, tileAt, type GameState } from "../../src/game";
 import { GameHUD } from "../../src/ui/GameHUD";
+import { StarBudgetPanel } from "../../src/ui/Panels";
 import { SelectionControls } from "../../src/ui/SelectionControls";
 import { addUnit, battlefield, newGame } from "./helpers";
+
+// The star dialog normally portals its contents into the browser root.
+vi.mock("../../src/ui/Common", async importOriginal => ({
+  ...await importOriginal<typeof import("../../src/ui/Common")>(),
+  Modal: ({ children }: { children: ReactNode }) => children,
+}));
 
 it("distinguishes the current gunboat refit from its cheaper replacement options", () => {
   const game = battlefield();
@@ -65,4 +72,41 @@ it("keeps a saved vision setting while dropping the obsolete hidden borders pref
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("在建造、选中和星星明细里显示伐木场的分期收入与清林时间", () => {
+  const game = battlefield();
+  game.options.quickMode = false;
+  const normalIncome = getIncome(game, 0);
+  const tile = game.tiles[14];
+  tile.terrain = "forest";
+  const controls = () => renderToStaticMarkup(createElement(SelectionControls, {
+    game, tileId: tile.id, hasDestinations: false,
+    onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
+  }));
+  expect(controls()).toContain("伐木场，3 星，2/3/3 星");
+  expect(controls()).toContain("砍伐，即时 +1 星");
+  tile.building = "lumberHut";
+  for (const [turns, income] of [2,3,3].entries()) {
+    tile.loggingTurns = turns;
+    const html = controls();
+    expect(html).toContain(`下回合 +${income} 星 · ${3 - turns} 回合后清林`);
+    expect(html).toContain(turns ? "同时清林" : "保留森林");
+    const budget = renderToStaticMarkup(createElement(StarBudgetPanel, {
+      game, busy: false, onClose() {}, onCommand() {},
+    })).replace(/<[^>]*>/g, "");
+    expect(budget).toContain(`伐木场 · 下回合+${income}`);
+    expect(budget).toContain(`交付后常态净收入+${normalIncome} 星/回合`);
+  }
+  game.options.mode = "score";
+  game.round = game.options.maxRounds - 1;
+  tile.loggingTurns = 0;
+  expect(controls()).toContain("终局前无法清林");
+  game.round++;
+  expect(controls()).not.toMatch(/待收|下回合 \+2/);
+  tile.building = null;
+  expect(controls()).toContain("伐木场，3 星，本局无收益");
+  tile.building = "lumberHut";
+  game.players[0].explored = [];
+  expect(controls()).not.toMatch(/伐木场|回合后清林|待收/);
 });

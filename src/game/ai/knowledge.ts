@@ -2,6 +2,7 @@ import { UNITS } from "../data/config";
 import { DEFAULT_TERRAIN_VARIANT } from "../../nations/registry";
 import { distance, isWater, neighbors } from "../map/generate";
 import { combatDamage, getBuildingLevel, getMovement, getReachableTiles, getTerrainDefense, isUnitVisible } from "../rules/engine";
+import { isProcessor } from "../rules/cityEconomy";
 import { quietRounds, relationValue } from "../rules/relations";
 import type { City, GameState, Position, Tile, Unit } from "../types";
 
@@ -65,8 +66,7 @@ export function nearPartner(k: Knowledge, at: Position) {
 /** Forecast a present or proposed town from fully observable supply lines. */
 export function observableTownIncome(s: GameState, k: Knowledge, town: Tile): number {
   const suppliers = neighbors(s.tiles, s.options.size, town).filter((tile) =>
-    k.known.has(tile.id) && tile.owner === town.owner &&
-    (tile.building === "granary" || tile.building === "sawmill" || tile.building === "factory"));
+    k.known.has(tile.id) && tile.owner === town.owner && isProcessor(tile.building));
   // Computing a supplier level reads its own neighbours. An unseen input
   // cannot tell the AI how productive another faction's town is.
   const income = suppliers.reduce((stars, supplier) =>

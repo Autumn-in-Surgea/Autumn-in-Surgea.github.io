@@ -2,6 +2,7 @@ import { CanvasTexture, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector
 import type { BuildingId, Resource } from "../../game/types";
 import type { NationId } from "../../nations/types";
 import { mapCameraDirection } from "../boardView";
+import { BOARD_FACILITY_SCALE, scaleOf } from "../buildingVisualTier";
 import { token, type Token } from "./tokens";
 import { goods } from "./goods";
 import { type LandLayer, peaks, woods } from "./land";
@@ -10,27 +11,41 @@ import { lighthouse, ruin } from "./landmarks";
 import { facility, sails } from "./works";
 
 export type Plate =
-  | { kind:"forest" | "mountain"; nation:NationId; layout:number; layer:LandLayer }
+  | { kind:"forest" | "mountain"; nation:NationId; layout:number; layer:LandLayer; loggingTurns?:number }
   | { kind:"resource"; type:Resource; hint?:boolean; section?:"remaining" | "extracted" }
-  | { kind:"facility"; type:Exclude<BuildingId,"town">; nation:NationId; tier:number; color:string; moving?:boolean }
+  | { kind:"facility"; type:Exclude<BuildingId,"town">; nation:NationId; tier:number; color:string; moving?:boolean; portSide?:number }
   | { kind:"token"; type:Token }
   | { kind:"rotor" | "ruin" | "lighthouse" };
 
-export const scaleOf = (tier:number) => .73 + tier*.066;
-const foreground = new Set(["lumberHut","mine","forestTemple","mountainTemple"]);
+export { scaleOf };
+// Keep the log ends inside the clearing, clear of the next tile's skyline.
+const placements: Partial<Record<BuildingId, [number, number, number]>> = {
+  lumberHut: [55, 69, .83],
+  mine: [66, 74, .83],
+  forestTemple: [66, 74, .83],
+  mountainTemple: [66, 74, .83],
+};
 
 export function paint(p: Pen, art: Plate) {
   switch(art.kind) {
     case "mountain": return peaks(p,art.nation,art.layout,art.layer);
-    case "forest": return woods(p,art.nation,art.layout,art.layer);
-    case "resource": return goods(p,art.type,art.section);
+    case "forest": return woods(p,art.nation,art.layout,art.layer,art.loggingTurns);
+    case "resource": {
+      // Deer and ore fit the clearing at the front of their terrain.
+      // Give free-standing stock a wider margin around the tile centre.
+      if (art.type === "ore" || art.type === "animal") return goods(p,art.type,art.section);
+      const scale = .85;
+      const inset = 60 * (1 - scale);
+      return p.at(inset, inset, scale, () => goods(p,art.type,art.section));
+    }
     case "token": return p.at(60,60,1,()=>token(p,art.type));
     case "rotor": return p.at(60,60,1,()=>sails(p));
     case "facility": {
-      if (art.type==="bridge") return p.at(60,50,1,()=>facility(p,art.type,art.color,art.tier,false,art.nation));
-      const under = foreground.has(art.type);
-      return p.at(under ? 66 : 60,under ? 74 : 60,scaleOf(art.tier)*(under ? .83 : 1),
-        ()=>facility(p,art.type,art.color,art.tier,!!art.moving,art.nation));
+      if (art.type==="bridge") return p.transform(BOARD_FACILITY_SCALE,0,0,1,60,50,()=>facility(p,art.type,art.color,art.tier,false,art.nation));
+      const [x,y,fit] = placements[art.type] ?? [60,60,1];
+      const scale = art.type === "factory" && art.tier === 3 ? 1.06 : fit;
+      return p.at(x,y,scaleOf(art.tier)*scale,
+        ()=>facility(p,art.type,art.color,art.tier,!!art.moving,art.nation,art.portSide));
     }
     case "lighthouse": return p.at(60,60,1,()=>lighthouse(p));
     case "ruin": return p.at(60,61,.89,()=>ruin(p));
@@ -111,7 +126,7 @@ function outlineResource(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElemen
       ctx.drawImage(mask, radius * Math.cos(angle), radius * Math.sin(angle), 120, 100);
     }
   }
-  rim(2.75, "#fffef2", .97);
-  rim(3.55, "#385d55", .31);
+  rim(1.85, "#fffce6", .84);
+  rim(2.25, "#385d55", .17);
   ctx.restore();
 }

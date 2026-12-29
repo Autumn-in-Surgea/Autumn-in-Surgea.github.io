@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { EventNotice as EventContent } from "../game/types";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
+import { Dispatch } from "./BoardInsignia";
 import { useWindowMotion } from "./interfaceMotion";
 import "./event-notice.css";
 
@@ -43,8 +44,9 @@ export function EventNotice({ notice, onAcknowledge }: {
     >
       <div className="event-notice-card">
         <header>
-          {nation && <NationEmblem nation={nation} />}
+          {nation ? <NationEmblem nation={nation} /> : <Dispatch size={40} />}
           <h2 id={titleId}>{notice.title}</h2>
+          {nation && <small lang="en">{nation.english}</small>}
         </header>
         <div id={messageId} ref={text} className="event-notice-message">
           {notice.message}

@@ -34,6 +34,16 @@ function draw(art: Plate) {
 }
 
 describe("地图矢量图层", () => {
+  it("伐木场前两次到账各减少一棵树，完整林地不变", () => {
+    for (const { id: nation } of NATIONS) for (const layout of [0,1,2,3]) {
+      const forest = { kind:"forest", nation, layout, layer:"developed" } as const;
+      const phases = [0,1,2].map(loggingTurns => draw({ ...forest, loggingTurns }));
+      expect(phases[0]).toEqual(draw(forest));
+      expect(phases[1].length).toBeLessThan(phases[0].length);
+      expect(phases[2].length).toBeLessThan(phases[1].length);
+    }
+  });
+
   it("只有农场在开启动画时拆出风叶，谷仓始终保留红屋顶", () => {
     for (const tier of [1,2,3]) {
       const art = { kind:"facility", nation:"imperia", tier, color:"#123456" } as const;
@@ -60,6 +70,8 @@ describe("地图矢量图层", () => {
     }
     for (const tier of [1,2,3]) {
       const scale=scaleOf(tier);
+      const farm = draw({ kind:"facility", nation:"imperia", type:"farm", tier, moving:true, color:"#123456" });
+      expect(farm[0]).toEqual([60,60,scale,0,false]);
       const [u,v]=project(...hub);
       const center=anchor(60+v*scale,.35,60+u*scale);
       for(let i=0;i<16;i++) {

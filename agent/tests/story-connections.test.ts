@@ -255,6 +255,9 @@ describe("通路与城市发展度", () => {
     const raw = JSON.parse(serializeGame(current));
     const city = raw.game.cities.find((c: { name: string }) => c.name === "春州");
     city.control = { value: 20, recipient: null };
+    // The former weak district's mill was never counted toward this mission.
+    const mill = raw.game.tiles[city.territory.find((id: number) => !raw.game.tiles[id].cityId && !raw.game.tiles[id].building)];
+    Object.assign(mill, { terrain: "plain", resource: null, ruin: false, building: "sawmill" });
     const baseline = raw.game.story.mandates[0].baseline;
     baseline.levels -= city.level;
     baseline.ports--;

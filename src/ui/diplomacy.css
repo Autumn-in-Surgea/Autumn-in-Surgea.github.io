@@ -106,6 +106,10 @@
 .foreign-links { gap: 6px 12px; flex-wrap: wrap; color: var(--menu-muted); font-size: 14px; }
 .foreign-links span { gap: 5px; overflow-wrap: anywhere; }
 .foreign-links svg { flex: none; height: 16px; width: 16px; }
+.diplomacy-row .treaty-passage { border-top: 1px solid #a780493f; border-bottom: 0; padding: 10px 0 0; }
+.diplomacy-row .treaty-passage > span { gap: 2px; }
+.treaty-passage strong { font-size: 16px; font-weight: 700; }
+.treaty-passage small { font-size: 13px; }
 .diplomacy-letter { gap: 6px; color: var(--menu-brass); font-weight: 700; }
 .diplomacy-actions { flex-wrap: wrap; gap: 8px; border-top: 1px solid #a780493f; padding-block-start: 16px; }
 .diplomacy-actions:empty, .foreign-help:empty { display: none; }

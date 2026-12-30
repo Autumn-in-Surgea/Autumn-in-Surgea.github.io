@@ -8,6 +8,8 @@ import { terrainHeight } from "../../src/scene/terrainElevation";
 import { BOARD_FACILITY_SCALE } from "../../src/scene/buildingVisualTier";
 import { unitHealthAnchor } from "../../src/scene/unitModels";
 import { unitBoardPosition } from "../../src/scene/unitMotion";
+import { cityLayoutSeed } from "../../src/nations/models";
+import { cityPlan } from "../../src/nations/_shared/danubian/cityPlan";
 import { applyAction } from "../../src/game";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { addCity, addUnit, battlefield } from "./helpers";
@@ -30,7 +32,7 @@ describe("map action badges", () => {
     expect(strikes[0].contact?.gap).toBeCloseTo(Math.hypot(tx - x, tz - z));
   });
 
-  it.each([[5, 1.23], [6, 1.56], [8, 1.56]])("keeps level %i upgrades above the skyline", (level, roof) => {
+  it.each([[5, 1.23], [6, 1.56], [7, 1.69], [8, 1.83], [10, 1.83]])("keeps level %i upgrades above the skyline", (level, roof) => {
     const game = battlefield(), city = game.cities[0];
     city.level = level;
     city.pendingRewardLevels = [level];
@@ -43,6 +45,23 @@ describe("map action badges", () => {
     expect(upgrade.position[1]).toBeGreaterThanOrEqual(floor + clearance);
     expect(promote.position[1]).toBeLessThan(floor + clearance);
     expect(promote.position[0]).toBeGreaterThan(upgrade.position[0]);
+  });
+
+  it("follows an offset tower and its rampart through all high stages", () => {
+    const game = battlefield(), city = game.cities[0];
+    const offset = (game.options.size - 1) / 2;
+    city.pendingRewardLevels = [5];
+    for (const level of [5, 6, 7, 8]) {
+      city.level = level;
+      const { landmark } = cityPlan(cityLayoutSeed(game.options.seed, city), level);
+      for (const walls of [false, true]) {
+        city.defenseBonus = Number(walls);
+        const [reward] = getMapBadges(game);
+        const scale = BOARD_FACILITY_SCALE * (walls ? .499 / .635 : .978);
+        expect(reward.position[0]).toBeCloseTo(city.x - offset + landmark.x * scale, 6);
+        expect(reward.position[2]).toBeCloseTo(city.y - offset + landmark.z * scale, 6);
+      }
+    }
   });
 
   it("marks the player's queued training while it lasts and keeps rival orders private", () => {

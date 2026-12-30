@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Mesh, MeshBasicMaterial, OrthographicCamera, Raycaster, Vector3 } from "three";
 import { CIVILIZATIONS, factionForOwner, getFactionPack } from "../../src/nations/registry";
 import { applyAction } from "../../src/game";
+import { cityPlan, districts } from "../../src/nations/_shared/danubian/cityPlan";
 import { cityAppearance, MODEL_SETS } from "../../src/scene/factionModels";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { addUnit, battlefield, newGame } from "./helpers";
@@ -44,16 +45,16 @@ describe("owner-selected faction assets", () => {
 });
 
 describe("Danubian cities", () => {
-  it("grows a distinct single-mesh skyline at each of the six levels and keeps it inside its tile", () => {
+  it("grows a distinct single-mesh skyline at each of the eight levels and keeps it inside its tile", () => {
     let previousHeight = 0;
     let previousWidth = 0;
-    for (let level = 0; level <= 6; level++) {
+    for (let level = 0; level <= 8; level++) {
       const geometry = MODEL_SETS.danubian.city("#705868", level, false, false);
       geometry.computeBoundingBox();
       const { min, max } = geometry.boundingBox!;
       expect(max.y).toBeGreaterThan(previousHeight + 0.05);
       if (level < 6) expect(max.x - min.x).toBeGreaterThan(previousWidth);
-      if (level >= 5) expect(max.x - min.x).toBeGreaterThan(0.93);
+      if (level >= 5) expect(max.x - min.x).toBeGreaterThan(level <= 6 ? .93 : .84);
       expect(Math.max(-min.x, -min.z, max.x, max.z)).toBeLessThan(0.50);
       expect(geometry.getAttribute("color").count).toBe(geometry.getAttribute("position").count);
       const fortified = MODEL_SETS.danubian.city("#705868", level, true, true);
@@ -114,44 +115,42 @@ describe("Danubian cities", () => {
     mesh.material.dispose();
   });
 
-  it("keeps streets open and raises all four edges from a mid-rise district at five to high-rises at six", () => {
+  it.each(districts)("leaves open streets and visible frontage in the %s district", district => {
+    const seed = Array.from({length: 64}, (_, i) => i).find(seed => cityPlan(seed, 5).district === district)!;
     const ray = new Raycaster();
     const origin = new Vector3(), down = new Vector3(0, -1, 0);
-    for (const level of [5, 6]) {
-      const mesh = new Mesh(MODEL_SETS.danubian.city("#576e63", level, false, false), new MeshBasicMaterial());
+    for (const level of [5, 6, 7, 8]) {
+      const mesh = new Mesh(MODEL_SETS.danubian.city("#576e63", level, false, false, seed), new MeshBasicMaterial());
       const heightAt = (x: number, z: number) => {
         ray.set(origin.set(x, 2, z), down);
         return ray.intersectObject(mesh, false)[0]?.point.y ?? 0;
       };
-      for (const edge of [-0.425, 0.425]) {
-        const positions = Array.from({ length: 15 }, (_, i) => (i - 7) * 0.06);
-        for (const heights of [positions.map(z => heightAt(edge, z)), positions.map(x => heightAt(x, edge))]) {
-          const street = heights.filter(h => level === 5 ? h > 0.20 && h < 0.66 : h > 0.42 && h < 1.15);
-          expect(street.length).toBeGreaterThanOrEqual(11);
-        }
-      }
-      // A roof or a modelled slab spanning the whole block would intercept all these rays.
+      const heights = Array.from({ length: 15 }, (_, i) => (i - 7) * .06)
+        .flatMap(p => [heightAt(-.425, p), heightAt(p, .425), heightAt(.425, p), heightAt(p, -.425)]);
+      // An open frontage leaves part of the perimeter free of tall buildings.
+      expect(heights.filter(h => h < .22).length).toBeGreaterThanOrEqual(16);
+      expect(heights.filter(h => h > .22).length).toBeGreaterThanOrEqual(5);
       let open = 0;
       for (let x = -8; x <= 8; x++) for (let z = -8; z <= 8; z++)
         if (!heightAt(x * 0.05, z * 0.05)) open++;
-      expect(open).toBeGreaterThan(10);
+      expect(open).toBeGreaterThan(44);
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
   });
 
-  it("caps the sculpture and its cache variant at six without capping the city itself", () => {
+  it("caps the sculpture and its cache variant at eight without capping the city itself", () => {
     const game = battlefield();
     const city = game.cities[0];
-    city.level = 6;
-    const atSix = cityAppearance(game.players, city);
+    city.level = 8;
+    const atEight = cityAppearance(game.players, city);
     city.level = 12;
-    expect(cityAppearance(game.players, city)).toEqual(atSix);
-    const six = MODEL_SETS.danubian.city(atSix.color, 6, true, true);
-    const twelve = MODEL_SETS.danubian.city(atSix.color, 12, true, true);
-    expect(twelve.getAttribute("position").array).toEqual(six.getAttribute("position").array);
+    expect(cityAppearance(game.players, city)).toEqual(atEight);
+    const eight = MODEL_SETS.danubian.city(atEight.color, 8, true, true);
+    const twelve = MODEL_SETS.danubian.city(atEight.color, 12, true, true);
+    expect(twelve.getAttribute("position").array).toEqual(eight.getAttribute("position").array);
     expect(city.level).toBe(12);
-    six.dispose();
+    eight.dispose();
     twelve.dispose();
   });
 

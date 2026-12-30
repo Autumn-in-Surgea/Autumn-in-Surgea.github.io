@@ -1,4 +1,5 @@
 import { BUILDINGS } from "../../src/game/data/config";
+import { isIndustry } from "../../src/game/rules/cityEconomy";
 import { NATIONS } from "../../src/nations/registry";
 import { cell } from "./atlas-cell";
 
@@ -24,6 +25,7 @@ const ctx = atlas.getContext("2d")!;
 const stages = [1, 2, 3] as const;
 const names = ["一档", "二档", "三档"];
 const levels = ["主城 1–2 级", "主城 3–4 级", "主城 5 级起"];
+const supply = ["设施 0–2 级", "设施 3–5 级", "设施 6–8 级"];
 
 function page(w: number, h: number) {
   atlas.width = w * scale;
@@ -63,7 +65,11 @@ function boardSheet(nation: Nation) {
       label(levels[stage - 1], centre(stage), 40, true);
     }
     rows.forEach(({ id, name, terrain }, row) => {
-      const y = top + row * rowHeight;
+      const y = top + row * rowHeight + (isIndustry(id) ? 40 : 0);
+      if (isIndustry(id) && row > 0 && !isIndustry(rows[row - 1].id)) {
+        label("邻接", x + 40, y - 19, true);
+        for (const stage of stages) label(supply[stage - 1], centre(stage), y - 19, true);
+      }
       ctx.fillStyle = "#ccdadf";
       ctx.fillRect(x + 8, y, pitch - 16, 1);
       label(name, x + 40, y + rowHeight / 2, true);
@@ -104,6 +110,7 @@ function printSheet(nation?: Nation) {
     buildings.forEach(({ id, terrain }, row) => {
       cell(ctx,x+width/2,header+(row+.5)*height,simple ? .74 : 1.34,nation.id,terrain[0],
         {building:id,color:nation.boardColor,tier:stage,mono:mono.checked});
+      if (isIndustry(id)) label(supply[stage-1], x+width/2, header+(row+1)*height-16, true);
     });
   });
 }

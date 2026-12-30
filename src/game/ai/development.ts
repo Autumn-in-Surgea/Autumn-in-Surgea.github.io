@@ -4,6 +4,8 @@ import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import { blocksDevelopment, getCityCapacity, getCityUnitCount } from "../rules/engine";
 import type { City, GameState, Tile, Unit, UnitType } from "../types";
+import { grantsPassage } from "../rules/relations";
+import { priorities } from "./trainedPriorities";
 import { incomingDamage, type Knowledge, type ThreatMap } from "./knowledge";
 
 // Look only as far as the next objective. An unexplored neighbour of
@@ -22,6 +24,8 @@ export function expansionAccess(s: GameState, k: Knowledge) {
       if (!k.known.has(tile.id)) return "land";
       if (seen.has(tile.id)) continue;
       seen.add(tile.id);
+      if (tile.owner !== null && player.peaceWith.includes(tile.owner) &&
+        (tile.cityId || !grantsPassage(s, tile.owner, player.id))) continue;
       if (isWater(tile) && tile.building !== "bridge") { coast = true; continue; }
       if (tile.terrain === "mountain" && !climbing) { mountain = true; continue; }
       routes.push(tile);
@@ -78,10 +82,10 @@ export function localRecruitment(s: GameState, k: Knowledge, city: City, army: U
       case "knight":
         return score + (light >= 3 ? 49 : light ? 24 : !danger && front ? 22 : 8);
       case "mindBender":
-        return !count && (enemies.some(e => e.maxHp >= 30) || nearby.filter(u => u.hp < u.maxHp).length >= 3)
-          ? score + 37 : 0;
+        return !count && (enemies.some(e => e.maxHp >= 30) || nearby.filter(u => u.hp < u.maxHp).length >= 2)
+          ? score + 37 + priorities.specialist : 0;
       case "cloak":
-        return !count && !danger && front && rival ? score + 18 : 0;
+        return !count && !danger && front && rival ? score + 18 + priorities.specialist : 0;
       default: return 0;
     }
   };

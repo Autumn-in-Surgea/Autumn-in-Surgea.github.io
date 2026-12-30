@@ -146,6 +146,9 @@ export interface RelationMemory {
   embassyOn?: number;
   /** Outgoing unit sight only. A treaty alone grants no access. */
   sharesVision?: boolean;
+  /** The host may close its territory to this partner. Old treaties start open. */
+  passageClosed?: boolean;
+  passageChangedOn?: number;
 }
 export interface Player {
   id: number;
@@ -331,6 +334,7 @@ export type Action =
   | { type: "CITY_REWARD"; cityId: string; reward: Reward }
   | { type: "PEACE" | "DECLINE_PEACE" | "BREAK_PEACE" | "EMBASSY"; targetPlayer: number }
   | { type: "SET_VISION_SHARING"; targetPlayer: number; enabled: boolean }
+  | { type: "SET_PASSAGE"; targetPlayer: number; enabled: boolean }
   | { type: "SET_OVERSPEND"; enabled: boolean }
   | { type: "END_TURN" | "RESIGN" };
 export type PopulationSource = { tileId: number } & (

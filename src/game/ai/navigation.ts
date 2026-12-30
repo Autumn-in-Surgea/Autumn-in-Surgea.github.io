@@ -1,6 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
-import { movementCost } from "../rules/engine";
+import { getVisibleResource, movementCost } from "../rules/engine";
+import { grantsPassage } from "../rules/relations";
 import { roadTile } from "../rules/movement";
 import { cityBaseTax } from "../rules/cityEconomy";
 import type { City, GameState, Tile, Unit } from "../types";
@@ -81,7 +82,7 @@ function routeCost(s: GameState, k: Knowledge, u: Unit, from: Tile, to: Tile): n
   if (afloatTo && to.terrain === "deep" && !tech.includes("sailing")) return Infinity;
   if (!afloatFrom && afloatTo) {
     if (to.building !== "port" || (to.owner !== k.player &&
-      !s.players[k.player].peaceWith.includes(to.owner ?? -1))) return Infinity;
+      (to.owner === null || !grantsPassage(s, to.owner, k.player)))) return Infinity;
     return 1;
   }
   if (afloatFrom && afloatTo) return 1 / (naval ? UNITS[u.type].movement : 2);
@@ -192,17 +193,28 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
         .filter(t => !k.known.has(t.id)).length : 0;
       goal(id, exploring ? 6 - coverage * .35 - (tile.terrain === "mountain" ? 1 : 0) : 7);
     }
+    if (UNITS[u.type].skills.includes("water") && s.players[k.player].technologies.includes("navigation")) {
+      for (const id of k.visible) {
+        if (getVisibleResource(s, s.tiles[id], k.player) === "starfish" && !k.occupants.has(id))
+          goal(id, -1);
+      }
+    }
     for (const id of k.known) if (s.tiles[id].ruin && (!exploring || !k.occupants.has(id))) goal(id, 2);
   }
   while (heap.entries.length) {
     const [id, cost] = heap.pop()!;
     if (cost !== values.get(id)) continue;
     const target = s.tiles[id], connects = roadTile(target);
+    // Check before reusing an edge cost. Future legs of a transport route
+    // can cross a border by sea even when this piece is still on land.
+    const closed = target.owner !== null && s.players[k.player].peaceWith.includes(target.owner) &&
+      !grantsPassage(s, target.owner, k.player);
+    if (closed && target.building === "port") continue;
     // Incoming edges from ordinary ground cost the same for this destination,
     // as do edges from water. Road-to-road travel depends on both garrisons.
     let fromLand: number | undefined, fromWater: number | undefined;
     for (const from of neighbors(s.tiles, s.options.size, target)) {
-      if (!k.known.has(from.id)) continue;
+      if (!k.known.has(from.id) || (closed && from.owner !== target.owner)) continue;
       const best = values.get(from.id) ?? Infinity;
       if (best <= cost) continue;
       let step: number;

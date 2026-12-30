@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyAction } from "../../src/game";
+import { applyAction, BUILDINGS, getBuildingLevel, getCityIncome } from "../../src/game";
+import { getIndustryLevel, isIndustry } from "../../src/game/rules/cityEconomy";
+import { facilityTier } from "../../src/scene/buildingVisualTier";
 import { buildTileTiers, exchangeDuration, exchangePause, planStructurePlayback, riseSeconds, roadPlaybackRate, sinkSeconds } from "../../src/store/structurePlayback";
 import { exposedHeight, structureStretch } from "../../src/scene/structureMotion";
 import { battlefield } from "./helpers";
@@ -24,7 +26,7 @@ describe("city and improvement exchanges", () => {
     }
   });
 
-  it("keeps road and building tiers local to the city administering each tile", () => {
+  it("keeps road and ordinary facility tiers local to the administering city", () => {
     const game = battlefield();
     const [capital, rival] = game.cities;
     capital.level = 4;
@@ -34,6 +36,49 @@ describe("city and improvement exchanges", () => {
     expect(tiers[rival.territory[0]]).toBe(3);
     expect(tiers[5 * 12 + 5]).toBe(1);
   });
+
+  it("limits adjacency grades to the two processors and their town, including level zero", () => {
+    expect(Object.values(BUILDINGS).map(b => b.id).filter(isIndustry)).toEqual(["granary", "factory", "town"]);
+    const game = battlefield();
+    const tile = game.tiles[26];
+    expect(getIndustryLevel(game, tile)).toBeUndefined();
+    expect(facilityTier(3, undefined)).toBe(3);
+    for (const building of ["granary", "factory", "town"] as const) {
+      tile.building = building;
+      expect(getIndustryLevel(game, tile)).toBe(0);
+      expect(facilityTier(3, getIndustryLevel(game, tile))).toBe(1);
+    }
+    expect([0,1,2,3,4,5,6,7,8].map(level => facilityTier(3, level))).toEqual([1,1,1,2,2,2,3,3,3]);
+  });
+
+  it.each([["granary","farm"],["factory","mine"]] as const)(
+    "tracks the supply chain through %s and town without replacing the roads beneath", (building, source) => {
+      const before = battlefield(), city = before.cities[0];
+      city.level = 7;
+      const work = 26, town = 27, sources = [14,25,15,37,38,39];
+      city.territory.push(town, ...sources.slice(2));
+      Object.assign(before.tiles[work], { building, road: true });
+      Object.assign(before.tiles[town], { building: "town", owner: 0, road: true });
+      for (const id of sources) Object.assign(before.tiles[id], { owner: 0, building: source });
+      before.tiles[39].owner = 1;
+      const base = getCityIncome(before, city.id);
+      expect(getBuildingLevel(before, before.tiles[town])).toBe(5);
+      const after = structuredClone(before);
+      after.tiles[39].owner = 0;
+      expect(getCityIncome(after, city.id)).toBe(base + 1);
+      const rise = planStructurePlayback(before, after).structures;
+      const drop = planStructurePlayback(after, before).structures;
+      for (const id of [work, town]) {
+        expect(getIndustryLevel(after, after.tiles[id])).toBe(6);
+        expect(rise.get(id)).toMatchObject({ scenery: "replace", road: null, previousTier: 2 });
+        expect(drop.get(id)).toMatchObject({ scenery: "replace", road: null, previousTier: 3 });
+      }
+      const promoted = structuredClone(before);
+      promoted.cities[0].level = 4;
+      const changes = planStructurePlayback(promoted, before).structures;
+      for (const id of [work, town])
+        expect(changes.get(id)).toMatchObject({ scenery: null, road: "replace" });
+    });
 
   it("plays a farm being planted, the capital upgrade, and the neighbouring mine / road tier change on the same action", () => {
     const game = battlefield();

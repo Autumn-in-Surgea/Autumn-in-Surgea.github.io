@@ -20,13 +20,13 @@ import { hashSeed, seededRandom } from "../map/random";
 import { capitalNetwork } from "./waterConnections";
 import { isUnitVisible, sightByPlayer, surveyByPlayer } from "./sight";
 import {
-  advanceRelations, initializeContacts, recordHostility, remember, revokeVisionSharing,
-  setVisionSharing, sharesVisionWith, visionSharingError,
+  advanceRelations, initializeContacts, recordHostility, remember, resetTreatyPermissions,
+  grantsPassage, passageError, setPassage, setVisionSharing, sharesVisionWith, visionSharingError,
 } from "./relations";
 export { getUnitSightTiles, getUnitVision, isUnitVisible } from "./sight";
-import { getReachableTiles, hasMovementAllowance, movementCost, movementIndex, searchMovement, travelsByWater } from "./movement";
+import { canMoveByEffect, getReachableTiles, hasMovementAllowance, movementIndex, searchMovement, travelsByWater } from "./movement";
 export { getMovement, getMovementPath, getReachableTiles, hasMovementAllowance, movementCost } from "./movement";
-import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, isProcessor, populationNeeded } from "./cityEconomy";
+import { cityTax, getCityIncome, getBuildingLevel, getCityCapacity, getCityUnitCount, isProcessor, populationNeeded, processorDevelopment } from "./cityEconomy";
 import { cityRates } from "./cityRates";
 import { getUpgradeRewards, oneTimeReward } from "./cityRewards";
 export { getUpgradeRewards } from "./cityRewards";
@@ -258,7 +258,7 @@ function buildingPopulation(s: GameState, tile: Tile): number {
   if (!tile.building) return 0;
   const id = tile.building;
   return isProcessor(id)
-    ? getBuildingLevel(s, tile) * (id === "factory" ? 2 : 1)
+    ? processorDevelopment(id, getBuildingLevel(s, tile))
     : BUILDINGS[id].population;
 }
 export function getLoggingYield(tile: Pick<Tile, "building" | "loggingTurns">): number {
@@ -1013,8 +1013,8 @@ export function validateAction(s: GameState, a: Action): string | null {
     if (a.type === "UPGRADE_NAVAL") {
       const def = UNITS[a.unitType], t = tileAt(s, u);
       if (u.type !== "raft" || !NAVAL_UPGRADES.includes(a.unitType) || !def.tech || !hasTech(p, def.tech) ||
-        (t.owner !== p.id && (t.owner === null || !isAtPeace(s, p.id, t.owner)))) {
-        return "木筏需位于己方或盟友领土，并拥有对应科技。";
+        (t.owner !== p.id && (t.owner === null || !grantsPassage(s, t.owner, p.id)))) {
+        return "需具备相应科技，木筏须在本国或允许通行的盟国境内。";
       }
       if (u.navalTraining && (!canEditNavalUpgrade(s, u) || u.navalTraining.unitType === a.unitType)) {
         return "该改装计划不能更改。";
@@ -1144,6 +1144,8 @@ export function validateAction(s: GameState, a: Action): string | null {
     }
     case "SET_VISION_SHARING":
       return visionSharingError(s, p.id, a.targetPlayer, a.enabled);
+    case "SET_PASSAGE":
+      return passageError(s, p.id, a.targetPlayer, a.enabled);
     case "PEACE":
     case "DECLINE_PEACE":
     case "BREAK_PEACE":
@@ -1542,9 +1544,7 @@ function spawnGiant(s: GameState, c: City): void {
   const old = unitAt(s, c);
   if (old) {
     const destination = neighbors(s.tiles, s.options.size, c).find(
-      (t) =>
-        !unitAt(s, t) &&
-        Number.isFinite(movementCost(s, old, tileAt(s, old), t)),
+      (t) => !unitAt(s, t) && canMoveByEffect(s, old, t),
     );
     if (destination) {
       const from = tileAt(s, old);
@@ -1684,7 +1684,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         if (skill(u!, "persist")) u!.attacked = false;
         if (
           UNITS[u!.type].range === 1 &&
-          Number.isFinite(movementCost(s, u!, tileAt(s, u!), tileAt(s, target)))
+          canMoveByEffect(s, u!, tileAt(s, target))
         ) {
           const from = tileAt(s, u!);
           const previousType = u!.type;
@@ -1918,8 +1918,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
           const home = u!.homeCityId,
             water = isWater(t),
             destination = neighbors(s.tiles, s.options.size, t).find(
-              (next) =>
-                !unitAt(s, next) && Number.isFinite(movementCost(s, u!, t, next)),
+              (next) => !unitAt(s, next) && canMoveByEffect(s, u!, next),
             );
           if (destination) {
             u!.x = destination.x;
@@ -2081,11 +2080,18 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       setVisionSharing(s, p.id, a.targetPlayer, a.enabled);
       diplomaticMessage(s, a.targetPlayer, a.enabled ? `${p.name}向我国开放了部队视野。` : `${p.name}停止了视野共享。`);
       break;
+    case "SET_PASSAGE":
+      setPassage(s, p.id, a.targetPlayer, a.enabled);
+      // Report changes in the next turn bulletin without interrupting replay.
+      event(s, { type: "info", player: a.targetPlayer, message: a.enabled
+        ? `${p.name}允许我军通行并使用港口。` : `${p.name}收回了通行权。我军在其境内只能撤离。` });
+      break;
     case "PEACE": {
       const target = s.players[a.targetPlayer];
       const memory = remember(s, p.id, target.id);
       if (p.peaceOffers.includes(target.id)) {
         const partner = remember(s, target.id, p.id);
+        resetTreatyPermissions(s, p.id, target.id);
         memory.signedOn = partner.signedOn = s.round;
         p.peaceWith.push(target.id);
         target.peaceWith.push(p.id);
@@ -2108,7 +2114,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       const target = s.players[a.targetPlayer];
       remember(s, p.id, target.id).brokeOn = s.round;
       remember(s, target.id, p.id);
-      revokeVisionSharing(s, p.id, target.id);
+      resetTreatyPermissions(s, p.id, target.id);
       p.peaceWith = p.peaceWith.filter((id) => id !== target.id);
       target.peaceWith = target.peaceWith.filter((id) => id !== p.id);
       diplomaticMessage(s, target.id, `${p.name}解除了和约。`);
@@ -2283,8 +2289,10 @@ export function getAvailableActions(
   for (const targetPlayer of p.metPlayers) {
     for (const type of ["PEACE", "DECLINE_PEACE", "BREAK_PEACE", "EMBASSY"] as const)
       offer({ type, targetPlayer });
-    if (p.peaceWith.includes(targetPlayer))
+    if (p.peaceWith.includes(targetPlayer)) {
       offer({ type: "SET_VISION_SHARING", targetPlayer, enabled: !sharesVisionWith(s, id, targetPlayer) });
+      offer({ type: "SET_PASSAGE", targetPlayer, enabled: !grantsPassage(s, id, targetPlayer) });
+    }
   }
   offer({ type: "END_TURN" });
   return actions;

@@ -1,4 +1,5 @@
 import type { GameState, Tile, Unit } from "../game/types";
+import { isIndustry } from "../game/rules/cityEconomy";
 import { HEROES } from "../game/story/heroes";
 import { mapCameraDirection } from "./boardView";
 import { berthSide } from "./portLayout";
@@ -30,6 +31,19 @@ export function showBoardHealth(unit: Unit, hp = unit.hp) {
 // A translation of the camera moves every box equally. Panning never has
 // to reassign nameplates or ask the DOM for text bounds.
 const vertical = Math.hypot(mapCameraDirection.x, mapCameraDirection.z);
+
+// Keep the level at the foot of its building. A unit on the same tile stands
+// to the right, with its own health label and orders.
+export function industryPlate(tile: Tile, occupied: boolean, behindTower = false): Plate {
+  const { x, z } = occupied ? occupiedLayout(tile) : { x: 0, z: 0 };
+  // A tall skyline projects across the foot of the tile directly behind it.
+  // In this one case pin the number above the exposed roof of its own tile.
+  const offset = behindTower && occupied ? -.09 : 0;
+  return { x: (x + z) * Math.SQRT1_2 + offset,
+    y: (behindTower ? -.433 : .195) + (z - x) * Math.SQRT1_2 * mapCameraDirection.y,
+    expanded: false, hidden: false };
+}
+
 function project(tile: Tile, lift: number, offset = 0): Point {
   return {
     x: (tile.x + tile.y + offset * 2) * Math.SQRT1_2,
@@ -85,6 +99,10 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
   const compact = band === "far" || band === "overview";
   const blocks: Obstacle[] = [];
   const visibleCities = game.cities.filter(city => explored.has(id(city)));
+  const industries = new Map<number, Plate>();
+  const behindTower = new Set(visibleCities
+    .filter(c => c.owner !== null && c.level >= 5 && c.x+1 < size && c.y > 0)
+    .map(c => id(c) - size + 1));
   for (const index of explored) {
     const tile = game.tiles[index];
     if (!tile.building || tile.building === "bridge") continue;
@@ -98,6 +116,13 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
     const p = project(tile, terrainCapOffset, shared ? (layout.x + layout.z) / 2 : 0);
     if (shared) p.y += (layout.z - layout.x) * Math.SQRT1_2 * mapCameraDirection.y;
     blocks.push({ ...p, y: p.y - .16, w: .56 * BOARD_FACILITY_SCALE, h: .48 * BOARD_FACILITY_SCALE, weight: 76 });
+    if (isIndustry(tile.building)) {
+      const side = compact ? .24 : band === "field" ? .19 : .15;
+      const plate = industryPlate(tile, shared, behindTower.has(index));
+      industries.set(index, plate);
+      const origin = project(tile, terrainCapOffset);
+      blocks.push({ x: origin.x + plate.x, y: origin.y + plate.y, w: side, h: side, weight: 1300 });
+    }
   }
   for (const city of visibleCities) {
     const index = id(city);
@@ -147,5 +172,5 @@ export function planQuietLabels(game: GameState, pieces: readonly Unit[], explor
     const plate = place(origin, street, [showRow ? full : short], blocks);
     cities.set(index, plate);
   }
-  return { cities, units };
+  return { cities, units, industries };
 }

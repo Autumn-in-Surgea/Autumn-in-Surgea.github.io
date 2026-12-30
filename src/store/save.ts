@@ -325,10 +325,11 @@ export function deserializeGame(raw: string): GameState {
         const other = Number(key);
         const entry = record(value, "外交记忆");
         check(entry.sharesVision === undefined || typeof entry.sharesVision === "boolean", "视野共享");
+        check(entry.passageClosed === undefined || typeof entry.passageClosed === "boolean", "通行权");
         check(playerIndex(other) && other !== id && key === String(other) &&
           count(entry.value) && entry.value <= 100 && count(entry.metRound, 1) && entry.metRound <= round,
         "外交记忆");
-        for (const field of ["attackedOn", "capturedOn", "offeredOn", "declinedOn", "signedOn", "brokeOn", "embassyOn"]) {
+        for (const field of ["attackedOn", "capturedOn", "offeredOn", "declinedOn", "signedOn", "brokeOn", "embassyOn", "passageChangedOn"]) {
           const date = entry[field];
           check(date === undefined || (count(date, entry.metRound) && date <= round), "外交日期");
         }

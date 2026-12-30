@@ -4,12 +4,14 @@ import type { NationId } from "../nations/types";
 import { paint } from "../scene/atlas/plates";
 import { groundRatio } from "../scene/atlas/iso";
 import { Pen } from "../scene/atlas/pen";
+import type { BuildingVisualTier } from "../scene/buildingVisualTier";
 import { Citadel } from "./BoardInsignia";
 
 // Reuse the same orthographic paths as the board, without the surrounding
 // terrain. Each command gets its own small transparent insignia.
-export function OrderArt({ building, resource, nation = "imperia", color }: {
+export function OrderArt({ building, resource, nation = "imperia", color, tier = 3 }: {
   building?: BuildingId;
+  tier?: BuildingVisualTier;
   resource?: Resource;
   nation?: NationId;
   color: string;
@@ -39,9 +41,9 @@ export function OrderArt({ building, resource, nation = "imperia", color }: {
         ctx.scale(scale, scale);
       }
       ctx.translate(-x, -y);
-      paint(pen, { kind: "facility", type: building, nation, tier: 3, color });
+      paint(pen, { kind: "facility", type: building, nation, tier, color });
     }
-  }, [resource, building, nation, color]);
+  }, [resource, building, nation, color, tier]);
   if (building === "town") return <Citadel size={32} />;
   return <canvas ref={ref} width={120} height={120} className="hud-order-art" aria-hidden="true" />;
 }

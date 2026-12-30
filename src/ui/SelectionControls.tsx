@@ -15,6 +15,8 @@ import {
 import type { Action, City, GameState, HeroId, Resource, Reward, Terrain, Tile, Unit, UnitType } from "../game";
 import { getHeroSkill, getHeroStatus, getHeroUnitName as unitName, HEROES } from "../game/story/heroes";
 import { roadOccupier } from "../game/rules/roadAccess";
+import { getIndustryLevel, isProcessor, processorDevelopment } from "../game/rules/cityEconomy";
+import { facilityTier } from "../scene/buildingVisualTier";
 import { boardColorForOwner } from "../scene/factionModels";
 import { getNation } from "../nations/registry";
 import { AnimatedNumber, AnimatedNumbersInText } from "./AnimatedNumber";
@@ -129,6 +131,7 @@ interface Command {
   note?: string;
   variant?: "accent";
   secondaryText?: string;
+  industryLevel?: number;
   upkeep?: number;
 }
 
@@ -173,8 +176,10 @@ function tileDevelopment(game: GameState, tile: Tile) {
       const action = { type: "BUILD", tileId: tile.id, building: building.id } as const;
       if (building.monument && validateAction(game, action)) continue;
       const logging = building.id === "lumberHut";
+      const industryLevel = getIndustryLevel(game, tile, building.id);
       candidates.push({
         action, label: building.name, cost: building.cost,
+        industryLevel,
         note: logging && resource === "animal" ? building.description + "。建造会移除动物，可先采集。" : building.description,
         secondaryText: logging ? loggingSummary(game) : undefined,
       });
@@ -444,8 +449,12 @@ export function SelectionControls({
   const disabledReason = (action: Action) => game.status !== "playing" ? "对局已结束。"
     : !canAct ? "等待己方回合。" : validateAction(observed, action);
 
-  function commandButton({ action, label, icon, art, cost, note, variant, secondaryText, upkeep }: Command,
+  function commandButton({ action, label, icon, art, cost, note, variant, secondaryText, upkeep, industryLevel }: Command,
     reason = disabledReason(action)) {
+    if (!reason && industryLevel !== undefined && action.type === "BUILD") {
+      const value = isProcessor(action.building) ? `发展度 +${processorDevelopment(action.building, industryLevel)}` : `+${industryLevel} 星/回合`;
+      secondaryText = `${industryLevel} 级 · ${value}`;
+    }
     const fee = upkeep !== undefined ? `交付后维护费每回合 ${upkeep} 星，出场当回合免收` : undefined;
     const price = cost ? (cost < 0 ? `返还 ${-cost} 星` : `${cost} 星`) : undefined;
     const ariaLabel = [label, price, secondaryText, fee]
@@ -454,7 +463,8 @@ export function SelectionControls({
       action.type === "CITY_REWARD" && action.reward === "giant" ? "giant" : undefined;
     const own = getNation(player.civilization);
     const graphic = piece ? <UnitPortrait nation={own?.id} type={piece} color={boardColorForOwner(game.players, 0)} /> :
-      action.type === "BUILD" ? <OrderArt building={action.building} nation={own?.id} color={boardColorForOwner(game.players, 0)} /> :
+      action.type === "BUILD" ? <OrderArt building={action.building} nation={own?.id}
+        tier={facilityTier(3, industryLevel)} color={boardColorForOwner(game.players, 0)} /> :
       action.type === "HARVEST" && tile.resource ? <OrderArt resource={tile.resource} color={player.color} /> : undefined;
     const carriedHealth = action.type === "UPGRADE_NAVAL" && unitVisible
       ? `${unitVisible.hp}/${unitVisible.maxHp}` : undefined;
@@ -657,11 +667,14 @@ function selectionDetails(
     );
   }
   const resource = getVisibleResource(game, tile, 0);
+  const level = getIndustryLevel(game, tile);
   return (
     <Details rows={[
       ...(tile.terrain === "mountain" ? [["登山", "探索半径至少 2 格"] as const] : []),
       ...(resource ? [["资源", resourceNames[resource]] as const] : []),
-      ...(tile.building ? [["建筑", BUILDINGS[tile.building].name] as const] : []),
+      ...(tile.building ? [["建筑", BUILDINGS[tile.building].name + (level === undefined ? "" : ` ${level} 级`)] as const] : []),
+      ...(level !== undefined && isProcessor(tile.building) ? [["发展度", `+${processorDevelopment(tile.building, level)}`] as const] : []),
+      ...(level !== undefined && tile.building === "town" ? [["税收", `+${level} 星/回合`] as const] : []),
       ...(logging?.length ? [["待收", logging.join(" / ") + " 星"] as const] : []),
       ...(tile.road ? [["道路", "已修建"] as const] : []),
       ...(tile.ruin ? [["遗迹", "尚可探索"] as const] : []),

@@ -2,6 +2,7 @@ import { Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from
 import { describe, expect, it } from "vitest";
 import { BUILDINGS } from "../../src/game/data/config";
 import { cityLayoutSeed, MODEL_SETS } from "../../src/nations/models";
+import { cityPlan, districts } from "../../src/nations/_shared/danubian/cityPlan";
 import { danubianCity } from "../../src/nations/_shared/danubian/cities";
 import { cityAppearance } from "../../src/scene/factionModels";
 import { deserializeGame, serializeGame } from "../../src/store/save";
@@ -39,31 +40,35 @@ function roofPlan(geometry: BufferGeometry, material: MeshBasicMaterial) {
 }
 
 describe("Imperial architecture variations", () => {
-  it.each([0, 1, 2, 3, 4, 5, 6])("keeps sampled city silhouettes within the square at stage %i", level => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])("keeps sampled city silhouettes within the square at stage %i", level => {
     const base = MODEL_SETS.danubian.city("#937051", level, level > 0, level > 0);
     verifyVariations(base, variant => MODEL_SETS.imperia.city("#937051", level, level > 0, level > 0, variant));
   });
 
-  it.each([0, 1, 2, 3, 4, 5, 6])("preserves the main building and rebuilds the quarter at stage %i", level => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])("preserves the site's chosen main building when adding the quarter at stage %i", level => {
     const color = "#937051";
-    const landmark = danubianCity(color, level, false, false, { companions: () => {} });
     const shared = MODEL_SETS.danubian.city(color, level, false, false);
     const material = new MeshBasicMaterial();
-    const variants = [0, 1, 2, 3].map(variant => MODEL_SETS.imperia.city(color, level, false, false, variant));
+    const seeds = level < 5 ? [0, 1, 2, 3] : districts.map(d =>
+      Array.from({ length: 64 }, (_, i) => i).find(seed => cityPlan(seed, level).district === d)!);
+    const variants = seeds.map(seed => MODEL_SETS.imperia.city(color, level, false, false, seed));
     try {
-      landmark.computeBoundingBox();
       shared.computeBoundingBox();
-      const highest = landmark.boundingBox!.max.y;
-      expect(highest).toBeCloseTo(shared.boundingBox!.max.y, 5);
+      const highest = shared.boundingBox!.max.y;
 
-      const plans = variants.map(city => {
+      const plans = variants.map((city, index) => {
+        const landmark = danubianCity(color, level, false, false, { seed: seeds[index], companions: () => {} });
+        landmark.computeBoundingBox();
+        // The original hall's turned ridge ends extend .0045 above the new roofs.
+        expect(Math.abs(landmark.boundingBox!.max.y - highest)).toBeLessThan(level === 1 ? .005 : .000005);
         city.computeBoundingBox();
-        expect(city.boundingBox!.max.y).toBeCloseTo(highest, 5);
+        expect(city.boundingBox!.max.y).toBeCloseTo(landmark.boundingBox!.max.y, 5);
         // The landmark is baked first, with the same shape, orientation and paint.
         for (const attribute of ["position", "normal", "color"]) {
           const original = landmark.getAttribute(attribute).array;
           expect(city.getAttribute(attribute).array.slice(0, original.length)).toEqual(original);
         }
+        landmark.dispose();
         return roofPlan(city, material);
       });
 
@@ -74,7 +79,6 @@ describe("Imperial architecture variations", () => {
         expect(changed / built).toBeGreaterThan(0.16);
       }
     } finally {
-      landmark.dispose();
       shared.dispose();
       material.dispose();
       for (const city of variants) city.dispose();

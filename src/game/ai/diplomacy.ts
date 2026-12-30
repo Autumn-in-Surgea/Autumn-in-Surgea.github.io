@@ -1,8 +1,9 @@
 import { distance } from "../map/generate";
 import { canApplyAction, getReachableTiles } from "../rules/engine";
-import { allyConflict, assessRelations, onlyTreatyPartners, quietRounds, relationValue, roundsSince, sharesVisionWith, type RelationReport } from "../rules/relations";
-import type { Action } from "../types";
+import { allyConflict, assessRelations, grantsPassage, onlyTreatyPartners, quietRounds, relationValue, roundsSince, sharesVisionWith, type RelationReport } from "../rules/relations";
+import type { Action, Unit } from "../types";
 import type { Knowledge } from "./knowledge";
+import { priorities } from "./trainedPriorities";
 import { navigationField } from "./navigation";
 
 function underSiege(k: Knowledge, other: number) {
@@ -54,6 +55,8 @@ function peaceInterest(k: Knowledge, id: number, opinion: RelationReport, replyi
     - (dispute === "attack" || dispute === "capture" ? 17 : alignedAgainstUs && !common ? 11 : 0)
     - (allies * 4) - (close && !secondFront ? 12 : 0);
   if (s.options.mode === "score") interest += 4;
+  if (common || (quietRounds(s, p.id, id) >= 4 && roundsSince(s, memory?.metRound) >= 3 &&
+    (embassy || opinion.value >= 54))) interest += priorities.envoy * .4;
   if (replying && s.options.difficulty === "easy") interest += 9;
   return interest;
 }
@@ -114,7 +117,16 @@ export function reconsiderPeace(k: Knowledge): Action | undefined {
   const id = candidates[0], abroad = stationed(id);
   // In a conquest endgame, bring the army home before ending the truce.
   // Re-evaluate after each legal move so the same exit cannot be used twice.
-  for (const u of abroad) {
+  const withdraw = withdrawal(k, id, abroad);
+  if (withdraw) return withdraw;
+  // Wait for a moving column, but do not stall forever for a trapped unit.
+  if (abroad.some(u => u.moved)) return;
+  return { type: "BREAK_PEACE", targetPlayer: id };
+}
+
+function withdrawal(k: Knowledge, id: number, units: Unit[]): Action | undefined {
+  const s = k.view;
+  for (const u of units) {
     const moves = getReachableTiles(s, u.id).filter(to => !k.occupants.has(to));
     if (!moves.length) continue;
     const exit = moves.find(to => s.tiles[to].owner !== id);
@@ -123,10 +135,42 @@ export function reconsiderPeace(k: Knowledge): Action | undefined {
     const here = route.get(u.y * s.options.size + u.x) ?? Infinity;
     const next = moves.filter(to => (route.get(to) ?? Infinity) < here).sort((a,b) => route.get(a)! - route.get(b)!);
     if (next.length) return { type: "MOVE", unitId: u.id, to: next[0] };
+    // Under a closed border the engine itself limits movement to a
+    // retreat. A partial survey may omit the final exit from our field.
+    if (!grantsPassage(s, id, k.player)) return { type: "MOVE", unitId: u.id, to: moves[0] };
   }
-  // Wait for a moving column, but do not stall forever for a trapped unit.
-  if (abroad.some(u => u.moved)) return;
-  return { type: "BREAK_PEACE", targetPlayer: id };
+}
+
+export function leaveClosedBorders(k: Knowledge): Action | undefined {
+  const s = k.view, p = s.players[k.player];
+  for (const id of p.peaceWith) {
+    if (grantsPassage(s, id, p.id)) continue;
+    const abroad = k.own.filter(u => s.tiles[u.y * s.options.size + u.x].owner === id);
+    const exit = withdrawal(k, id, abroad);
+    if (exit) return exit;
+  }
+}
+
+/** An open border is normal between partners. Disagreeing over sight or
+ * receiving a closure from the other side is not a reason to retaliate. */
+export function passageOrders(k: Knowledge): Action[] {
+  const s = k.view, p = s.players[k.player], orders: Action[] = [];
+  if (!p.isAI || !p.peaceWith.length) return orders;
+  const allies = p.peaceWith.filter(id => !s.players[id].eliminated);
+  const age = (id: number) => roundsSince(s, p.relations?.[id]?.signedOn);
+  const stationed = (id: number) => k.own.filter(u => s.tiles[u.y * s.options.size + u.x].owner === id).length;
+  const rival = onlyTreatyPartners(s, p) ? allies.filter(id => age(id) >= 4)
+    .sort((a,b) => stationed(a) - stationed(b) || relationValue(p,a) - relationValue(p,b) || a-b)[0] : undefined;
+  for (const id of allies) {
+    const open = grantsPassage(s, p.id, id), trust = relationValue(p, id);
+    const dispute = allyConflict(s, p.id, id);
+    const breach = dispute === "annexation" || (dispute === "capture" && trust < 65);
+    const enabled = id !== rival && !breach && (age(id) < 2 || trust >= (open ? 40 : 52));
+    if (enabled === open) continue;
+    const action = { type: "SET_PASSAGE", targetPlayer: id, enabled } as const;
+    if (canApplyAction(s, action)) orders.push(action);
+  }
+  return orders;
 }
 
 /** Only grant our own sight. The partner can independently keep theirs private. */
@@ -179,7 +223,7 @@ export function embassyPartners(k: Knowledge) {
     if (dispute === "annexation" || dispute === "capture" || dispute === "attack") return [];
     if (p.technologies.includes("diplomacy") &&
       k.cities.some(c => c.capitalOf === id && c.owner !== id)) return [];
-    const score = (ally ? 79 : 40) + (value - 50) * .6 + (incoming ? 9 : 0) +
+    const score = priorities.envoy + (ally ? 79 : 40) + (value - 50) * .6 + (incoming ? 9 : 0) +
       (q.peaceOffers.includes(p.id) ? 9 : 0);
     return [{ id, score, income: ally ? 4 : 2 }];
   }).sort((a,b) => b.score - a.score || a.id - b.id);

@@ -5,6 +5,10 @@ import {
   type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial,
 } from "three";
 import type { GameState, PopulationGain } from "../game/types";
+import { isUnitVisible } from "../game/rules/engine";
+import { cityLotOffset } from "../nations/_shared/danubian/cities";
+import { cityLayoutSeed } from "../nations/models";
+import { occupiedLayout } from "./boardStyle";
 import { getPopulationFlights } from "../store/populationPlayback";
 import { usePlates } from "./worldModels";
 import { anchor, pitch, bearing } from "./atlas/plates";
@@ -36,7 +40,8 @@ function makeCue(
   game: GameState, gain: PopulationGain, offset: number, index: number, clock: number, id: number,
 ): FlightCue {
   const source = game.tiles[gain.source.tileId], city = game.tiles[gain.cityTileId];
-  const level = game.cities.find(item => item.id === gain.cityId)?.level ?? 1;
+  const settlement = game.cities.find(item => item.id === gain.cityId);
+  const level = settlement?.level ?? 1;
   const { launch, flight, distance } = flightTiming(game, gain, index);
   const art = flightArt(gain.source);
   const pivot = art.kind==="resource"
@@ -53,10 +58,13 @@ function makeCue(
   }
   // City rewards start at the near side of their own square and spring into the roofline.
   if (source.id === city.id) from.add(new Vector3(0.28, 0.08, 0.25));
+  const lot = cityLotOffset(cityLayoutSeed(game.options.seed, city), level, (settlement?.defenseBonus ?? 0) > 0);
+  const shift = game.units.some(u => u.x === city.x && u.y === city.y && isUnitVisible(game, u, 0))
+    ? occupiedLayout(city).x : 0;
   const to = new Vector3(
-    city.x - offset - .09,
+    city.x - offset + shift + lot.x * BOARD_FACILITY_SCALE,
     terrainHeight(city) + terrainCapOffset + cityRoofHeight(level) * BOARD_FACILITY_SCALE + .045,
-    city.y - offset - .09,
+    city.y - offset + shift + lot.z * BOARD_FACILITY_SCALE,
   );
   return {
     id, startedAt: clock + launch * 1000, from, to, pivot, duration: flight,

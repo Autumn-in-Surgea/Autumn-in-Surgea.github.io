@@ -1,7 +1,7 @@
 import { UNITS } from "../data/config";
 import { distance, neighbors } from "../map/generate";
 import { hashSeed } from "../map/random";
-import { applyAction, getAttackTargets, getReachableTiles, getUnitVision, movementCost, previewCombat } from "../rules/engine";
+import { applyAction, getAttackTargets, getReachableTiles, getVisibleResource, getUnitVision, movementCost, previewCombat } from "../rules/engine";
 import type { Action, City, GameState, Unit } from "../types";
 import { expanding, incomingDamage, nearPartner, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
 import { extraCaptureIncome, reserveForDelivery } from "./navigation";
@@ -116,6 +116,9 @@ export function chooseMove(
     c.owner === null && !k.occupants.has(c.y * s.options.size + c.x) &&
     distance(u, c) <= 4 && !k.own.some(other => !other.upkeep && other.capturedTurn === null &&
       distance(other,c) < distance(u,c)));
+  const collecting = definition.skills.includes("water") && s.players[k.player].technologies.includes("navigation");
+  const patients = definition.skills.includes("heal") ? k.own.filter(ally =>
+    ally.id !== u.id && ally.hp < ally.maxHp && distance(ally, u) <= 3) : [];
   const candidateScores: { to: number; score: number; risk: number; opportunity: number }[] = [];
   for (const id of moves) {
     // This evaluator only scores the mover. Avoid spending another unit's
@@ -165,6 +168,16 @@ export function chooseMove(
       if (defending) score -= 100;
     }
     if (profile.coordinated) {
+      if (!guard && risk < u.hp / 2) {
+        if (collecting && k.visible.has(id) && getVisibleResource(s, t, k.player) === "starfish") score += 22;
+        // A critically injured unit can warrant one turn away from the
+        // front. A minor scratch does not justify reversing the march.
+        if (patients.length) score += Math.min(28, patients.reduce((sum, ally) =>
+          distance(ally, t) <= 1 ? sum + 9 + Math.min(12, (ally.maxHp - ally.hp) * 2) : sum, 0));
+        if (definition.skills.includes("infiltrate") && u.hiddenAtTurnStart && k.cities.some(c =>
+          c.owner !== null && c.owner !== k.player && !s.players[k.player].peaceWith.includes(c.owner) &&
+          !k.restrained.has(c.owner) && c.infiltratedRound === null && distance(t, c) <= 1)) score += 28;
+      }
       if (clearQueue) score += 25;
       if (city?.owner === u.owner && reserveForDelivery(s,k,city)) score -= 25;
       if (!guard && city?.owner === u.owner && !threats.cityPressure.has(city.id))

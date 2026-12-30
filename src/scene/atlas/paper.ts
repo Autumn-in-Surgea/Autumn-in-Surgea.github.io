@@ -7,6 +7,8 @@ export const paperSides = new MeshBasicMaterial({toneMapped:false});
 export const paperSurface = new ShaderMaterial({
   toneMapped: false,
   vertexShader: `
+    attribute float joins;
+    varying vec4 sharedSide;
     varying vec2 paper;
     varying vec3 tint;
     varying float face;
@@ -17,10 +19,12 @@ export const paperSurface = new ShaderMaterial({
       tint = instanceColor;
       face = normal.y;
       tile = position.xz;
+      sharedSide = mod(floor(joins / vec4(1.,2.,4.,8.)),2.);
       gl_Position = projectionMatrix * modelViewMatrix * p;
     }
   `,
   fragmentShader: `
+    varying vec4 sharedSide;
     varying vec2 paper;
     varying vec3 tint;
     varying float face;
@@ -43,6 +47,11 @@ export const paperSurface = new ShaderMaterial({
       float fibre = (noise(paper*vec2(29.,65.))-.5)*(1.-smoothstep(.009,.023,scale));
       float edge = max(abs(tile.x),abs(tile.y));
       float ruled = smoothstep(.5-max(.006,scale),.5,edge);
+      vec2 same = mix(sharedSide.zw, sharedSide.xy, step(vec2(0.),tile));
+      float sharedEdge = mix(same.y,same.x,step(abs(tile.y),abs(tile.x)));
+      // Let the wash run through a bank of the same terrain. Keep a faint
+      // registration mark at the corners to retain the picking grid.
+      ruled *= 1. - sharedEdge * .87 * (1. - smoothstep(.38,.5,min(abs(tile.x),abs(tile.y))));
       vec3 result = tint*(1.+(soft-.5)*.135+(spread-.5)*.042+fibre*.068-ruled*.06);
       if (tint.b > tint.r*1.38) {
         float swell = paper.y*13. + soft*2.9 + sin(4.*paper.x)*.65;

@@ -14,27 +14,35 @@ export function isProcessor(id: BuildingId | null): id is keyof typeof PROCESSOR
   return id !== null && Object.hasOwn(PROCESSOR_SOURCES, id);
 }
 
-export function getBuildingLevel(s: GameState, tile: Tile): number {
+export function isIndustry(id: BuildingId | null): id is keyof typeof PROCESSOR_SOURCES | "town" {
+  return id === "town" || isProcessor(id);
+}
+
+export const processorDevelopment = (id: keyof typeof PROCESSOR_SOURCES, level: number) =>
+  level * (id === "factory" ? 2 : 1);
+
+// An empty supply chain is still a level-zero facility. The optional building
+// lets the construction preview quote the same production as the completed site.
+export function getIndustryLevel(s: GameState, tile: Tile, building = tile.building): number | undefined {
+  if (!isIndustry(building)) return;
   const adjacent = neighbors(s.tiles, s.options.size, tile).filter(
     (t) => t.owner === tile.owner,
   );
-  if (isProcessor(tile.building)) {
-    const source = PROCESSOR_SOURCES[tile.building];
+  if (isProcessor(building)) {
+    const source = PROCESSOR_SOURCES[building];
     return adjacent.filter((t) => t.building === source).length;
   }
-  if (tile.building === "town")
-    return Math.min(
-      8,
-      adjacent
-        .filter((t) => isProcessor(t.building))
-        .reduce((n, t) => n + getBuildingLevel(s, t), 0),
-    );
+  const total = adjacent.reduce((n, t) => isProcessor(t.building) ? n + getBuildingLevel(s, t) : n, 0);
+  return Math.min(8, total);
+}
+
+export function getBuildingLevel(s: GameState, tile: Tile): number {
   if (tile.building?.toLowerCase().includes("temple"))
     return Math.min(
       5,
       1 + Math.floor(Math.max(0, s.round - (tile.builtTurn ?? s.round)) / 2),
     );
-  return 1;
+  return getIndustryLevel(s, tile) ?? 1;
 }
 
 export function isCityUnderSiege(s: GameState, city: City, occupant: Unit | null = s.units.find(u => u.x === city.x && u.y === city.y) ?? null): boolean {

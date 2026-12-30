@@ -1,8 +1,9 @@
 // Shared by skyline geometry and the landing point of population tokens.
-const roofHeights = [.317, .53, .617, .716, .861, 1.23, 1.56];
-export const cityRoofHeight = (level: number) => roofHeights[Math.min(level,6)];
+const roofHeights = [.317, .53, .617, .716, .861, 1.23, 1.56, 1.69, 1.83];
+export const cityStage = (level: number) => Math.min(level, roofHeights.length - 1);
+export const cityRoofHeight = (level: number) => roofHeights[cityStage(level)];
 
-/** Development of the sculpture only. Production and temple age use game rules. */
+/** Detail of the model only. The underlying level comes from the rules. */
 export type BuildingVisualTier = 1 | 2 | 3;
 
 // Keep small silhouettes legible in all three tiers. Occupancy only affects position.
@@ -16,6 +17,12 @@ export function buildingVisualTier(cityLevel: number): BuildingVisualTier {
   if (cityLevel >= 5) return 3;
   if (cityLevel >= 3) return 2;
   return 1;
+}
+
+/** A road keeps the city's tier even where an adjacent supply chain changes. */
+export function facilityTier(cityTier: number, industryLevel: number | undefined): BuildingVisualTier {
+  if (industryLevel === undefined) return cityTier as BuildingVisualTier;
+  return industryLevel >= 6 ? 3 : industryLevel >= 3 ? 2 : 1;
 }
 
 // The top surfaces meet at these local model heights before fitting the span to its banks.

@@ -35,6 +35,24 @@ function activeTreaty(s: GameState, from: number, to: number) {
     p.peaceWith.includes(to) && q.peaceWith.includes(from);
 }
 
+/** The country owning the territory grants access to the visiting country. */
+export function grantsPassage(s: GameState, from: number, to: number): boolean {
+  return activeTreaty(s, from, to) && !s.players[from].relations?.[to]?.passageClosed;
+}
+
+export function passageError(s: GameState, from: number, to: number, enabled: boolean) {
+  if (!activeTreaty(s, from, to) || !s.players[from].metPlayers.includes(to)) return "需要双方缔结和约。";
+  if (typeof enabled !== "boolean" || grantsPassage(s, from, to) === enabled) return "请选择新的通行状态。";
+  return null;
+}
+
+export function setPassage(s: GameState, from: number, to: number, enabled: boolean) {
+  const contact = remember(s, from, to);
+  contact.passageChangedOn = s.round;
+  if (enabled) delete contact.passageClosed;
+  else contact.passageClosed = true;
+}
+
 export function sharesVisionWith(s: GameState, from: number, to: number): boolean {
   return s.players[from]?.relations?.[to]?.sharesVision === true && activeTreaty(s, from, to);
 }
@@ -50,10 +68,13 @@ export function setVisionSharing(s: GameState, from: number, to: number, enabled
   else delete s.players[from].relations?.[to]?.sharesVision;
 }
 
-/** A future treaty starts with no grants, including on the recipient's side. */
-export function revokeVisionSharing(s: GameState, a: number, b: number) {
-  setVisionSharing(s, a, b, false);
-  setVisionSharing(s, b, a, false);
+/** A new treaty starts with open borders and private sight in both directions. */
+export function resetTreatyPermissions(s: GameState, a: number, b: number) {
+  for (const contact of [remember(s, a, b), remember(s, b, a)]) {
+    delete contact.sharesVision;
+    delete contact.passageClosed;
+    delete contact.passageChangedOn;
+  }
 }
 
 export function recordHostility(s: GameState, actor: number, other: number, capture = false) {

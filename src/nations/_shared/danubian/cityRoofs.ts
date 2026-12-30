@@ -35,7 +35,7 @@ export function mansard(lot: Lot, glaze: string, low: number, high: number, acro
 
 // Ribs are fitted to the actual polygonal dome profile, including the
 // sharper flare of the northern bulb. Narrow ribs leave the base glaze intact.
-export function ribbedDome(lot: Lot, color: string, y: number, rise: number, width: number, onion = false) {
+export function ribbedDome(lot: Lot, color: string, y: number, rise: number, width: number, onion = false, ribColor = color) {
   lot.dome(color, y, rise, width, 0, 0, onion);
   if (lot.simple) return;
   const profile = domeProfile(onion);
@@ -44,7 +44,7 @@ export function ribbedDome(lot: Lot, color: string, y: number, rise: number, wid
     const point = ([r, v]: number[]): Point =>
       [width * .5 * r * Math.cos(a), y + v * rise, width * .5 * r * Math.sin(a)];
     for (let j = 1; j < profile.length; j++)
-      lot.line(color, point(profile[j - 1]), point(profile[j]), .019 * width);
+      lot.line(ribColor, point(profile[j - 1]), point(profile[j]), .019 * width);
   }
 }
 

@@ -14,6 +14,10 @@
     #root header :is(select,button) { font-size:15px; width:auto; min-height:40px; padding:4px 12px; border-radius:8px; background:#264663; color:#fff8df; border:1px solid #5b7080 }
     #root header select { padding-right:6px }
     #root button:hover { background:#3b5876 }
+    #root header[data-industry] { background:#fffdf6; color:#183f35; border-color:#c5b797 }
+    #root header[data-industry] label { color:#32584c }
+    #root header[data-industry] :is(select,button) { background:white; color:#183f35; border-color:#c5b797 }
+    #root header[data-industry] button:hover { background:#f3ecd9 }
     @media (max-width:650px) {
       #root h1 { width:100%; font-size:20px }
       #root header { gap:5px 8px }

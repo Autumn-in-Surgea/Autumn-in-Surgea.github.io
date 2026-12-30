@@ -5,6 +5,8 @@ import {
 } from "../game/rules/engine";
 import { getHeroUnitName } from "../game/story/heroes";
 import type { GameState, Tile, Unit } from "../game/types";
+import { cityLotOffset } from "../nations/_shared/danubian/cities";
+import { cityLayoutSeed } from "../nations/models";
 import { factionForOwner } from "../nations/registry";
 import { occupiedLayout, pawnOffset } from "./boardStyle";
 import { BOARD_FACILITY_SCALE, cityRoofHeight } from "./buildingVisualTier";
@@ -60,7 +62,13 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     const tile = game.tiles[tileId], unit = occupants.get(tileId);
     const top = cityRoofHeight(city.level) * BOARD_FACILITY_SCALE + .13;
     const shift = unit ? occupiedLayout(tile).x : 0;
-    const position: Anchor = [city.x - offset + shift, terrainHeight(tile) + top, city.y - offset + shift];
+    const lot = city.level >= 5
+      ? cityLotOffset(cityLayoutSeed(game.options.seed, city), city.level, city.defenseBonus > 0)
+      : { x: 0, z: 0 };
+    const position: Anchor = [
+      city.x - offset + shift + lot.x * BOARD_FACILITY_SCALE, terrainHeight(tile) + top,
+      city.y - offset + shift + lot.z * BOARD_FACILITY_SCALE,
+    ];
     const site = { tileId, cityName: city.name, position };
     if (reward) ready.push({ ...site, action: "upgrade", column: order ? -1 : undefined });
     if (order) pending.push({ ...site, action: "training", column: reward ? 1 : undefined,

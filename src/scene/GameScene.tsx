@@ -28,8 +28,12 @@ import {
 import { Overview, planOverview } from "./Overview";
 import { knownTerrainHeight, terrainCapOffset } from "./terrainElevation";
 import { TerrainInlays } from "./TerrainInlays";
+import { neighbourhood } from "./sceneryContinuity";
+import { JoinedScenery } from "./JoinedScenery";
 import { hasFieldSurface, quietSurface } from "./boardStyle";
-import { heroCaption, labelBand, planQuietLabels, quietPixelsPerTile, showBoardHealth, type Plate, type ViewBand } from "./quietLabels";
+import { heroCaption, industryPlate, labelBand, planQuietLabels, quietPixelsPerTile, showBoardHealth, type Plate, type ViewBand } from "./quietLabels";
+import { getIndustryLevel } from "../game/rules/cityEconomy";
+import { facilityTier } from "./buildingVisualTier";
 import { TerritoryBorders } from "./TerritoryBorders";
 import { CityTerritoryOutline } from "./CityTerritoryOutline";
 import { ShippingLanes } from "./ShippingLanes";
@@ -103,6 +107,8 @@ export interface GameSceneProps {
   showCityDetails?: boolean;
   showResourceHints?: boolean;
   showVision?: boolean;
+  /** Used by the local side-by-side atlas. */
+  sceneryContinuity?: boolean;
   preview?: boolean;
   editor?: {
     mode: BoardEditorMode;
@@ -447,11 +453,11 @@ const defaultLabelStyle = {
   size: 14,
 };
 const MapLabelStyle = createContext(defaultLabelStyle);
-type LabelKind = "city" | "health" | "feedback";
-const labelOrder: Record<LabelKind, number> = { city: 9, health: 10, feedback: 11 };
+type LabelKind = "city" | "industry" | "health" | "feedback";
+const labelOrder: Record<LabelKind, number> = { industry: 8, city: 9, health: 10, feedback: 11 };
 // Board labels are painted at this texture resolution per world-space tile.
 const labelPixelsPerTile = 246;
-const labelFontSize = { city: 36, health: boardNumberFontSize };
+const labelFontSize = { city: 36, industry: 30, health: boardNumberFontSize };
 const ignoreLabelRaycast = () => {};
 
 // Keep the fine strokes of small labels while still filtering minified
@@ -480,7 +486,7 @@ function paintLabel(
   const canvas = texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   const size = kind === "feedback" ? style.size * 2 : labelFontSize[kind];
-  const font = kind === "health" && !heroName ? `700 ${size}px Arial, sans-serif` : `600 ${size}px ${style.font}`;
+  const font = kind === "industry" || (kind === "health" && !heroName) ? `700 ${size}px Arial, sans-serif` : `600 ${size}px ${style.font}`;
   ctx.font = font;
   // Glyph bounds are relative to the active baseline. Measure with the drawing baseline.
   ctx.textBaseline = "alphabetic";
@@ -488,8 +494,8 @@ function paintLabel(
   const padding = kind === "city" ? 22 : kind === "health" ? 16 : 18;
   const nameWidth = heroName ? Math.ceil(ctx.measureText(heroName).width) + 14 : 0;
   const markWidth = cityMarkWidth(cityMark);
-  const titleWidth = Math.ceil(metrics.width) + padding + nameWidth + markWidth;
-  const titleHeight = size + (kind === "city" ? 8 : 16);
+  const titleWidth = kind === "industry" ? 42 : Math.ceil(metrics.width) + padding + nameWidth + markWidth;
+  const titleHeight = kind === "industry" ? 42 : size + (kind === "city" ? 8 : 16);
   const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font);
   const titleInset = detailRow?.titleInset ?? 0;
   const width = Math.ceil(Math.max(titleWidth + titleInset, detailRow?.width ?? 0));
@@ -500,7 +506,15 @@ function paintLabel(
     canvas.width = width;
     canvas.height = height;
   } else ctx.clearRect(0, 0, width, height);
-  if (heroName) {
+  if (kind === "industry") {
+    ctx.beginPath();
+    ctx.roundRect(1.5, 1.5, width - 3, height - 3, 7);
+    ctx.fillStyle = "#fff6d9";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#344e42";
+    ctx.stroke();
+  } else if (heroName) {
     ctx.beginPath();
     ctx.roundRect(1.5, 1.5, width - 3, height - 3, 12);
     ctx.fillStyle = "#102c24f2";
@@ -633,7 +647,7 @@ function Label({
       const worldPerPixel = (camera.top - camera.bottom) / (camera.zoom * size.height);
       // In overview let labels shrink with the board. Editor names remain readable.
       const minimum = minimumTextPixels * (preserveLabelSize ? 1 : Math.min(1, camera.zoom / 60));
-      const fontSize = labelFontSize[kind === "health" ? "health" : "city"];
+      const fontSize = labelFontSize[kind === "feedback" ? "city" : kind];
       const scale = Math.max(1 / pixelsPerUnit, worldPerPixel * minimum / fontSize);
       labelScale.current = scale;
       sprite.current.scale.set(texture.image.width * scale, texture.image.height * scale, 1);
@@ -701,6 +715,7 @@ interface ShellBatch {
 // Cull offscreen patches on large boards and share two draws per shell geometry pair.
 const BoardTiles = memo(function BoardTiles({ game, explored, ...props }: {
   game: GameState;
+  ground?: Uint8Array;
   explored: Set<number>;
   sight?: ReadonlySet<number>;
   offset: number;
@@ -732,7 +747,8 @@ const BoardTiles = memo(function BoardTiles({ game, explored, ...props }: {
   ))}</>;
 });
 
-function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onClick, onHover }: ShellBatch & {
+function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onClick, onHover, ground }: ShellBatch & {
+  ground?: Uint8Array;
   explored: Set<number>;
   sight?: ReadonlySet<number>;
   offset: number;
@@ -741,6 +757,21 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
 }) {
   const baseRef = useRef<THREE.InstancedMesh>(null);
   const topRef = useRef<THREE.InstancedMesh>(null);
+  // An instance has four possible shared sides. The cap is otherwise
+  // identical across patches, so never put per-patch data on the prototype.
+  const surfaceMesh = useMemo(() => {
+    if (cap === fogTile) return cap;
+    const copy = cap.clone();
+    copy.setAttribute("joins", new THREE.InstancedBufferAttribute(new Uint8Array(tiles.length), 1));
+    return copy;
+  }, [cap, tiles.length]);
+  useEffect(() => () => { if (surfaceMesh !== fogTile) surfaceMesh.dispose(); }, [surfaceMesh]);
+  useLayoutEffect(() => {
+    const joins = surfaceMesh.getAttribute("joins");
+    if (!joins) return;
+    for (let i = 0; i < tiles.length; ++i) joins.setX(i, ground?.[tiles[i].id] ?? 0);
+    joins.needsUpdate = true;
+  }, [surfaceMesh, tiles, ground]);
   const lastLayout = useRef<{
     tiles: Tile[]; fields?: Set<number>; explored: Set<number>; sight?: ReadonlySet<number>; offset: number;
     base: THREE.InstancedMesh; top: THREE.InstancedMesh;
@@ -813,7 +844,7 @@ function BoardPatch({ tiles, cap, plinth, fields, explored, sight, offset, onCli
       />
       <instancedMesh
         ref={topRef}
-        args={[cap, cap === fogTile ? fogMaterial : paperSurface, tiles.length]}
+        args={[surfaceMesh, cap === fogTile ? fogMaterial : paperSurface, tiles.length]}
         userData={pickData}
         receiveShadow
         onClick={click}
@@ -848,6 +879,7 @@ const TileView = memo(function TileView({
   cityAnchor,
   editor,
   checkResourceAvailability,
+  openField,
   showResourceHints,
   dimmed,
   plate,
@@ -876,6 +908,7 @@ const TileView = memo(function TileView({
   cityAnchor?: THREE.Vector2Like;
   editor: boolean;
   checkResourceAvailability: boolean;
+  openField?: boolean;
   showResourceHints: boolean;
   dimmed: boolean;
   plate?: Plate;
@@ -914,9 +947,10 @@ const TileView = memo(function TileView({
     onHover(null);
     glCursor("grab");
   };
+  const industryLevel = explored ? getIndustryLevel(game, tile) : undefined;
   const scenery = explored && renderTileScenery({
-    game, tile, occupied, city, tier, knownTiles, simple, checkResourceAvailability,
-    showResourceHints: showResourceHints && !dimmed, change, pressAt, issuedAt,
+    game, tile, occupied, city, roadTier: tier, tier: facilityTier(tier, industryLevel), knownTiles, simple, checkResourceAvailability,
+    showResourceHints: showResourceHints && !dimmed, openField, change, pressAt, issuedAt,
     surfaceY: surface + terrainCapOffset, reducedMotion,
   });
   return (
@@ -933,6 +967,11 @@ const TileView = memo(function TileView({
               {scenery}
             </CitySiegeScenery> : scenery}
           </OutsideSight.Provider>
+          {showCityNames && industryLevel !== undefined && (
+            <Label kind="industry" text={String(industryLevel)} color="#153e33"
+              opacity={dimmed ? .64 : 1} minimumTextPixels={10}
+              plate={plate ?? industryPlate(tile, occupied)} position={[0,0,0]} />
+          )}
           {showCityNames && city?.name && (
             <Label
               kind="city"
@@ -1420,6 +1459,7 @@ function World({
   showCityDetails = true,
   showResourceHints = true,
   showVision = false,
+  sceneryContinuity = true,
   preview: previewMode = false,
   editor,
   badges,
@@ -1447,6 +1487,8 @@ function World({
     [game.tiles, game.players, preview],
   );
   const sight = showVision && !preview ? visible : undefined;
+  const joins = useMemo(() => sceneryContinuity ? neighbourhood(game, explored) : undefined,
+    [game, explored, sceneryContinuity]);
   const previewingSwap = swapTargetTile !== null;
   const movable = useMemo(() => new Set(previewingSwap ? [] : reachable), [previewingSwap, reachable]);
   const availableUnits = useMemo(
@@ -1687,6 +1729,7 @@ function World({
         <group ref={boardShells} name="board-shells">
           <BoardTiles
             game={game}
+            ground={joins?.ground}
             explored={explored}
             sight={sight}
             offset={offset}
@@ -1694,6 +1737,7 @@ function World({
             onHover={setHoveredTile}
           />
         </group>
+        {joins && <JoinedScenery game={game} joins={joins} explored={explored} sight={sight} />}
         {!view.simple && <BoardWeather game={game} tileIds={view.ids} explored={explored} sight={sight} />}
         {!view.simple && <TerrainInlays game={game} tileIds={view.ids} explored={explored} sight={sight} />}
         {!preview && <ShippingLanes game={game} explored={explored} />}
@@ -1715,6 +1759,7 @@ function World({
               key={tile.id}
               tile={tile}
               knownTiles={explored}
+              openField={tile.building === "farm" && !!joins?.objects[tile.id]}
               selected={selectedTile === tile.id || swapTargetTile === tile.id}
               pressAt={!preview && !replay && selectedTile === tile.id ? pressAt : undefined}
               reachable={movable.has(tile.id)}
@@ -1725,7 +1770,7 @@ function World({
               reducedMotion={reducedMotion}
               showCityNames={!observing && (!preview || !!editor)}
               showCityDetails={showCityDetails}
-              plate={plates?.cities.get(tile.id)}
+              plate={tile.cityId ? plates?.cities.get(tile.id) : plates?.industries.get(tile.id)}
               occupied={occupied.has(tile.id)}
               cityAnchor={tile.cityId ? cityNameplateAnchor(tile, game.options.size, occupied) : undefined}
               editor={!!editor}

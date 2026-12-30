@@ -6,20 +6,33 @@
   <link rel="icon" href="data:,">
   <style>
     @font-face { font-family: Han; src: url("../../src/assets/fonts/source-han-serif-sc.woff2"); font-weight: 400 700 }
-    body { margin: 0 auto; max-width: 1580px; background: #edf2f3; color: #1c3954; font: 16px/1.5 Han,sans-serif }
-    form { display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; padding: 1rem 2rem }
-    a { color: #155889 } canvas { display: block; width: 100% }
+    body { margin: 0 auto; max-width: 1500px; background: #fffefa; color: #173c39; font: 15px/1.5 Han,sans-serif }
+    form { display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:1rem 2rem;border-bottom:1px solid #e4dfd0 }
+    select,button,input {font:inherit;color:inherit; background:#fff; border:1px solid #c6d2ce; border-radius:5px; padding:.25rem .55rem; accent-color:#235b53 }
+    button,select {cursor:pointer} button{background:#174e45;color:white}
+    label{white-space:nowrap} label:has(:disabled){opacity:.4} a{color:#17644c;margin-left:auto}
+    canvas { display:block;width:100%;margin:auto;max-width:1250px }
   </style>
-  <form>
-    <label>地图种子 <input id="seed" value="西陆" size="12"></label>
+  <form onsubmit="return false">
+    <select id="sheet" aria-label="图集">
+      <option value="all">村落与八级城市</option>
+      <option value="late">五国高阶城市</option>
+      <option value="study">五种城市街区</option>
+      <option value="landmarks">一至六级主楼对照</option>
+      <option value="skyline">七八级主楼对照</option>
+      <option value="town">新城的三档街区</option>
+    </select>
+    <label>级别 <select id="level"><option value="5">五级</option><option value="6" selected>六级</option><option value="7">七级</option><option value="8">八级</option></select></label>
+    <label>国家 <select id="nation"><option value="">五国对照</option></select></label>
+    <label>种子 <input id="seed" value="西陆" size="6"></label>
     <label>X <input id="x" type="number" min="0" max="79" value="5"></label>
     <label>Y <input id="y" type="number" min="0" max="79" value="5"></label>
-    <button type="button" id="next">换一处城址</button>
+    <button type="button" id="next">换城址</button>
     <label><input id="simple" type="checkbox"> 远景</label>
-    <label><input id="capital" type="checkbox" checked> 首都旗</label>
+    <label><input id="capital" type="checkbox"> 首都旗</label>
     <label><input id="walls" type="checkbox"> 城墙</label>
     <a id="download" download="cities.png">保存图集</a>
   </form>
-  <canvas aria-label="五国中立村落与一至六级城市"></canvas>
+  <canvas aria-label="五国中立村落、八级主城、新城和高阶街区"></canvas>
   <script type="module" src="./city-atlas.ts"></script>
 </html>

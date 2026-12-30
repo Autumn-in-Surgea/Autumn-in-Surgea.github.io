@@ -1,9 +1,8 @@
 import type { Miniature } from "../../../scene/miniature";
 import { colonnade, office } from "../../determia/blocks";
 import { Lot, porcelain, type Glazes } from "./cityMasonry";
-import { cityPlan } from "./cityPlan";
-import { cupola, mansard } from "./cityRoofs";
-import { courtFurniture, streetDetails } from "./streets";
+import { mansard } from "./cityRoofs";
+import { streetDetails } from "./streets";
 
 function granary(lot: Lot) {
   const { trim, dark, stone } = lot.p;
@@ -137,26 +136,21 @@ export function onPodium(lot: Lot, rise: number) {
   return new Lot(m, p, x, z, width, depth, height - rise, simple, rise);
 }
 
-export function cityBlocks(m: Miniature, p: Glazes, stage: number, seed: number, simple: boolean) {
-  // Keep the coloured bank and arcades at the centre. The surrounding
-  // offices share limestone, muted window glass and a dark cornice.
-  const street = { ...p, stone: "#f8eacf", glass: "#49657e", dark: "#37435c" };
-  const towers = stage === 6;
-  for (const { kind, x, z, width, depth, height, style } of cityPlan(seed, stage)) {
-    const lot = new Lot(m, kind === "office" ? street : p, x, z, width, depth, height, simple);
-    if (kind === "house") {
-      streetHouse(lot, stage, style);
-    } else if (kind === "office") {
-      streetHouse(onPodium(lot, height * (towers ? .36 : .47)), stage, style);
-    } else if (kind === "bank") {
-      const bank = onPodium(lot, towers ? .31 : .224);
-      if (p.country === "imperia") {
-        bank.facade(p.stone, 0, .62, .898, .921, 3, 2);
-        cupola(bank, .62, 1, towers ? p.roof : p.accent);
-      } else streetHouse(bank, stage, style);
-    } else {
-      streetHouse(onPodium(lot, towers ? .296 : .223), stage, style);
-    }
+// An open corner replaces the row of foreground towers. Keep the ornamental
+// basin and two clipped trees low enough that the entrance remains visible.
+export function plaza(m: Miniature, p: Glazes, simple: boolean, x: number, z: number, size: number) {
+  const court = new Lot(m, p, x, z, size, size, .18, simple);
+  court.course("#dfc398", 0, .061, 1);
+  court.course(porcelain, .061, .09, .88);
+  court.course(p.dark, .09, .17, .43, .43, 0, 0, "octagon");
+  court.course("#56b7ca", .17, .197, .36, .36, 0, 0, "octagon");
+  if (!simple) {
+    court.course(porcelain, .19, .48, .067);
+    court.course("#efa72f", .46, .687, .135, .135, 0, 0, "gem");
   }
-  if (stage < 5 && !simple) courtFurniture(m, p, stage);
+  for (const [tx, tz] of [[-.35, -.267], [.267, .35]]) {
+    court.course(p.stone, .089, .219, .237, .237, tx, tz);
+    court.course("#805538", .215, .563, .058, .058, tx, tz);
+    court.course("#418453", .404, .997, .292, .292, tx, tz, "crown");
+  }
 }

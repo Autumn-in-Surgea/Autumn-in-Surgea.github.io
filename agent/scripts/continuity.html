@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>西陆经略 · 地貌连片预览</title>
+  <link rel="icon" type="image/png" href="/icons/surgea-maple-favicon-32.png">
+  <link rel="stylesheet" href="../../src/styles/main.css">
+  <style>
+    #root { display:grid; height:100dvh; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); background:#fffdf7 }
+    #root > .game-scene { position:relative; grid-row:2; min-height:0; overflow:hidden }
+    #root header { display:flex; align-items:center; gap:12px; padding:11px clamp(12px, 2vw, 32px); border-bottom:1px solid #d5cebc }
+    #root h1 { margin:0 10px 0 0; font:700 20px var(--font-display); letter-spacing:.06em }
+    #root nav { display:flex; gap:4px }
+    #root button { min-height:36px; padding:5px 14px; border-radius:6px; font-weight:650; color:#32584c; background:transparent }
+    #root button:hover { background:#edf1eb }
+    #root nav button[aria-pressed=true] { color:#fffdf7; background:#18594f }
+    #root select { width:106px; min-height:36px; padding:5px 10px; border-radius:6px; color:#32584c; border:1px solid #d3dace; background:white }
+    #root small { margin-left:auto; color:#60736c; font-size:13px }
+    #root .join-choice { display:flex; gap:10px; align-items:center; border:1px solid #d3dace; background:white }
+    #root .join-choice i { border-radius:10px; width:28px; padding:3px; background:#a2b2ac }
+    #root .join-choice i::before { display:block; content:""; height:10px; width:10px; border-radius:50%; background:white }
+    #root .join-choice[aria-pressed=true] i { background:#18594f }
+    #root .join-choice[aria-pressed=true] i::before { margin-left:auto }
+    @media(max-width:1180px) { #root small { display:none } #root .join-choice { margin-left:auto } }
+    @media(max-width:960px) {
+      #root header { flex-wrap:wrap; gap:5px; padding:7px 10px }
+      #root h1 { font-size:17px; margin:0 }
+      #root nav { width:100%; order:3; gap:1px }
+      #root nav button { flex:1; min-width:0; padding-inline:2px; white-space:nowrap }
+      #root button { font-size:13px; padding:4px; min-height:34px }
+      #root select { width:82px; min-height:34px; padding:4px; font-size:13px }
+      #root .join-choice { padding:4px 8px }
+    }
+    @media(max-width:360px) {
+      #root h1 { display:none }
+      #root nav button { font-size:12px }
+    }
+  </style>
+  <div id="root"></div>
+  <script type="module" src="./continuity.tsx"></script>
+</html>

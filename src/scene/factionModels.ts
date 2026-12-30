@@ -2,6 +2,8 @@ import { Color, SRGBColorSpace } from "three";
 import type { City, Player, Tile } from "../game/types";
 import { factionForOwner, getFactionPack, getNation } from "../nations/registry";
 
+import { cityStage } from "./buildingVisualTier";
+
 export { MODEL_SETS } from "../nations/models";
 export { buildingVisualTier } from "./buildingVisualTier";
 
@@ -33,7 +35,7 @@ export function cityAppearance(players: readonly Player[], city: City, terrainVa
   return {
     modelSet: faction.modelSet,
     color: colorForOwner(players, city.owner),
-    level: city.owner === null ? 0 : Math.min(city.level, 6),
+    level: city.owner === null ? 0 : cityStage(city.level),
     capital: city.owner !== null && city.capitalOf !== null,
     walls: city.owner !== null && city.defenseBonus > 0,
   };

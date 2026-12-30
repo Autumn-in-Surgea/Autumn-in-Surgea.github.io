@@ -12,7 +12,9 @@ export function actionNotices(before: GameState, next: GameState, action: Action
   const notices: EventNotice[] = [];
   const self = before.players[0], actor = before.currentPlayer;
   if ("targetPlayer" in action) {
-    if (actor === 0) {
+    // The passage switch confirms changes inline. Incoming decisions appear
+    // in the turn bulletin, without requiring another acknowledgement.
+    if (actor === 0 && action.type !== "SET_PASSAGE") {
       const other = before.players[action.targetPlayer];
       const name = other.name;
       const message = {

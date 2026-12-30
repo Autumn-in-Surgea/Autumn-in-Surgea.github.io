@@ -183,3 +183,23 @@ describe("简明棋盘", () => {
     expect(pawnOffset(game, tile)).toBeGreaterThan(0);
   });
 });
+
+it("高楼后方的产业牌固定在本格屋顶上方，城址未知时不泄露城级", () => {
+  const game = battlefield();
+  const rear = game.tiles[2], other = game.tiles[14];
+  rear.building = "town";
+  other.building = "factory";
+  const explored = new Set([2, 13, 14]);
+  game.cities[0].level = 8;
+  for (const band of ["close", "field", "far", "overview"] as const) {
+    const labels = planQuietLabels(game, [], explored, band, null, false).industries;
+    expect(labels.get(2)?.y).toBeLessThan(-.4);
+    expect(labels.get(2)?.x).toBe(0);
+    expect(labels.get(14)?.y).toBeGreaterThan(0);
+  }
+  const garrison = addUnit(game, 0, "warrior", 2, 0);
+  const plate = planQuietLabels(game, [garrison], explored, "field", null, false).industries.get(2)!;
+  expect(plate.x).toBeLessThan(0);
+  explored.delete(13);
+  expect(planQuietLabels(game, [], explored, "field", null, false).industries.get(2)?.y).toBeGreaterThan(0);
+});

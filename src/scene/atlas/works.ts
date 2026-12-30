@@ -17,7 +17,7 @@ export function sails(p: Pen) {
 }
 
 
-export function facility(p: Pen, id: Exclude<BuildingId, "town">, color: string, tier: number, rotor: boolean, nation: NationId, portSide = -1) {
+export function facility(p: Pen, id: Exclude<BuildingId, "town">, color: string, tier: number, rotor: boolean, nation: NationId, portSide = -1, openField = false) {
   if(id==="bridge") {
     // Top-down span. BridgeSpan rotates and inclines this sheet to its two banks.
     p.path("M-17 -49H17V49H-17Z","#dfaa67",timber,2);
@@ -41,7 +41,7 @@ export function facility(p: Pen, id: Exclude<BuildingId, "town">, color: string,
     return;
   }
   switch(id) {
-    case "farm": return farm(p,color,tier,rotor);
+    case "farm": return farm(p,color,tier,rotor,openField);
     case "lumberHut": return camp(p,color,tier);
     case "mine": return mine(p,color,tier);
     case "granary": return granary(p,color,tier);
@@ -56,13 +56,16 @@ const iron:Paint=["#9db0bb",slate,"#294657"];
 const gold:Paint=["#ffe47d","#e6a52c","#b56729"];
 const stone:Paint=[paper,"#ffe4b3","#d3a06b"];
 
-function farm(p:Pen,color:string,tier:number,rotor:boolean) {
-  block(p,[0,0,0],61,61,4,["#bf8128","#a86729","#895425"]);
-  for(let i=0;i<4;i++) {
-    block(p,[0,-22.5+i*15,4],59,13,2,[i%2?"#ffd45b":"#ffbe34","#ffe189","#c28927"]);
+function farm(p:Pen,color:string,tier:number,rotor:boolean,openField:boolean) {
+  // Joined plots share one continuous planted surface below the mill.
+  if (!openField) {
+    block(p,[0,0,0],61,61,4,["#bf8128","#a86729","#895425"]);
+    for(let i=0;i<4;i++) {
+      block(p,[0,-22.5+i*15,4],59,13,2,[i%2?"#ffd45b":"#ffbe34","#ffe189","#c28927"]);
+    }
   }
   place(p,...millOrigin,millScale,()=>mill(p,tier,rotor));
-  badge(p,color,"left",[-30.5,7,5]);
+  badge(p,color,"left",openField ? [-22.5,-15,27] : [-30.5,7,5]);
   // Leave a gap around the hub. Two clusters of ears read as a field without
   // turning each furrow into a row of equally spaced marks.
   for(const [x,z,scale] of [[21,-21,.56],[21,-7,.48],[8,-1,.6],[22,7,.62],

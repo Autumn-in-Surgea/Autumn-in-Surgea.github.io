@@ -14,6 +14,24 @@ function orders(game: GameState, tileId: number, city?: City, unit?: Unit, targe
   }));
 }
 
+it("quotes the same industry level before building and in the selected tile, including a lost supply", () => {
+  const game = battlefield();
+  for (const id of [1, 2, 12]) Object.assign(game.tiles[id], { terrain: "mountain", building: "mine" });
+  const plot = 14;
+  Object.assign(game.tiles[26], { terrain: "mountain", building: "mine" });
+  expect(orders(game, plot)).toContain("工厂，5 星，3 级 · 发展度 +6");
+  game.tiles[plot].building = "factory";
+  expect(orders(game, plot)).toContain("工厂 3 级");
+  expect(orders(game, plot)).toContain("发展度</dt><dd>+6");
+  expect(orders(game, 25)).toContain("新城，5 星，3 级 · +3 星/回合");
+  game.tiles[25].building = "town";
+  expect(orders(game, 25)).toContain("新城 3 级");
+  for (const id of [1, 2, 26]) game.tiles[id].building = null;
+  expect(orders(game, plot)).toContain("工厂 0 级");
+  expect(orders(game, 25)).toContain("新城 0 级");
+  expect(orders(game, 25)).toContain("税收</dt><dd>+0 星/回合");
+});
+
 it("gives each available recruit a unique portrait in the player's national colours", () => {
   expect(new Set(Object.keys(rosterSlots))).toEqual(new Set(Object.keys(UNITS)));
   expect(Object.values(rosterSlots).sort((a,b) => a-b)).toEqual(

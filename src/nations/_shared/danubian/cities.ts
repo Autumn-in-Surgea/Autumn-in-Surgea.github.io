@@ -1,4 +1,4 @@
-import { cityRoofHeight } from "../../../scene/buildingVisualTier";
+import { cityRoofHeight, cityStage } from "../../../scene/buildingVisualTier";
 import { Miniature } from "../../../scene/miniature";
 import type { NationId } from "../../types";
 import { imperialLandmarks } from "../../imperia/landmark";
@@ -7,13 +7,27 @@ import { civicLandmark } from "../../determia/landmark";
 import { guildhall } from "../../nosta/landmark";
 import { arcades } from "../../ida/landmark";
 import { tideTower } from "../../rina/landmark";
-import { cityBlocks, onPodium } from "./cityBlocks";
+import { onPodium } from "./cityBlocks";
+import { cityBlocks, lotForPlot } from "./districts";
+import { cityPlan, type District } from "./cityPlan";
+import { skylineLandmark, skylineVariant, type SkylineStyle } from "./skylineLandmark";
+import { earlyLandmark } from "./earlyLandmarks";
+import { civicLandmarkVariant } from "./civicLandmarks";
+import { bundLandmark } from "./bundLandmarks";
 import { Lot, gilt, glazes, porcelain, type Glazes } from "./cityMasonry";
 
 const landmarks: Record<NationId, (lot: Lot, level: number) => void> = {
   imperia: (lot, level) => imperialLandmarks[level - 1](lot),
   determia: civicLandmark, nosta: guildhall, ida: arcades, rina: tideTower,
 };
+
+function landmark(lot: Lot, stage: number, style: SkylineStyle) {
+  if (stage >= 7) return skylineLandmark(lot, stage, style);
+  if (style === 0) return landmarks[lot.p.country](lot, stage);
+  if (stage <= 2) return earlyLandmark(lot, stage, style);
+  if (stage <= 4) return civicLandmarkVariant(lot, stage, style);
+  return bundLandmark(lot, stage, style);
+}
 
 function village(lot: Lot) {
   const { country, roof, stone, trim, dark } = lot.p;
@@ -65,8 +79,8 @@ function village(lot: Lot) {
 function standard(m: Miniature, p: Glazes, stage: number, height: number, simple: boolean) {
   // Stand in the rear lane, then at the crossroads between the tower blocks.
   const highRise = stage > 4;
-  const x = highRise ? -.248 : -.293;
-  const z = highRise ? -.242 : -.434;
+  const x = highRise ? -.303 : -.293;
+  const z = highRise ? -.302 : -.434;
   const shaft = highRise ? .016 : .024;
   const top = height + (highRise ? .015 : .086);
   m.part("octagon", gilt, x, top / 2, z, shaft, top, shaft);
@@ -156,37 +170,55 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
   }
 }
 
-const widths = [.64, .774, .83, .891, .946, .978, .978];
+const widths = [.64, .774, .83, .891, .946, .978, .978, .978, .978];
+
+function cityScale(stage: number, walls: boolean) {
+  return stage && walls ? Math.min(walledScale, widths[stage]) : widths[stage];
+}
+
+// The roof can be behind or to either side of the geographical tile centre.
+// Use the same footprint, including the clearance inside the rampart.
+export function cityLotOffset(layoutSeed: number, level: number, walls: boolean) {
+  const stage = cityStage(level);
+  const { x, z } = cityPlan(layoutSeed, stage).landmark;
+  const scale = cityScale(stage, walls);
+  return { x: x * scale, z: z * scale };
+}
+
 const thatch = { stone: "#ffdc9c", roof: "#b95c38", trim: "#db914c", dark: "#674044", glass: "#63393a" };
 
 type Companions = (model: Miniature, stage: number, enamel: string) => void;
 
-function city(country: NationId, color: string, level: number, capital: boolean,
-  walls: boolean, layoutSeed: number, simple: boolean, companions?: Companions) {
-  const stage = Math.min(level, 6);
+export function citySculpture(country: NationId, color: string, level: number, capital: boolean,
+  walls: boolean, layoutSeed: number, simple: boolean,
+  options?: { district?: District; skyline?: SkylineStyle; companions?: Companions }) {
+  const stage = cityStage(level);
   const m = new Miniature();
   const p = stage ? glazes(country, color) : { country, ...thatch, accent: porcelain };
   const h = cityRoofHeight(stage);
-  const lot = stage < 5 ? new Lot(m, p, -.116, -.119, .598, .54, h, simple)
-    : onPodium(new Lot(m, p, -.091, -.092, .268, .277, h, simple), stage === 5 ? .228 : .342);
-  if (stage) landmarks[country](lot, stage);
-  else village(lot);
-  if (companions) companions(m, stage, color);
-  else cityBlocks(m, p, stage, layoutSeed, simple);
+  const plan = cityPlan(layoutSeed, stage, options?.district);
+  const lot = lotForPlot(m, p, plan.landmark, simple);
+  if (stage) {
+    const main = stage === 5 || stage === 6 ? onPodium(lot, h * .21) : lot;
+    landmark(main, stage, options?.skyline ?? skylineVariant(layoutSeed, stage));
+  } else village(lot);
+  if (options?.companions) options.companions(m, stage, color);
+  // A preserved building keeps the design the site had at that earlier level.
+  else cityBlocks(lot, plan, stage, (old, past) => landmark(old, past, skylineVariant(layoutSeed, past)));
   if (stage && walls) fortifications(m, p, simple);
   if (stage && capital) standard(m, p, stage, h, simple);
   // Leave a strip outside the lots for the rampart, keeping each roof and
   // watchtower distinct without encroaching on the neighbouring square.
-  const w = stage && walls ? Math.min(walledScale, widths[stage]) : widths[stage];
+  const w = cityScale(stage, walls);
   return m.finish().scale(w, 1, w);
 }
 
 export function nationalCity(country: NationId) {
   return (color: string, level: number, capital: boolean, walls: boolean, layoutSeed = 0, simple = false) =>
-    city(country, color, level, capital, walls, layoutSeed, simple);
+    citySculpture(country, color, level, capital, walls, layoutSeed, simple);
 }
 
 export function danubianCity(color: string, level: number, capital: boolean, walls: boolean,
-  layout?: { companions: Companions }) {
-  return city("imperia", color, level, capital, walls, 0, false, layout?.companions);
+  layout?: { companions: Companions; seed?: number }) {
+  return citySculpture("imperia", color, level, capital, walls, layout?.seed ?? 0, false, layout);
 }

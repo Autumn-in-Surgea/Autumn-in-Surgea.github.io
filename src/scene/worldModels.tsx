@@ -134,32 +134,32 @@ function WindmillRotor({ tier, tileId }: { tier: BuildingVisualTier; tileId: num
   </group>;
 }
 
-function TownModel({ nation, color, tier, simple }: {
-  nation: NationId; color: string; tier: BuildingVisualTier; simple: boolean;
+function TownModel({ nation, color, tier, simple, layoutSeed }: {
+  nation: NationId; color: string; tier: BuildingVisualTier; simple: boolean; layoutSeed: number;
 }) {
   const cache = useContext(Library)!.cities;
   const material = useTerritoryMaterial();
-  const key = `town:${nation}:${color}:${tier}`;
+  const key = `town:${nation}:${color}:${tier}:${layoutSeed}`;
   const geometry = cache.get(key, simple, () =>
-    MODEL_SETS[nation].building("town", color, tier, false, false, simple));
+    MODEL_SETS[nation].building("town", color, tier, false, false, simple, layoutSeed));
   useLayoutEffect(() => cache.retain(key), [cache, key]);
   return <mesh name="town" scale={BOARD_FACILITY_SCALE} geometry={geometry} material={material} castShadow receiveShadow dispose={null} />;
 }
 
-export const BuildingModel = memo(function BuildingModel({ type,tier,players,owner,rotorTile,simple,portSide }: {
+export const BuildingModel = memo(function BuildingModel({ type,tier,players,owner,rotorTile,simple,portSide,openField,layoutSeed = 0 }: {
   simple:boolean; players:readonly Player[];owner:Tile["owner"];type:BuildingId;
-  tier:BuildingVisualTier;includeNativeStock?:boolean;rotorTile?:number;portSide?:number;
+  tier:BuildingVisualTier;includeNativeStock?:boolean;rotorTile?:number;portSide?:number;layoutSeed?:number;openField?:boolean;
 }) {
   const color = owner===null ? "#a8a48a" : boardColorForOwner(players,owner);
   const pack = owner === null ? undefined : getNation(players[owner]?.civilization);
   const nation = pack?.id ?? "imperia";
   if (type === "town") {
     const roof = pack?.color ?? (owner === null ? color : players[owner]?.color ?? color);
-    return <TownModel nation={nation} color={roof} tier={tier} simple={simple} />;
+    return <TownModel nation={nation} color={roof} tier={tier} simple={simple} layoutSeed={layoutSeed} />;
   }
   const moving = type==="farm" && rotorTile!==undefined;
   return <>
-    <Drawing art={{kind:"facility",type,tier,color,moving,nation,portSide}} />
+    <Drawing art={{kind:"facility",type,tier,color,moving,nation,portSide,openField:openField || undefined}} />
     {moving && <WindmillRotor tier={tier} tileId={rotorTile} />}
   </>;
 });

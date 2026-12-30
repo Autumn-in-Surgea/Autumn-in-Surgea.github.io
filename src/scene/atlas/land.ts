@@ -15,7 +15,7 @@ export type LandLayer = "native" | "standing" | "removed" | "worked" | "develope
 
 const bark:Paint=["#ebbe71","#945935","#603b2a"];
 
-function tree(p:Pen,nation:NationId,accent:boolean) {
+export function tree(p:Pen,nation:NationId,accent:boolean) {
   const [shade,leaf,lit,rust,gold]=region[nation];
   shadow(p,4,-2,31,24);
   block(p,[0,0,0],5,5,19,bark,4,4);
@@ -63,7 +63,7 @@ export function woods(p:Pen,nation:NationId,layout:number,part:LandLayer,logging
   }
 }
 
-function peak(p:Pen,nation:NationId,rock=false) {
+export function peak(p:Pen,nation:NationId,rock=false) {
   const [,,,,,shade,stone,sun]=region[nation];
   const colors:Paint=[sun,stone,shade];
   const base:Point[]=[[26,8,0],[11,21,0],[-7,16,0],[-21,18,0],[-27,-4,0],[-22,-20,0],[-2,-24,0],[14,-18,0]];

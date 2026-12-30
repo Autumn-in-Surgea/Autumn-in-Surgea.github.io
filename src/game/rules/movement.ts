@@ -3,6 +3,7 @@ import { isWater, neighbors } from "../map/generate";
 import { heroMoveBonus } from "../story/heroes";
 import type { GameState, Player, Tile, Unit, UnitSkill } from "../types";
 import { holdsRoad, roadOccupier } from "./roadAccess";
+import { grantsPassage } from "./relations";
 import { isUnitVisible } from "./unitVisibility";
 
 const tileAt = (s: GameState, u: Unit) => s.tiles[u.y * s.options.size + u.x];
@@ -40,7 +41,12 @@ function hasRoadAccess(
     // actual garrison wins when both endpoints are held by different forces.
     controller = roadOccupier(s, to, owner, occupancy) ?? roadOccupier(s, from, owner, occupancy) ?? to.owner;
   }
-  return controller === owner || s.players[owner].peaceWith.includes(controller);
+  return controller === owner || grantsPassage(s, controller, owner);
+}
+
+function closedBorder(s: GameState, visitor: number, host: number | null): boolean {
+  return host !== null && host !== visitor && s.players[visitor].peaceWith.includes(host) &&
+    !grantsPassage(s, host, visitor);
 }
 
 export function movementCost(
@@ -52,6 +58,10 @@ export function movementCost(
   sightRemaining?: number,
 ): number {
   const p = s.players[u.owner];
+  // No entry, even on water or for infiltrators. A unit already inside may
+  // follow the withdrawal paths computed below, without a road discount.
+  const closed = closedBorder(s, u.owner, to.owner);
+  if (closed && (from.owner !== to.owner || to.building === "port")) return Infinity;
   if (to.terrain === "mountain" && !p.technologies.includes("climbing")) return Infinity;
   const targetCity = to.cityId
     ? s.cities.find((c) => c.id === to.cityId)
@@ -72,18 +82,26 @@ export function movementCost(
   if (isWater(to) && to.building !== "bridge") {
     if (
       to.building !== "port" ||
-      (to.owner !== u.owner && !p.peaceWith.includes(to.owner ?? -1)) ||
+      (to.owner !== u.owner && (to.owner === null || !grantsPassage(s, to.owner, u.owner))) ||
       !p.technologies.includes("fishing")
     )
       return Infinity;
     return getMovement(s, u);
   }
   if (skill(u, "creep")) return 1;
-  if (hasRoadAccess(s, u.owner, from, to, occupancy, sightRemaining)) return 0.5;
+  if (!closed && hasRoadAccess(s, u.owner, from, to, occupancy, sightRemaining)) return 0.5;
   return to.terrain === "forest" || to.terrain === "mountain"
     ? getMovement(s, u)
     : 1;
 }
+
+/** A push or automatic advance cannot be used to move deeper into a country
+ * that has closed its border. The retreat exception is for walking out. */
+export function canMoveByEffect(s: GameState, unit: Unit, to: Tile) {
+  return !closedBorder(s, unit.owner, to.owner) &&
+    Number.isFinite(movementCost(s, unit, tileAt(s, unit), to));
+}
+
 interface MovementSearch {
   start: number | null;
   reachable: number[];
@@ -108,14 +126,62 @@ export function hasMovementAllowance(unit: Unit): boolean {
  * sharing their view. Neither concealed nor hostile troops affect projection. */
 export function friendlyRoadClaims(s: GameState, owner: number): Map<number, Unit> {
   const claims = new Map<number, Unit>();
-  const allies = s.players[owner].peaceWith;
   for (const unit of s.units) {
-    if (unit.owner !== owner && !allies.includes(unit.owner)) continue;
+    if (unit.owner !== owner && !grantsPassage(s, unit.owner, owner)) continue;
     const tile = tileAt(s, unit);
     // Neutral roads cannot be captured to claim the next foreign stretch.
     if (tile.owner !== null && holdsRoad(s, tile, unit)) claims.set(tile.id, unit);
   }
   return claims;
+}
+
+/** After a partner closes its border a visitor can take multiple turns to
+ * leave. Work backwards from reachable exits, keeping equally short options.
+ * Use a chart edge only when no exit has yet been surveyed. */
+function withdrawalDistances(
+  s: GameState, unit: Unit, origin: Tile, known: ReadonlySet<number> | undefined,
+  occupancy: ReadonlyMap<number, Unit>,
+) {
+  // A landing is one-way. After disembarking there is no access to another
+  // closed port, so a coastal exit must also be reachable by the passenger.
+  const passenger = unit.carried && { ...unit, type: unit.carried.type };
+  const travelerAt = (at: Tile) => passenger && !isWater(at) ? passenger : unit;
+  const inside = [origin], seen = new Set([origin.id]);
+  const exits: Tile[] = [], frontier: Tile[] = [];
+  for (const tile of inside) {
+    let exit = false, edge = false;
+    const traveler = travelerAt(tile);
+    for (const next of neighbors(s.tiles, s.options.size, tile)) {
+      if (seen.has(next.id)) continue;
+      if (known && !known.has(next.id)) { edge = true; continue; }
+      const step = movementCost(s, traveler, tile, next, occupancy);
+      if (!Number.isFinite(step)) continue;
+      const guard = occupancy.get(next.id);
+      const occupied = guard && isUnitVisible(s, guard, unit.owner);
+      if (next.owner !== origin.owner) {
+        if (!occupied) exit = true;
+        continue;
+      }
+      if (occupied && (step >= getMovement(s, traveler) ||
+          (guard.owner !== unit.owner && !s.players[unit.owner].peaceWith.includes(guard.owner) &&
+            !skill(traveler, "creep")))) continue;
+      seen.add(next.id);
+      inside.push(next);
+    }
+    if (exit) exits.push(tile);
+    else if (edge) frontier.push(tile);
+  }
+  const queue = exits.length ? exits : frontier;
+  const distance = new Map(queue.map(tile => [tile.id, 0]));
+  for (const tile of queue) {
+    for (const next of neighbors(s.tiles, s.options.size, tile)) {
+      if (!seen.has(next.id) || distance.has(next.id) ||
+          !Number.isFinite(movementCost(s, travelerAt(next), next, tile, occupancy))) continue;
+      distance.set(next.id, distance.get(tile.id)! + 1);
+      queue.push(next);
+    }
+  }
+  return distance;
 }
 
 /** Shared weighted search for movement highlighting, sight and animation routes. */
@@ -132,6 +198,10 @@ export function searchMovement(
   if (!u || (!sight && (u.owner !== s.currentPlayer || s.status !== "playing" || !hasMovementAllowance(u)))) return empty;
   const { known, occupancy } = index ?? movementIndex(s, s.players[u.owner]);
   const origin = tileAt(s, u);
+  // A guard can force a different exit. Ideal sight must include alternate
+  // retreat routes through charted terrain without inspecting hidden units.
+  const withdrawal = !sight && closedBorder(s, u.owner, origin.owner)
+    ? withdrawalDistances(s, u, origin, known, occupancy) : undefined;
   const afloat = travelsByWater(u, origin);
   const budget = getMovement(s, u),
     start = origin.id,
@@ -161,6 +231,8 @@ export function searchMovement(
       continue;
     for (const to of neighbors(s.tiles, s.options.size, from)) {
       if (known && !known.has(to.id)) continue;
+      if (withdrawal && to.owner === origin.owner &&
+          (withdrawal.get(to.id) ?? Infinity) >= (withdrawal.get(id) ?? 0)) continue;
       const occupant = sight ? undefined : occupancy.get(to.id);
       const friendly = occupant?.owner === u.owner;
       const occupied = occupant && isUnitVisible(s, occupant, u.owner);
@@ -184,7 +256,7 @@ export function searchMovement(
       if (cost < budget) queue.push(to.id);
       // Occupancy does not stop a route through a friendly unit. Ending there
       // is a swap only if both participants can make the direct step.
-      const canSwap = friendly && id === start && hasMovementAllowance(occupant) &&
+      const canSwap = friendly && !withdrawal && id === start && hasMovementAllowance(occupant) &&
         movementCost(s, occupant, to, origin, occupancy) <= getMovement(s, occupant);
       // Invisible soldiers cannot disclose themselves by changing a route
       // or projecting control. An actual move may never finish on one.

@@ -27,10 +27,10 @@
 | 陆军 | `land.ts` 按 `SOLE_Y` 对齐地面，组装炮兵。`equipment.ts` 定义步兵持物、握点和弹道起点。`cavalry.ts` 装配轻骑兵的马刀及翼骑兵（`knight`）的羽翼与骑枪。`infantryTank.ts` 装配近卫装甲师（`giant`）的步兵坦克和车长。 |
 | 棋盘显示 | [unitMetrics.ts](../scene/unitMetrics.ts) 统一尺寸，[unitModels.tsx](../scene/unitModels.tsx) 将兵人和舰船缩至 0.9 倍。[UnitShadow.tsx](../scene/UnitShadow.tsx) 批量绘制陆地单位的贴地软阴影。 |
 | 舰船 | `_shared/pawns/fleet.ts` 装配七种船型。各国 `fleet.ts` 提供旗帜 `pennant` 和甲板建筑 `deckhouse`。 |
-| 城市 | 各国 `landmark.ts` 定义主楼。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityPlan.ts` 根据地图种子、城址与等级分配地块和楼型，`cityBlocks.ts` 搭建街区，`cityMasonry.ts` 提供共用构件与配色。[狄忒弥亚街楼](determia/blocks.ts)另含仓库、门楼和角楼。七级起沿用六级外观。 |
-| 设施 | [works.ts](../scene/atlas/works.ts) 绘制工场、农场、采掘与水工设施，风叶独立旋转。[civic.ts](../scene/atlas/civic.ts) 绘制神庙和公共台座。[wonders.ts](../scene/atlas/wonders.ts) 根据所有者绘制七类任务奇观。设施沿用城市 1、3、5 级三档。 |
-| 新城 | [satellite.ts](./_shared/danubian/satellite.ts) 复用城市的 `streetHouse` 和国别釉色，沿着广场逐栋扩建。 |
-| 地貌 | [terrainColors.ts](terrainColors.ts) 管理格面颜色。[land.ts](../scene/atlas/land.ts) 根据原生地区、布局和施工状态绘制树木及山脊。[goods.ts](../scene/atlas/goods.ts) 负责六种物产及采集图层。 |
+| 城市 | 各国 `landmark.ts` 保留一至六级原款。[一、二级](./_shared/danubian/earlyLandmarks.ts)、[三、四级](./_shared/danubian/civicLandmarks.ts)、[五、六级](./_shared/danubian/bundLandmarks.ts)每级另增两种，详见[同城址主楼对照](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=landmarks)。[\_shared/danubian/](./_shared/danubian/) 的 `cities.ts` 组合村落、主楼、首都旗与城墙，`cityPlan.ts` 根据地图种子、城址与等级分配地块和楼型，`cityBlocks.ts` 搭建街区，`cityMasonry.ts` 提供共用构件与配色。[狄忒弥亚街楼](determia/blocks.ts)另含仓库、门楼和角楼。[districts.ts](./_shared/danubian/districts.ts) 在五级起搭建仪典广场、双塔商埠、新旧街巷、花园会馆或中央车站。[skylineLandmark.ts](./_shared/danubian/skylineLandmark.ts) 为七、八级各提供三款老纽约风格主楼，按城址种子和外观等级单独抽取。九级起沿用八级外观。 |
+| 设施 | [works.ts](../scene/atlas/works.ts) 绘制工场、农场、采掘与水工设施，风叶独立旋转。[civic.ts](../scene/atlas/civic.ts) 绘制神庙和公共台座。[wonders.ts](../scene/atlas/wonders.ts) 根据所有者绘制七类任务奇观。谷仓、工厂和新城在自身 0、3、6 级换档，其他设施沿用城市 1、3、5 级三档。 |
+| 新城 | [satellite.ts](./_shared/danubian/satellite.ts) 复用城市的 `streetHouse` 和国别釉色，种子与城址决定街口、主店、店屋开间和屋顶，升档沿着广场逐栋扩建。 |
+| 地貌 | [terrainColors.ts](terrainColors.ts) 管理格面颜色。[land.ts](../scene/atlas/land.ts) 根据原生地区、布局和施工状态绘制树木及山脊。[goods.ts](../scene/atlas/goods.ts) 负责六种物产及采集图层。[continuity.ts](../scene/atlas/continuity.ts) 绘制同类地块的衔接细节，[JoinedScenery](../scene/JoinedScenery.tsx) 批量绘制共边。 |
 
 ## 徽记、肖像与图集
 

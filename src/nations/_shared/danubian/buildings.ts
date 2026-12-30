@@ -14,8 +14,8 @@ import { bridge, port } from "./waterworks";
 export { mineOreSculpture } from "./workyards";
 
 export function nationalBuilding(nation: NationId) {
-  return (type: BuildingId, color: string, stage: BuildingVisualTier, includeNativeStock = true, splitRotor = false, simple = false) => {
-    if (type === "town") return satellite(nation, color, stage, simple);
+  return (type: BuildingId, color: string, stage: BuildingVisualTier, includeNativeStock = true, splitRotor = false, simple = false, layoutSeed = 0) => {
+    if (type === "town") return satellite(nation, color, stage, simple, layoutSeed);
     const site = { m: new Miniature(), nation, coat: color, tier: stage, simple };
     // The live scene animates stock separately. Static previews include it in tile space.
     if (includeNativeStock && type === "farm") addWheat(site.m, simple, 0, true);

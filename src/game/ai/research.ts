@@ -1,4 +1,4 @@
-import { isProcessor, populationNeeded } from "../rules/cityEconomy";
+import { isProcessor, populationNeeded, processorDevelopment } from "../rules/cityEconomy";
 import { BUILDINGS, LOGGING_YIELDS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
@@ -72,8 +72,8 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
       const b = BUILDINGS[id];
       if (!b.terrain.includes(plot.terrain) || (b.resource && b.resource !== resource)) continue;
       if (b.unique && city.territory.some((tileId) => s.tiles[tileId].building === id)) continue;
-      const producer = isProcessor(id) ? PROCESSOR_SOURCES[id] : null;
-      const population = producer ? adjacent.filter((t) => t.building === producer).length * (id === "factory" ? 2 : 1) : b.population;
+      const population = isProcessor(id) ? processorDevelopment(id,
+        adjacent.filter(t => t.building === PROCESSOR_SOURCES[id]).length) : b.population;
       if (!population) continue;
       const project = { tech: b.tech!, cost: b.cost, population };
       const key = `${city.id}:${id}`;

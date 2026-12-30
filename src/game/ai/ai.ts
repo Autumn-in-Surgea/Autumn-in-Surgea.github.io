@@ -8,7 +8,7 @@ import {
 import type { Action, GameState, Unit } from "../types";
 import { bestAssault } from "./assault";
 import { roadLink } from "./development";
-import { proposePeace, reconsiderPeace, respondToPeace, visionSharingOrders } from "./diplomacy";
+import { leaveClosedBorders, passageOrders, proposePeace, reconsiderPeace, respondToPeace, visionSharingOrders } from "./diplomacy";
 import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
 import { buildThreatMap, expanding, incomingDamage, observe } from "./knowledge";
 import { captureIncome, defensiveOrders, navigationField } from "./navigation";
@@ -37,7 +37,8 @@ export function chooseAiAction(s: GameState): Action {
     if (decision) return decision;
   }
   const knowledge = observe(s), profile = AI_PROFILES[s.options.difficulty];
-  return respondToPeace(knowledge) ?? reconsiderPeace(knowledge) ?? visionSharingOrders(knowledge)[0] ?? proposePeace(knowledge)
+  return respondToPeace(knowledge) ?? reconsiderPeace(knowledge) ?? leaveClosedBorders(knowledge)
+    ?? passageOrders(knowledge)[0] ?? visionSharingOrders(knowledge)[0] ?? proposePeace(knowledge)
     ?? chooseEconomic(s, knowledge, buildThreatMap(s, knowledge, profile.coordinated), profile)
     ?? { type: "END_TURN" };
 }
@@ -118,6 +119,13 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   while (active() && s.players[player].peaceOffers.length) {
     const response = respondToPeace(k);
     if (!response || !perform(response, "diplomacy")) break;
+  }
+  while (active()) {
+    const withdraw = leaveClosedBorders(k);
+    if (!withdraw || !perform(withdraw)) break;
+  }
+  if (active()) for (const order of passageOrders(k)) {
+    if (!perform(order, "diplomacy")) break;
   }
   if (active()) for (const order of visionSharingOrders(k)) {
     if (!perform(order, "diplomacy")) break;
@@ -203,8 +211,10 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         return perform({ type: "HEAL_OTHERS", unitId });
     }
     if (UNITS[u.type].skills.includes("infiltrate")) {
-      const city = k.cities.find((c) => c.owner !== null && c.owner !== player &&
-        !k.restrained.has(c.owner) && !s.players[player].peaceWith.includes(c.owner) && distance(c, u) <= 1);
+      const city = k.cities.filter(c => c.owner !== null && c.owner !== player &&
+        !k.restrained.has(c.owner) && distance(c, u) <= 1 &&
+        canApplyAction(k.view, { type: "INFILTRATE", unitId, cityId: c.id }))
+        .sort((a,b) => captureIncome(s, k, b) - captureIncome(s, k, a))[0];
       if (city && perform({ type: "INFILTRATE", unitId, cityId: city.id })) return true;
     }
     return false;
@@ -302,7 +312,11 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   const economicLimit = Math.min(512, Math.max(16, k.ownCities.length * 5 + Math.floor(getSpendableStars(s, player) / 8)));
   for (let i = 0; i < economicLimit && active(); i++) {
     const action = chooseEconomic(s, k, threats, profile);
-    if (!action || !perform(action, action.type === "EMBASSY" ? "diplomacy" : "economy")) break;
+    if (!action || (action.type === "BURN_FOREST" && diagnostics.actionCount + 2 > diagnostics.budget)) break;
+    if (!perform(action, action.type === "EMBASSY" ? "diplomacy" : "economy")) break;
+    // Reclamation is a single funded project. Never leave a bare field
+    // while the rest of the treasury is spent on unrelated purchases.
+    if (action.type === "BURN_FOREST") perform({ type: "BUILD", tileId: action.tileId, building: "farm" }, "economy");
   }
   // New contacts, an embassy or research may open a channel this turn.
   if (active() && !realign && !overture) {

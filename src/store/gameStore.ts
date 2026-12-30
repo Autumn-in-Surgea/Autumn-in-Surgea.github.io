@@ -31,6 +31,8 @@ function turnBulletin(game: GameState) {
   for (const id of p.metPlayers) {
     const q = game.players[id], contact = q.relations?.[0];
     if (!contact || q.eliminated) continue;
+    if (contact.passageChangedOn === last && p.peaceWith.includes(id))
+      messages.push(q.name + (contact.passageClosed ? "收回了通行权" : "重新允许我军通行"));
     if (contact.brokeOn === last) messages.unshift(`${q.name}解除了和约`);
     else if (contact.declinedOn === last) messages.push(`${q.name}婉拒了和平提议`);
     else if (contact.signedOn === last && p.relations?.[id]?.offeredOn === last)

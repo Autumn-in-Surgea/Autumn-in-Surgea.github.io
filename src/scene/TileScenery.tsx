@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { Box3, Group, Vector3 } from "three";
 import type { City, GameState, Tile } from "../game/types";
 import { getVisibleResource, isTerritoryResourceAvailable, isUnitVisible } from "../game/rules/engine";
+import { cityLayoutSeed } from "../nations/models";
 import type { BuildingVisualTier } from "./buildingVisualTier";
 import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
 import { portShore } from "./portLayout";
@@ -19,6 +20,7 @@ import { hasRoadModel, roadPlaybackRate, type ModelExchange, type StructureChang
 
 interface ModelProps {
   occupied?: boolean;
+  openField?: boolean;
   game: GameState;
   tile: Tile;
   city?: City;
@@ -69,7 +71,7 @@ function MakeRoom({ layout, occupied, wide, animate, children }: {
 
 function renderScenery({
   game, tile, city, tier, simple, checkResourceAvailability, showResourceHints, knownTiles, landscape, standingStock, animate, pressAt,
-  occupied = false,
+  occupied = false, openField,
 }: ModelProps & { animate: boolean; pressAt?: number; landscape?: ReactNode; standingStock?: boolean }) {
   const wide = occupied && !tile.building && !city && !!getVisibleResource(game, tile, 0) &&
     game.units.some(u => u.companionId && u.x === tile.x && u.y === tile.y && isUnitVisible(game, u, 0));
@@ -85,7 +87,9 @@ function renderScenery({
     const shore = tile.building === "port"
       ? portShore({ tile, tiles: game.tiles, size: game.options.size, explored: knownTiles }) : undefined;
     const building = <BuildingModel simple={simple} players={game.players} owner={tile.owner} type={tile.building} tier={stage}
+      layoutSeed={tile.building === "town" ? cityLayoutSeed(game.options.seed, tile) : undefined}
       portSide={shore?.side}
+      openField={openField}
       includeNativeStock={false} rotorTile={animate && tile.building === "farm" ? tile.id : undefined} />;
     if (tile.building === "bridge") return <BridgeSpan tile={tile} tiles={game.tiles}
       size={game.options.size} explored={knownTiles} tier={stage}>{building}</BridgeSpan>;
@@ -161,15 +165,16 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, spring, previou
 }
 
 export function renderTileScenery(props: ModelProps & {
+  roadTier: number;
   reducedMotion: boolean;
   change?: StructureChange;
   pressAt?: number;
   issuedAt: number;
   surfaceY: number;
 }) {
-  const { game, tile, tier, knownTiles, reducedMotion, change, issuedAt, surfaceY } = props;
+  const { game, tile, roadTier, knownTiles, reducedMotion, change, issuedAt, surfaceY } = props;
   const road = hasRoadModel(tile) && tile.building !== "port" && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
-    size={game.options.size} explored={knownTiles} tier={tier as BuildingVisualTier} />;
+    size={game.options.size} explored={knownTiles} tier={roadTier as BuildingVisualTier} />;
   const animate = !props.simple && !reducedMotion;
   const scene = renderScenery({ ...props, animate });
   const lighthouse = tile.lighthouse && (animate && props.pressAt !== undefined
@@ -201,7 +206,7 @@ export function renderTileScenery(props: ModelProps & {
     {conversion && <WorksiteTerrain tile={tile} site={conversion} part="standing" simple={props.simple} />}
     {change.road ? <Exchange phase={change.road} issuedAt={start} surfaceY={surfaceY} playbackRate={roadPlaybackRate}
       previous={oldTile.building !== "port" && <RoadInlay simple={props.simple} tile={oldTile} tiles={previousGame.tiles} size={game.options.size}
-        explored={previousExplored} tier={previousTier} />} next={road} /> : road}
+        explored={previousExplored} tier={change.previousRoadTier} />} next={road} /> : road}
     {change.scenery ? <Exchange phase={change.scenery} issuedAt={start} surfaceY={surfaceY}
       spring={animate && !!(tile.cityId || tile.building || tile.resource) && tile.building !== "bridge" && tile.building !== "port"}
       previous={renderScenery({ game: previousGame, tile: oldTile, city: previousCity, tier: previousTier,

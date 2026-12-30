@@ -28,6 +28,24 @@ beforeEach(() => {
 });
 
 describe("worker and game session coordination", () => {
+  it("announces both passage decisions in the turn bulletin without stopping AI replay", async () => {
+    const s = battlefield(), get = useGameStore.getState;
+    s.players[0].peaceWith = [1];
+    s.players[1].peaceWith = [0];
+    expect(get().importSave(serializeGame(s))).toBe(true);
+    expect(get().command({ type: "SET_PASSAGE", targetPlayer: 1, enabled: false })).toBe(true);
+    expect(get().eventNotice).toBeNull();
+    expect(get().undo()).toBe(true);
+    expect(get().game!.players[0].relations?.[1]?.passageClosed).toBeUndefined();
+    for (const enabled of [false, true]) {
+      expect(get().command({ type: "END_TURN" })).toBe(true);
+      jobs.pending.at(-1)!.resolve([{ type: "SET_PASSAGE", targetPlayer: 0, enabled }, { type: "END_TURN" }]);
+      await vi.waitFor(() => expect(get().busy).toBe(false));
+      expect(get().eventNotice).toBeNull();
+      expect(get().notice).toContain(s.players[1].name + (enabled ? "重新允许我军通行" : "收回了通行权"));
+    }
+  });
+
   it("announces a real offer after worker replay and keeps the chosen answer across saves", async () => {
     const game = battlefield();
     game.players[0].technologies = [];

@@ -1,4 +1,4 @@
-import { isCityUnderSiege, isProcessor, populationNeeded } from "../rules/cityEconomy";
+import { isCityUnderSiege, isProcessor, populationNeeded, processorDevelopment } from "../rules/cityEconomy";
 import { BUILDINGS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
@@ -7,6 +7,7 @@ import {
   getVisibleResource,
 } from "../rules/engine";
 import type { Action, City, GameState, Resource, UnitType } from "../types";
+import { priorities } from "./trainedPriorities";
 import { getArmyTarget, type AiProfile } from "./profiles";
 import { expanding, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { estimateResearch, forecastFunds, growthForecast, loggingProfit } from "./research";
@@ -209,6 +210,14 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   const availableBuildings = Object.values(BUILDINGS).filter((b) =>
     (!b.tech || p.technologies.includes(b.tech)) && b.cost <= available + futureStars);
   const timberProfit = loggingProfit(horizon);
+  const reclamationCost = 3 + BUILDINGS.farm.cost;
+  const reclamation = competitive && available >= reclamationCost && remaining >= 2 &&
+    p.technologies.includes("construction") && p.technologies.includes("farming");
+  // Connect a worked district to its customers. Count only extra income
+  // below the cap, and only neighbours the player has surveyed.
+  const supplyBonus = (level: number, adjacent: typeof tiles) =>
+    adjacent.filter(t => t.building === "town").reduce((bonus, t) =>
+      bonus + Math.min(level, Math.max(0, 8 - observableTownIncome(s, k, t))), 0) * horizon;
   for (const t of empty) {
     const c = cityByTile.get(t.id);
     if (!c) continue;
@@ -220,6 +229,14 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     const adjacentTiles = neighbors(s.tiles, s.options.size, t);
     const nearby = adjacentTiles.filter(v => k.known.has(v.id));
     const adjacent = nearby.filter(v => v.owner === p.id);
+    // Turn empty woods into farmland only for a near upgrade or an
+    // existing granary. Always harvest animals before deciding the land use.
+    if (reclamation && !localPressure && t.terrain === "forest" && !resource) {
+      const boost = adjacent.some(v => v.building === "granary");
+      if (boost || c.population + BUILDINGS.farm.population >= populationNeeded(c))
+        offer({ type: "BURN_FOREST", tileId: t.id }, growthValue(c, BUILDINGS.farm.population, reclamationCost) +
+          (boost ? 12 : 0), reclamationCost);
+    }
     for (const b of availableBuildings) {
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;
       if (b.id === "lumberHut") {
@@ -228,18 +245,26 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         if (timberProfit <= 0 || (resource === "animal" && p.technologies.includes("hunting")) ||
           threats.canOccupy.has(centre) || isCityUnderSiege(k.view, c, k.occupants.get(centre) ?? null) ||
           (localPressure > 3 && available - b.cost < 3)) continue;
-        const score = 10 + timberProfit * 6 - (underPressure ? 12 : 0) - (resource ? 16 : 0);
+        const score = 10 + timberProfit * 6 + (competitive ? priorities.timber : 0) - (underPressure ? 12 : 0) - (resource ? 16 : 0);
         offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, competitive);
         continue;
       }
-      const producer = isProcessor(b.id) ? PROCESSOR_SOURCES[b.id] : null;
-      const population = producer ? adjacent.filter(v => v.building === producer).length * (b.id === "factory" ? 2 : 1) : b.population;
+      const production = isProcessor(b.id) ? b.id : undefined;
+      const level = production ? adjacent.filter(v => v.building === PROCESSOR_SOURCES[production]).length : 0;
+      const population = production ? processorDevelopment(production, level) : b.population;
       const upgrades = population + c.population >= populationNeeded(c);
       let score = growthValue(c, population, b.cost);
+      if (competitive && production && level)
+        score += supplyBonus(level, adjacent) + priorities.industry * .25;
+      if (competitive && (b.id === "farm" || b.id === "mine")) {
+        const customers = adjacent.filter(v => v.building === (b.id === "farm" ? "granary" : "factory"));
+        if (customers.length) score += priorities.industry * .25 + 6 * customers.length;
+      }
       if (b.monument) score = 100 + population * 3 + (competitive && upgrades ? 10 : 0);
       if (b.id === "town") {
         const income = observableTownIncome(s, k, t);
-        score = income * horizon * 2 + (competitive && income ? 28 : 12);
+        if (!income) continue;
+        score = income * horizon * 2 + (competitive ? 28 + priorities.network * .3 : 12);
       }
       if (b.id === "port") {
         const cityHasPort = ports.some(port => cityByTile.get(port.id) === c);
@@ -318,6 +343,19 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     freeSpirit: s.options.mode === "score" && remaining > 6 ? 25 : 10,
     diplomacy: embassyIncome >= 4 ? 104 : embassyIncome ? 72 : 15,
   };
+  if (competitive && !scouting && secure && remaining >= 3) {
+    if (cities.some(c => c.capitalOf !== p.id && !c.connected)) techValues.roads += priorities.network;
+    if (tiles.some(t => isProcessor(t.building))) techValues.trade += priorities.network;
+    if (tiles.some(t => t.building === "farm")) techValues.construction += priorities.industry;
+    if (resources("crop")) techValues.farming += priorities.industry * .35;
+    if (forests >= 2) techValues.forestry += priorities.timber;
+    if (embassyIncome) {
+      techValues.strategy += priorities.envoy;
+      techValues.diplomacy += priorities.envoy;
+    }
+    if (naval.length && [...k.visible].some(id => getVisibleResource(s, s.tiles[id], p.id) === "starfish"))
+      techValues.navigation += priorities.coast;
+  }
   const research = forecast ? estimateResearch(s, k, threats, cityByTile, empty, budget, techValues, forecast) : undefined;
   for (const tech of TECHNOLOGIES) {
     if (p.technologies.includes(tech.id)) continue;
@@ -335,7 +373,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       offer({ type: "EMBASSY", targetPlayer: other.id }, other.score, getEmbassyCost(s, p.id), competitive);
   if (available >= 3 && p.technologies.includes("roads") && cities.length > 1) {
     const link = roadLink(s, k, competitive ? Math.max(available, fundsByTurn[1]) : available);
-    if (link) offer({ type: "ROAD", tileId: link.tileId }, competitive ? link.score : 16, 3);
+    if (link) offer({ type: "ROAD", tileId: link.tileId }, competitive ? link.score + priorities.network * .3 : 16, 3);
   }
   if (best && savingForInvestment > bestScore + 5 && best.type !== "CITY_REWARD" &&
     !(best.type === "HARVEST" && s.tiles[best.tileId].resource === "starfish")) return;

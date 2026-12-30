@@ -13,7 +13,7 @@ import { facility, sails } from "./works";
 export type Plate =
   | { kind:"forest" | "mountain"; nation:NationId; layout:number; layer:LandLayer; loggingTurns?:number }
   | { kind:"resource"; type:Resource; hint?:boolean; section?:"remaining" | "extracted" }
-  | { kind:"facility"; type:Exclude<BuildingId,"town">; nation:NationId; tier:number; color:string; moving?:boolean; portSide?:number }
+  | { kind:"facility"; type:Exclude<BuildingId,"town">; nation:NationId; tier:number; color:string; moving?:boolean; portSide?:number; openField?:boolean }
   | { kind:"token"; type:Token }
   | { kind:"rotor" | "ruin" | "lighthouse" };
 
@@ -45,7 +45,7 @@ export function paint(p: Pen, art: Plate) {
       const [x,y,fit] = placements[art.type] ?? [60,60,1];
       const scale = art.type === "factory" && art.tier === 3 ? 1.06 : fit;
       return p.at(x,y,scaleOf(art.tier)*scale,
-        ()=>facility(p,art.type,art.color,art.tier,!!art.moving,art.nation,art.portSide));
+        ()=>facility(p,art.type,art.color,art.tier,!!art.moving,art.nation,art.portSide,art.openField));
     }
     case "lighthouse": return p.at(60,60,1,()=>lighthouse(p));
     case "ruin": return p.at(60,61,.89,()=>ruin(p));

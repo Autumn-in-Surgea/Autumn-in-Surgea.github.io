@@ -1,6 +1,7 @@
 import { getVisibleResource } from "../game/rules/engine";
+import { getIndustryLevel } from "../game/rules/cityEconomy";
 import type { City, GameState, Tile } from "../game/types";
-import { buildingVisualTier, type BuildingVisualTier } from "../scene/buildingVisualTier";
+import { cityStage, buildingVisualTier, facilityTier, type BuildingVisualTier } from "../scene/buildingVisualTier";
 
 export function buildTileTiers(cities: readonly City[], tileCount: number): Uint8Array {
   const tiers = new Uint8Array(tileCount).fill(1);
@@ -21,6 +22,7 @@ export interface StructureChange {
   previousGame: GameState;
   previousCity?: City;
   previousTier: BuildingVisualTier;
+  previousRoadTier: BuildingVisualTier;
   previousExplored: ReadonlySet<number>;
   delay: number;
 }
@@ -48,7 +50,7 @@ function hasScenery(game: GameState, tile: Tile) {
 }
 
 function sameCityModel(a: City | undefined, b: City | undefined) {
-  return a?.id === b?.id && a?.owner === b?.owner && a?.level === b?.level &&
+  return a?.id === b?.id && a?.owner === b?.owner && cityStage(a?.level ?? 0) === cityStage(b?.level ?? 0) &&
     a?.capitalOf === b?.capitalOf && !!a?.defenseBonus === !!b?.defenseBonus;
 }
 
@@ -92,11 +94,12 @@ export function planStructurePlayback(before: GameState, after: GameState) {
     if (!hasRoadModel(tile) && !hasRoadModel(old) && !tile.building && !old.building) continue;
     const oldCity = old.cityId ? oldCities.get(old.cityId) : undefined;
     const newCity = tile.cityId ? newCities.get(tile.cityId) : undefined;
-    const tierChanged = oldTiers[id] !== newTiers[id];
+    const previousTier = facilityTier(oldTiers[id], getIndustryLevel(before, old));
+    const tierChanged = previousTier !== facilityTier(newTiers[id], getIndustryLevel(after, tile));
     const sceneryChanged = discovered ? hasStructure(tile) : old.building !== tile.building ||
       !sameCityModel(oldCity, newCity) || (!!tile.building && tierChanged);
     const roadChanged = discovered ? hasRoadModel(tile) : hasRoadModel(old) !== hasRoadModel(tile) ||
-      (hasRoadModel(tile) && (tierChanged || changedConnections.has(id)));
+      (hasRoadModel(tile) && (oldTiers[id] !== newTiers[id] || changedConnections.has(id)));
     if (!sceneryChanged && !roadChanged) continue;
 
     const scenery = sceneryChanged ? exchange(!discovered && hasScenery(before, old), !!hasScenery(after, tile)) : null;
@@ -104,7 +107,7 @@ export function planStructurePlayback(before: GameState, after: GameState) {
     // Let the revealing fog start to lift before a newly discovered skyline comes up.
     const delay = discovered ? 0.19 : 0;
     structures.set(id, { scenery, road, previousGame: before, previousCity: oldCity,
-      previousTier: oldTiers[id] as BuildingVisualTier, previousExplored: wasExplored, delay });
+      previousTier, previousRoadTier: oldTiers[id] as BuildingVisualTier, previousExplored: wasExplored, delay });
     structureDuration = Math.max(structureDuration,
       delay + Math.max(exchangeDuration(scenery), exchangeDuration(road) / roadPlaybackRate));
   }

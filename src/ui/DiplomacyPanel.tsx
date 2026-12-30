@@ -1,11 +1,11 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { Telescope, Building2, ChevronDown, Eye, Handshake, LockKeyhole, Mail, Swords } from "lucide-react";
+import { Telescope, Building2, ChevronDown, Eye, Handshake, LockKeyhole, Mail, Signpost, Swords } from "lucide-react";
 import {
   assessRelations, attitudeName, diplomaticStatus, getEmbassyCost, getIncomeBreakdown,
   getSpendableStars, replyTurnsLeft, validateAction,
 } from "../game";
 import type { Action, GameState, Player } from "../game";
-import { onlyTreatyPartners, relationStep, sharesVisionWith, type RelationReport } from "../game/rules/relations";
+import { grantsPassage, onlyTreatyPartners, relationStep, sharesVisionWith, type RelationReport } from "../game/rules/relations";
 import { getNation } from "../nations/registry";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
@@ -42,9 +42,13 @@ function Connections({ game, other }: { game: GameState; other: Player }) {
   const treaties = names("和平"), wars = names("交战");
   const outgoing = player.embassies.includes(other.id), incoming = other.embassies.includes(0);
   const sending = sharesVisionWith(game, 0, other.id), receiving = sharesVisionWith(game, other.id, 0);
-  if (!treaties && !wars && !outgoing && !incoming && !sending && !receiving) return null;
-  const income = (Number(outgoing) + Number(incoming)) * (player.peaceWith.includes(other.id) ? 4 : 2);
+  const peace = player.peaceWith.includes(other.id), passage = grantsPassage(game, other.id, 0);
+  if (!treaties && !wars && !outgoing && !incoming && !peace) return null;
+  const income = (Number(outgoing) + Number(incoming)) * (peace ? 4 : 2);
   return <div className="foreign-links">
+    {peace && <span data-tone={passage ? "positive" : "negative"}><Signpost aria-hidden="true" />
+      {passage ? "对方允许我军通行" : "对方已收回通行权"}
+    </span>}
     {(sending || receiving) && <span data-tone="positive"><Eye aria-hidden="true" />
       {sending && receiving ? "双方互享部队视野" : sending ? "我方已开放部队视野" : "对方已开放部队视野"}
     </span>}
@@ -66,9 +70,11 @@ export function DiplomacyRow({ game, other, busy, onCommand, report }: {
   const opinion = !other.eliminated && (report === undefined ? assessRelations(game, id).get(0) : report);
   const canAct = !busy && game.currentPlayer === 0 && game.status === "playing";
   const sharing = sharesVisionWith(game, 0, id);
+  const passage = grantsPassage(game, 0, id);
+  const togglePassage = { type: "SET_PASSAGE", targetPlayer: id, enabled: !passage } as const;
   const breakLosses = confirmBreak ? game.units.filter(u =>
     u.owner === 0 && game.tiles[u.y * game.options.size + u.x].owner === id).length : 0;
-  const button = (type: Extract<Action, { targetPlayer: number }>["type"], label: string, primary = false) => {
+  const button = (type: Exclude<Extract<Action, { targetPlayer: number }>["type"], "SET_PASSAGE">, label: string, primary = false) => {
     const action: Action = type === "SET_VISION_SHARING"
       ? { type, targetPlayer: id, enabled: !sharing }
       : { type, targetPlayer: id };
@@ -104,6 +110,14 @@ export function DiplomacyRow({ game, other, busy, onCommand, report }: {
             </span>) : <span>{opinion ? "尚在观察" : "对方尚未发现我国"}</span>}
         </div>
         <Connections game={game} other={other} />
+        {status === "和平" && !confirmBreak && <button type="button" role="switch"
+          className="setting-row treaty-passage" aria-label="给予通行权" aria-checked={passage}
+          disabled={!canAct || !!validateAction(game, togglePassage)} onClick={() => onCommand(togglePassage)}>
+          <span><strong>给予通行权</strong><small aria-live="polite">
+            {passage ? "允许对方部队过境并使用我国港口" : "已关闭边境与港口，境内盟军只能撤离"}
+          </small></span>
+          <i className={passage ? "toggle on" : "toggle"} aria-hidden="true" />
+        </button>}
         {status === "和平" && !confirmBreak && onlyTreatyPartners(game, other) && (
           <div className="break-note">对方已与所有对手停战，可能为争夺统治权而解除和约。</div>
         )}
@@ -186,9 +200,10 @@ export function DiplomacyPanel({ game, onClose, onCommand }: {
             <p>派单位探开迷雾。与邻国相遇后，可在这里查看关系、提议和平或设立使馆。</p>
           </div>}
         <details className="diplomacy-guide">
-          <summary>关系、和约、视野与使馆 <ChevronDown size={16} aria-hidden="true" /></summary>
+          <summary>和约、通行权、视野与使馆 <ChevronDown size={16} aria-hidden="true" /></summary>
           <p>数值表示对方对我国的态度。每轮取影响最大的三项，最多变化 {relationStep} 点。箭头表示按当前局势预计的变化。</p>
-          <p>研究「筑垒战术」可提议和平，答复无需科技。提议期间仍可交战，交战将撤回提议。接受后双方停战，共用道路。</p>
+          <p>研究「筑垒战术」可提议和平，答复无需科技。提议期间仍可交战，交战将撤回提议。接受后双方停战。</p>
+          <p>缔约时双方默认互给通行权，可分别收回。部队可借道、使用港口，不能进入盟国城中心。收回后，已入境的对方部队只能向边境撤离。盟军驻留不妨碍开发。</p>
           <p>和约双方可分别开放所有己方部队的实时视野。解约时自动停止共享。</p>
           <p>本轮或上轮发生敌对行动记为交战，中立时仍可互相攻击。解除和约会解散驻在对方境内的己方部队，己方现有部队本回合停止行动。</p>
           {game.options.mode === "conquest" && <p>统治模式只有一方能获胜。只剩和约伙伴时，即使关系很好，缔约满五轮后对方也可能主动解约。</p>}

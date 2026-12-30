@@ -85,6 +85,7 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
   it.each(nations)("develops the %s capital from a techless start within three peaceful rounds", civilization => {
     let s = newGame({ civilization, difficulty, quickMode: false, mapType: "continents" });
     expect(s.players[0].technologies).toEqual([]);
+    const deposits = s.tiles.map(tile => tile.resource);
     const orders = [];
     for (let round = 1; round <= 3 && s.cities[0].level === 1; round++) {
       const guard = s.units.find(u => u.owner === 0)!;
@@ -95,8 +96,11 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
       s = applyAction(result.state, { type: "END_TURN" }).state;
       expect(s.units.every(u => !u.upkeep)).toBe(true);
     }
-    expect(orders.find(a => a.type === "RESEARCH")).toMatchObject({ techId: "organization" });
-    expect(orders.filter(a => a.type === "HARVEST")).toHaveLength(2);
+    // This seed gives Ida two hunting grounds inside the capital's initial borders.
+    const hunting = civilization === "ida";
+    expect(orders.find(a => a.type === "RESEARCH")).toMatchObject({ techId: hunting ? "hunting" : "organization" });
+    const harvests = orders.flatMap(a => a.type === "HARVEST" ? [deposits[a.tileId]] : []);
+    expect(harvests).toEqual(hunting ? ["animal", "animal"] : ["fruit", "fruit"]);
     expect(s.cities[0]).toMatchObject({ level: 2, incomeBonus: 1 });
   });
 

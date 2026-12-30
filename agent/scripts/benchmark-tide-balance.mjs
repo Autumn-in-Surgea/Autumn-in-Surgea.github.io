@@ -27,6 +27,8 @@ if (numbers.length > 2 || args.filter(a => a.startsWith("--difficulty=")).length
 
 const nations = ["imperia", "determia", "nosta", "ida", "rina"];
 const terrain = ["dryland", "lakes", "continents", "archipelago", "waterworld"];
+const resourceGround = { fruit: "plain", crop: "plain", animal: "forest", ore: "mountain", fish: "shallow", starfish: "deep" };
+const localGround = { determia: "mountain", ida: "forest", rina: "shallow" };
 const eventNames = ["embassy", "monument", "peace", "capital", "clock", "localTime",
   "warning", "seaDisruption", "coastPact", "localCalendar", "betrayal", "forum", "war", "calm", "village"];
 const zeros = keys => Object.fromEntries(keys.map(k => [k, 0]));
@@ -76,6 +78,8 @@ function fairOpening(g, index) {
       assert.equal(s.cities[p.id].level, 1);
       assert.deepEqual(s.units.filter(u => u.owner === p.id).map(u => u.type), ["warrior"]);
       assert.equal(g.getSpendableStars(s, p.id), 5);
+      const accessible = g.neighbors(s.tiles, size, s.cities[p.id]).filter(t => !t.lighthouse && g.isSettlementTerrain(t));
+      assert(accessible.length >= 4, `${options.seed} ${p.civilization} 首都邻接的可通行陆地不足四格`);
       p.isAI = true;
     }
     const produce = new Set();
@@ -83,11 +87,19 @@ function fairOpening(g, index) {
       const base = map.tiles[t.id];
       assert.equal(t.lighthouse, base.lighthouse);
       assert.equal(t.ruin, base.ruin);
-      assert.equal(t.terrain, base.terrain);
-      if (t.resource === base.resource) continue;
+      if (t.resource) assert.equal(t.terrain, resourceGround[t.resource]);
+      if (t.resource === base.resource && t.terrain === base.terrain) continue;
       assert(!base.resource && t.resource && !t.ruin && !t.lighthouse && !t.cityId);
       const owner = s.players.find(p => p.civilization === t.terrainVariant);
       assert(owner && g.distance(t, s.cities[owner.id]) <= 2 && !produce.has(owner.id));
+      if (t.terrain !== base.terrain) {
+        assert(g.isSettlementTerrain(base));
+        assert.equal(t.terrain, localGround[owner.civilization]);
+        if (t.terrain === "shallow") {
+          assert.notEqual(options.mapType, "dryland");
+          assert(g.neighbors(map.tiles, size, base).some(g.isWater));
+        }
+      }
       produce.add(owner.id);
     }
     return s;

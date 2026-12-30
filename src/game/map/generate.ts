@@ -1,5 +1,5 @@
 import { DEFAULT_TERRAIN_VARIANT } from "../../nations/registry";
-import type { CivilizationId, GameOptions, Position, Resource, Terrain, Tile } from "../types";
+import type { CivilizationId, GameOptions, Position, Terrain, Tile } from "../types";
 import { openingNations } from "./openingNations";
 import { hashSeed, seededRandom, valueNoise } from "./random";
 import { createStoryMap } from "./story";
@@ -28,15 +28,86 @@ const resourceChanceScale = 0.9;
 const mountainOreChance = 0.7;
 const landRuinChance = 0.01;
 
-// Prefer local produce on existing ground. A second choice keeps inland
-// starts viable without moving coastlines or displacing the common supplies.
-const localProduce: Record<Exclude<CivilizationId,"neutral">, [Terrain, Resource][]> = {
-  imperia: [["plain", "fruit"]],
-  determia: [["mountain", "ore"], ["plain", "crop"]],
-  nosta: [["plain", "crop"]],
-  ida: [["forest", "animal"], ["plain", "fruit"]],
-  rina: [["shallow", "fish"], ["plain", "fruit"]],
-};
+function onLakeRim({ size, mapType }: GameOptions, tile: Tile) {
+  return mapType === "lakes" && (tile.x === 0 || tile.y === 0 || tile.x === size - 1 || tile.y === size - 1);
+}
+
+// Remove at most one walkable neighbour. Every exit beyond that tile must
+// still be reachable in two steps from the capital via another neighbour.
+function canReshapeExit(tiles: Tile[], options: GameOptions, center: Tile, exits: Tile[], tile: Tile) {
+  if (exits.length <= 4 || tile.terrain !== "plain" || distance(tile, center) !== 1 || onLakeRim(options, tile)) return false;
+  return neighbors(tiles, options.size, tile).every(t =>
+    !isSettlementTerrain(t) || distance(t, center) < 2 || exits.some(exit => exit !== tile && distance(t, exit) === 1));
+}
+
+// A bay extends an existing coast without turning another fishing ground
+// into deep water. The new shallow itself is always beside the capital.
+function canExtendCoast(tiles: Tile[], size: number, tile: Tile) {
+  const water = neighbors(tiles, size, tile).filter(isWater);
+  return water.length > 0 && water.every(w => neighbors(tiles, size, w).some(t => t !== tile && !isWater(t)));
+}
+
+function placeLocalProduce(tiles: Tile[], options: GameOptions, center: Tile, vacant: Tile[]) {
+  const nation = center.terrainVariant;
+  const nearby = neighbors(tiles, options.size, center);
+  const outerFirst = nation === "imperia" || nation === "nosta";
+  vacant.sort((a, b) => (outerFirst ? -1 : 1) * (distance(a, center) - distance(b, center)));
+  const find = (terrain: Terrain) => vacant.find(t => t.terrain === terrain);
+  const exits = nearby.filter(t => isSettlementTerrain(t) && !t.lighthouse);
+  const canReshape = (t: Tile) => canReshapeExit(tiles, options, center, exits, t);
+
+  switch (nation) {
+    case "determia": {
+      const mine = vacant.find(canReshape) ?? find("mountain");
+      if (mine) {
+        mine.terrain = "mountain";
+        mine.resource = "ore";
+      } else {
+        const site = find("plain") ?? find("shallow");
+        if (site) site.resource = site.terrain === "plain" ? "crop" : "fish";
+      }
+      break;
+    }
+    case "rina": {
+      const bay = vacant.find(t => canReshape(t) && canExtendCoast(tiles, options.size, t));
+      const fishery = bay ?? find("shallow");
+      if (fishery) {
+        fishery.terrain = "shallow";
+        fishery.resource = "fish";
+      } else {
+        const plain = find("plain");
+        if (plain) plain.resource = "fruit";
+      }
+      break;
+    }
+    case "ida": {
+      const grove = vacant.find(t => isSettlementTerrain(t) && !onLakeRim(options, t));
+      if (grove) {
+        grove.terrain = "forest";
+        grove.resource = "animal";
+      }
+      break;
+    }
+    case "nosta":
+    case "imperia": {
+      // Nosta favours harvests, Imperia may also receive crops or ore.
+      // Neither needs another deposit when the inner ring is already rich.
+      const harvests = nearby.filter(t => t.resource === "fruit" || t.resource === "animal" || t.resource === "fish");
+      if (harvests.length >= (nation === "nosta" ? 5 : 4)) return;
+      const site = vacant.find(t => t.terrain !== "deep" && (nation === "imperia" || t.terrain !== "mountain"));
+      if (!site) return;
+      switch (site.terrain) {
+        case "plain":
+          site.resource = nation === "imperia" && hashSeed(options.seed + ":produce:" + center.id) % 2 === 1 ? "crop" : "fruit";
+          break;
+        case "forest": site.resource = "animal"; break;
+        case "shallow": site.resource = "fish"; break;
+        case "mountain": site.resource = "ore"; break;
+      }
+    }
+  }
+}
+
 function fractalNoise(x: number, y: number, seed: number) {
   let result = 0,
     weight = 0,
@@ -504,15 +575,9 @@ export function generateMap(
     for (const [i, id] of starts.entries()) {
       const nation = nations[i];
       if (!nation) continue;
-      const land = regions.filter(t => t.terrainVariant === nation.terrainVariant &&
+      const vacant = regions.filter(t => t.terrainVariant === nation.terrainVariant &&
         !occupied.has(t.id) && !t.lighthouse && !t.ruin && !t.resource && distance(t, regions[id]) <= 2);
-      land.sort((a,b) => distance(a,regions[id]) - distance(b,regions[id]));
-      for (const [terrain, resource] of localProduce[nation.id]) {
-        const tile = land.find(t => t.terrain === terrain);
-        if (!tile) continue;
-        tile.resource = resource;
-        break;
-      }
+      placeLocalProduce(regions, options, regions[id], vacant);
     }
   }
   return { tiles: regions, starts, villages };

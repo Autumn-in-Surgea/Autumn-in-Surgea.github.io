@@ -1,5 +1,5 @@
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Check, Compass, Flag, Info, Scale, Shuffle, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Check, ChevronDown, Compass, Flag, Info, Scale, Shuffle, Zap } from "lucide-react";
 import { getTerrainColor } from "../nations/terrainColors";
 import {
   createGame, DEFAULT_OPTIONS, MAP_SIZE_CHOICES, NAVAL_UPGRADES, OPENING_PROFILES,
@@ -72,19 +72,17 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   };
   const { scenario, size, mapType, aiCount } = options;
   const seed = options.seed.trim() || openingSeed;
-  const previewSpawnMode = options.mapSettings.spawnMode === "random" ? "random" : "balanced";
-  const { landRatio, forestRatio, mountainRatio, resourceDensity, villageDensity, noiseScale } = options.mapSettings;
+  const { landRatio, forestRatio, mountainRatio, resourceDensity, villageDensity, noiseScale, spawnMode } = options.mapSettings;
   const previewOptions = useMemo<GameOptions>(() => ({
     ...DEFAULT_OPTIONS,
     scenario, civilization, size, mapType, aiCount,
     seed,
     mapSettings: {
       ...DEFAULT_OPTIONS.mapSettings,
-      landRatio, forestRatio, mountainRatio, resourceDensity, villageDensity, noiseScale,
-      spawnMode: previewSpawnMode,
+      landRatio, forestRatio, mountainRatio, resourceDensity, villageDensity, noiseScale, spawnMode,
     },
   }), [scenario, civilization, size, mapType, seed, aiCount, landRatio, forestRatio, mountainRatio,
-    resourceDensity, villageDensity, noiseScale, previewSpawnMode]);
+    resourceDensity, villageDensity, noiseScale, spawnMode]);
   // Use the actual opening so previews include capitals, developed cities, and deployed characters.
   const storyPreview = useMemo(() => story
     ? createGame({ ...previewOptions, mode: options.mode, quickMode, difficulty: options.difficulty })
@@ -93,7 +91,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
   const preview = useMemo(() => {
     if (displayedOptions.scenario !== "free") return null;
     try {
-      const map = generateMap(displayedOptions);
+      const map = generateMap(displayedOptions, { previewCustomSpawns: true });
       return {
         tiles: map.tiles,
         starts: map.starts.map(id => map.tiles[id]),
@@ -266,7 +264,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
                   )}
                   <div>
                     <h3>自定义阵营</h3>
-                    <p>留空后随机取名。可在下方为每位对手单独指定开局。</p>
+                    <p>留空随机取名。</p>
                   </div>
                 </div>
                 {factionInputs(0)}
@@ -276,8 +274,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
           {!story && <>
             <ChoiceRow label="地图大小" value={size} values={MAP_SIZE_CHOICES} render={n => n + " × " + n}
               select={size => {
-                change({ size });
-                mapChange({ customSpawns: [] });
+                change({ size, mapSettings: { ...options.mapSettings, customSpawns: [] } });
                 setSpawnIndex(0);
               }} />
             <StepRow label="地图类型" value={mapType} values={Object.keys(mapLabels) as GameOptions["mapType"][]}
@@ -346,7 +343,7 @@ export default function NewGame({ onClose }: { onClose: () => void }) {
         </section>
         {free && (
           <details className="faction-settings" open>
-            <summary><Flag size={16} />自定义对手</summary>
+            <summary><Flag size={16} />自定义对手<ChevronDown size={16} aria-hidden="true" /></summary>
             <div className="faction-inputs">
               {Array.from({ length: aiCount }, (_, i) => factionInputs(i + 1))}
             </div>
@@ -484,6 +481,7 @@ function MapPreview({
       ctx.fillStyle = getTerrainColor(t.terrainVariant, t.terrain);
       ctx.fillRect(t.x * w, t.y * w, Math.ceil(w), Math.ceil(w));
     }
+    const radius = Math.max(13, w * 0.5);
     starts.forEach((p, i) => {
       if (!p) return;
       ctx.fillStyle = i === 0 ? "#9c3925" : "#163e3b";
@@ -493,7 +491,7 @@ function MapPreview({
       ctx.arc(
         (p.x + 0.5) * w,
         (p.y + 0.5) * w,
-        Math.max(11, w * 0.55),
+        radius,
         0,
         Math.PI * 2,
       );
@@ -502,7 +500,7 @@ function MapPreview({
       ctx.fillStyle = "#fff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "bold 15px sans-serif";
+      ctx.font = `bold ${Math.round(radius * (i < 10 ? 1.35 : 1))}px sans-serif`;
       ctx.fillText(i ? String(i) : "★", (p.x + 0.5) * w, (p.y + 0.5) * w);
     });
     if (editable && precise) {

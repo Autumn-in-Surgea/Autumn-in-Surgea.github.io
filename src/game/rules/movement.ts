@@ -3,7 +3,7 @@ import { isWater, neighbors } from "../map/generate";
 import { heroMoveBonus } from "../story/heroes";
 import type { GameState, Player, Tile, Unit, UnitSkill } from "../types";
 import { holdsRoad, roadOccupier } from "./roadAccess";
-import { grantsPassage } from "./relations";
+import { grantsPassage, hostilitiesBlocked } from "./relations";
 import { isUnitVisible } from "./unitVisibility";
 
 const tileAt = (s: GameState, u: Unit) => s.tiles[u.y * s.options.size + u.x];
@@ -70,7 +70,7 @@ export function movementCost(
     targetCity?.owner !== null &&
     targetCity?.owner !== undefined &&
     targetCity.owner !== u.owner &&
-    (p.peaceWith.includes(targetCity.owner) || skill(u, "infiltrate"))
+    (hostilitiesBlocked(s, u.owner, targetCity.owner) || skill(u, "infiltrate"))
   )
     return Infinity;
   if (skill(u, "water")) {
@@ -231,6 +231,10 @@ export function searchMovement(
       continue;
     for (const to of neighbors(s.tiles, s.options.size, from)) {
       if (known && !known.has(to.id)) continue;
+      // Even the fastest road step costs half a point. Skip dominated
+      // routes before resolving control, visibility and terrain.
+      const prior = costs.get(to.id) ?? Infinity;
+      if (prior <= spent + 0.5) continue;
       if (withdrawal && to.owner === origin.owner &&
           (withdrawal.get(to.id) ?? Infinity) >= (withdrawal.get(id) ?? 0)) continue;
       const occupant = sight ? undefined : occupancy.get(to.id);
@@ -250,7 +254,7 @@ export function searchMovement(
         step >= budget
       )
         cost = budget;
-      if (cost > budget || cost >= (costs.get(to.id) ?? Infinity)) continue;
+      if (cost > budget || cost >= prior) continue;
       costs.set(to.id, cost);
       if (!sight) previous.set(to.id, id);
       if (cost < budget) queue.push(to.id);

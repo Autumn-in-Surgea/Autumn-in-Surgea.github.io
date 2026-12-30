@@ -138,11 +138,22 @@ function station(lot: Lot) {
   if (!lot.simple) gate.clock(.71, .469, .672);
 }
 
-export function cityBlocks(main: Lot, plan: CityPlan, stage: number, heritage: (lot: Lot, level: number) => void) {
+// Draw in the outsides of the peripheral lots, keeping the streets around
+// the main building open. Preserve the order of even the narrowest plots.
+function insideRampart(plot: Plot, limit: number): Plot {
+  const inner = .3, scale = (limit - inner) / (.5 - inner);
+  const fit = (v: number) => Math.abs(v) <= inner ? v : Math.sign(v) * (inner + (Math.abs(v) - inner) * scale);
+  const left = fit(plot.x - plot.width / 2), right = fit(plot.x + plot.width / 2);
+  const back = fit(plot.z - plot.depth / 2), front = fit(plot.z + plot.depth / 2);
+  return { ...plot, x: (left + right) / 2, z: (back + front) / 2, width: right - left, depth: front - back };
+}
+
+export function cityBlocks(main: Lot, plan: CityPlan, stage: number, heritage: (lot: Lot, level: number) => void,
+  limit = .5) {
   const { m, p, simple } = main;
   if (plan.district === "square") arcade(main);
   for (const plot of plan.plots) {
-    const lot = lotForPlot(m, p, plot, simple);
+    const lot = lotForPlot(m, p, limit < .5 ? insideRampart(plot, limit) : plot, simple);
     switch (plot.kind) {
       case "house": {
         if (!plan.district) streetHouse(lot, stage, plot.style);
@@ -166,5 +177,5 @@ export function cityBlocks(main: Lot, plan: CityPlan, stage: number, heritage: (
       case "station": station(lot); break;
     }
   }
-  if (!plan.district && !simple) courtFurniture(m, p, stage);
+  if (!plan.district && !simple && limit >= .5) courtFurniture(m, p, stage);
 }

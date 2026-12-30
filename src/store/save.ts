@@ -1,4 +1,5 @@
 import { HEROES } from "../game/story/heroes";
+import { adjustedPrice, tidePhases, tideMaskLimit, tideRadii, worldTide } from "../game/rules/tides";
 import { isValidCampaign } from "../game/story/campaign";
 import { STORY_OPENINGS } from "../game/story/opening";
 import { openingProfile } from "../game/map/openingNations";
@@ -13,7 +14,7 @@ import {
   LOGGING_YIELDS,
   NAVAL_UPGRADES,
   OPENING_PROFILES,
-  TECHNOLOGIES,
+  TECH_BY_ID,
   UNITS,
 } from "../game/data/config";
 import { getScore, getUnitUpkeep, isCityUnderSiege, updateConnections } from "../game/rules/engine";
@@ -25,7 +26,6 @@ const civilizationIds = new Set([
   "neutral",
   ...CIVILIZATIONS.map((civilization) => civilization.id),
 ]);
-const technologyIds = new Set(TECHNOLOGIES.map((technology) => technology.id));
 const terrains = ["plain", "forest", "mountain", "shallow", "deep"];
 const resources = ["fruit", "animal", "crop", "ore", "fish", "starfish"];
 const eventTypes = [
@@ -81,6 +81,59 @@ function indices(value: unknown, length: number): value is number[] {
     new Set(value).size === value.length
   );
 }
+function validTideOrder(price: number, base: number) {
+  // Flat one-star modifiers can still be on an order from an older save.
+  return Math.abs(price - base) <= 1 || price === adjustedPrice(base, -1) || price === adjustedPrice(base, 1);
+}
+function validTides(s: GameState): boolean {
+  const { tides, players, round, story, options } = s;
+  if (tides === undefined) return true;
+  const n = players.length;
+  const mask = (v: number) => count(v) && v < tideMaskLimit;
+  const pairs = (v: number[]) => indices(v, n * n) && v.every(k => Math.floor(k / n) < k % n);
+  const nationalFair = options.scenario === "fair" && options.civilization !== "neutral";
+  if ((!story && !nationalFair) || !tides || !Array.isArray(tides.players) || tides.players.length !== n ||
+      !mask(tides.pending) || !pairs(tides.embassies) || !pairs(tides.treaties) ||
+      (tides.ruptures !== undefined && !pairs(tides.ruptures)) ||
+      [tides.lastWonder,tides.lastResearch,tides.lastVillage].some(r=>r!==undefined && (!count(r,1) || r>=round)) ||
+      [tides.clashes,tides.previousClashes].some(n=>n!==undefined && !count(n)) ||
+      !count(tides.researchers ?? 0) || (tides.researchers ?? 0) >= (1 << n) ||
+      !indices(tides.capitals, n) || !isRecord(tides.taken) ||
+      !Object.entries(tides.taken).every(([k, owner]) => String(Number(k)) === k &&
+        count(Number(k)) && Number(k) < n && (owner === null || (count(owner) && owner < n)))) return false;
+  const pages = tides.pages;
+  if (!Array.isArray(pages) || pages.length !== Math.min(4, round + 1)) return false;
+  for (const [i, page] of pages.entries()) {
+    if (!page || page.round !== round + 2 - pages.length + i ||
+        !mask(page.main) || !mask(page.echo) || (page.round < 3 && page.main) ||
+        (page.round < 4 && page.echo) || (i > 0 && pages[i-1].main !== page.echo)) return false;
+    if (page.from === undefined) {
+      if (typeof page.breakout !== "boolean" || (page.round < 5 && page.breakout) ||
+          (i > 0 && pages[i-1].from) || page.main >= 1024 || page.echo >= 1024) return false;
+      continue;
+    }
+    if (!Array.isArray(page.from) || page.from.length !== 2 || page.breakout !== undefined ||
+        page.from.some(v => !Number.isFinite(v) || Math.round(v * 100) / 100 !== v) ||
+        Math.hypot(...page.from) > tideRadii.limit + .01) return false;
+    if (i > 0) {
+      const previous = worldTide(s, page.round - 1 - round);
+      if (page.from[0] !== previous.x || page.from[1] !== previous.y) return false;
+    } else if (page.round === 1 && page.from.some(v => v !== 0)) return false;
+  }
+  return tides.players.every((row, i) => {
+    const nation = players[i].civilization;
+    if (!row || !count(row.positiveUsed) || row.positiveUsed > 4 ||
+        !count(row.negativeUsed) || row.negativeUsed > 2 ||
+        (row.isolated !== undefined && (nation !== "determia" || !count(row.isolated, 1) ||
+          row.isolated > round || (row.isolated === round && (row.positiveUsed || row.negativeUsed)))) ||
+        !Array.isArray(row.forecasts) || row.forecasts.length > 3) return false;
+    return row.forecasts.every((f, j) => nation === "rina" && f && tidePhases.includes(f.phase) &&
+      count(f.round, Math.max(round, 3)) && f.round <= round + 2 &&
+      (options.mode !== "score" || f.round <= options.maxRounds) &&
+      (!j || row.forecasts[j-1].round < f.round));
+  });
+}
+
 function ratio(value: unknown): boolean {
   return (
     typeof value === "number" &&
@@ -104,7 +157,9 @@ function changedTile(before: Tile, after: Tile) {
   return false;
 }
 
-export function readTurnUndo(game: GameState, undo: unknown): TurnUndo {
+// The main board's cells still hold their pre-migration values at this point.
+type UndoSource = Pick<GameState, "currentPlayer" | "round" | "options"> & { tiles: readonly unknown[] };
+export function readTurnUndo(game: UndoSource, undo: unknown): TurnUndo {
   if (game.currentPlayer !== 0) return null;
   if (undo === "spent") return undo;
   if (!isRecord(undo) || !Array.isArray(undo.tiles) || undo.tiles.length > game.tiles.length ||
@@ -220,12 +275,18 @@ export function validateGameOptions(value: unknown): asserts value is GameOption
   }
 }
 
-/** Full structural/reference validation at the external JSON boundary; v1 is intentionally incompatible. */
 export function deserializeGame(raw: string): GameState {
+  return deserializeSave(raw, false).game;
+}
+
+/** Decode the envelope once. Board-only callers can skip the optional checkpoint. */
+export function deserializeSave(raw: string, includeUndo = true) {
+  // Each UTF-16 code unit needs at most three UTF-8 bytes, including an
+  // unmatched surrogate. Only large inputs need an allocated byte buffer.
   check(
     typeof raw === "string" &&
       raw.length <= MAX_SAVE_BYTES &&
-      new TextEncoder().encode(raw).byteLength <= MAX_SAVE_BYTES,
+      (raw.length * 3 <= MAX_SAVE_BYTES || new TextEncoder().encode(raw).byteLength <= MAX_SAVE_BYTES),
     "文件大小",
   );
   let parsed: unknown;
@@ -300,7 +361,7 @@ export function deserializeGame(raw: string): GameState {
     check(
       Array.isArray(player.technologies) &&
         player.technologies.every(
-          (tech) => text(tech) && technologyIds.has(tech),
+          (tech) => text(tech) && TECH_BY_ID.has(tech),
         ) &&
         new Set(player.technologies).size === player.technologies.length,
       "科技",
@@ -405,6 +466,11 @@ export function deserializeGame(raw: string): GameState {
       !players[game.winner as number].eliminated,
     "胜者",
   );
+  // Rebuild shared cells before normalizing retired buildings on the main
+  // board. Both snapshots must independently account for the old facilities.
+  const undo = includeUndo
+    ? readTurnUndo({ currentPlayer: game.currentPlayer, round, options, tiles: game.tiles }, envelope.undo)
+    : null;
   const retiredMills = new Set<number>();
   const tiles = game.tiles.map((value, id) => {
     const tile = record(value, "地块");
@@ -457,6 +523,7 @@ export function deserializeGame(raw: string): GameState {
       (tile.builtTurn === undefined ||
         (count(tile.builtTurn) && tile.builtTurn <= round)) &&
         (tile.buildingLevel === undefined || count(tile.buildingLevel)) &&
+        (tile.bridgeDevelopment === undefined || (tile.building === "bridge" && tile.bridgeDevelopment === true)) &&
         (tile.bridgeAxis === undefined || (tile.building === "bridge" && oneOf(tile.bridgeAxis, bridgeAxes))),
       "建筑状态",
     );
@@ -487,7 +554,8 @@ export function deserializeGame(raw: string): GameState {
       check(
         (order.orderedRound === undefined && order.paidStars === undefined && order.readyRound <= round + 1) ||
           (count(order.orderedRound, 1) && order.orderedRound <= round &&
-            order.readyRound > order.orderedRound && count(order.paidStars)),
+            order.readyRound > order.orderedRound && count(order.paidStars) &&
+            (!game.tides || validTideOrder(order.paidStars, UNITS[order.unitType as UnitType].cost))),
         "城市训练",
       );
     }
@@ -646,7 +714,8 @@ export function deserializeGame(raw: string): GameState {
           oneOf(order.unitType, NAVAL_UPGRADES) && count(order.orderedRound, 1) && order.orderedRound <= round &&
           count(order.readyRound, 2) && order.readyRound > order.orderedRound &&
           count(order.paidStars) &&
-          order.paidStars <= UNITS[order.unitType as NavalUpgradeType].cost,
+          (game.tides ? validTideOrder(order.paidStars, UNITS[order.unitType as NavalUpgradeType].cost) :
+            order.paidStars <= UNITS[order.unitType as NavalUpgradeType].cost),
         "舰船改装",
       );
     }
@@ -724,6 +793,7 @@ export function deserializeGame(raw: string): GameState {
         : unit.type === HEROES[id].type), "故事人物");
     characters.add(id);
   }
+  check(validTides(state), "潮汐进度");
   migrateCityLinks(state, retiredMills);
   // A chapter may have started with ports only. Preserve the old facility
   // count without changing either the works or the port baseline.
@@ -750,7 +820,7 @@ export function deserializeGame(raw: string): GameState {
     const known = new Set(player.explored);
     player.visible = player.visible.filter(id => known.has(id));
   }
-  return state;
+  return { game: state, pendingNotices: envelope.pendingNotices, undo };
 }
 
 // Older saves offered a fixed pair at each level. The permanent choice of

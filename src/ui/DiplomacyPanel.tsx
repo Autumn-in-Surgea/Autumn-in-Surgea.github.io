@@ -5,7 +5,7 @@ import {
   getSpendableStars, replyTurnsLeft, validateAction,
 } from "../game";
 import type { Action, GameState, Player } from "../game";
-import { grantsPassage, onlyTreatyPartners, sharesVisionWith, type RelationReport } from "../game/rules/relations";
+import { grantsPassage, onlyTreatyPartners, sharesVisionWith, truceBreaker, type RelationReport } from "../game/rules/relations";
 import { getNation } from "../nations/registry";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
@@ -52,6 +52,7 @@ function Decisions({ game, other, busy, onCommand }: {
   const [confirmBreak, setConfirmBreak] = useState(false);
   const player = game.players[0], id = other.id;
   const peace = player.peaceWith.includes(id);
+  const breaker = truceBreaker(game, 0, id);
   const incoming = player.peaceOffers.includes(id), outgoing = other.peaceOffers.includes(0);
   const sending = sharesVisionWith(game, 0, id), receiving = sharesVisionWith(game, id, 0);
   const passage = grantsPassage(game, 0, id), returnPassage = grantsPassage(game, id, 0);
@@ -114,7 +115,10 @@ function Decisions({ game, other, busy, onCommand }: {
         </div>
       </div>
       {confirmBreak && peace && <div role="alert" className="break-note">
-        解除和约后，现有部队本回合将停止行动。{breakLosses > 0 && `驻在对方境内的 ${breakLosses} 支部队将被解散。`}
+        解约后，现有部队本回合停止行动。双方暂时停火，下回合我方先攻。{breakLosses > 0 && `驻在对方境内的 ${breakLosses} 支部队将被解散。`}
+      </div>}
+      {breaker !== undefined && <div className="break-note">
+        解约冷却中，双方不能互相攻击或进驻对方城心。{breaker === 0 ? "我方" : "对方"}下回合先攻。
       </div>}
       <div className="resolution">
         <Building2 aria-hidden="true"/>

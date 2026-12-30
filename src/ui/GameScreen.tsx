@@ -14,6 +14,7 @@ import GameScene from "../scene/GameScene";
 import type { BadgeAction } from "../scene/ActionBadges";
 import { useGameStore } from "../store/gameStore";
 import { GameHUD } from "./GameHUD";
+import { TidePanel, useTideFilter } from "./Tides";
 import { StoryPanel } from "./StoryPanel";
 import { EventNotice } from "./EventNotice";
 import {
@@ -28,7 +29,7 @@ import SettingsPanel from "./SettingsPanel";
 import { navigationEvent, type BoardInput } from "./navigation";
 import { BoardViewMode } from "./BoardViewMode";
 
-type Panel = "input" | "tech" | "diplomacy" | "settings" | "stars" | { story: HeroId | undefined } | null;
+type Panel = "input" | "tech" | "diplomacy" | "settings" | "stars" | "tides" | { story: HeroId | undefined } | null;
 type TargetOrder = {
   action: Extract<Action, { type: "ATTACK" | "CONVERT" | "MOVE" }>;
   targetId: string;
@@ -71,6 +72,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
   const [cursor,setCursor] = useState<number|null>(null);
   const [observing,setObserving] = useState(false);
   const [fastReplay, setFastReplay] = useState(false);
+  const [tideFilter, toggleTideFilter] = useTideFilter();
   useEffect(() => { if (!aiBusy) setFastReplay(false); }, [aiBusy]);
   const [presentedResult, setPresentedResult] = useState<string | null>(null);
   const [selectionRequest, setSelectionRequest] = useState<{ id: number; trainingTile?: number }>({ id: 0 });
@@ -315,6 +317,8 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
           showCityDetails={settings.cityDetails === "map"}
           showResourceHints={!observing && settings.showResources}
           showVision={settings.showVision}
+          tideFilter={!!game.tides && tideFilter}
+          tidePaused={panel !== null || !!eventNotice}
           playbackStep={playbackStep}
           onPlaybackDone={completePlayback}
         />
@@ -332,6 +336,9 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         onDiplomacy={() => setPanel("diplomacy")}
         onSettings={() => setPanel("settings")}
         onStars={() => setPanel("stars")}
+        onTides={() => setPanel("tides")}
+        tideFilter={tideFilter}
+        onToggleTideFilter={toggleTideFilter}
         onStory={hero => setPanel({ story: hero })}
         onNextUnit={nextUnit}
         hasDestinations={reachable.length > 0 || attackTargets.length > 0}
@@ -341,6 +348,9 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
         <SettingsPanel initial={panel==="input"?"input":"board"} onView={busy ? undefined : viewMap} onClose={() => setPanel(null)} />}
       {panel === "stars" && (
         <StarBudgetPanel game={game} busy={busy} onClose={() => setPanel(null)} onCommand={perform} />
+      )}
+      {panel === "tides" && game.tides && (
+        <TidePanel game={game} busy={busy} onClose={() => setPanel(null)} onCommand={perform} />
       )}
       {panel && typeof panel === "object" && game.story && (
         <StoryPanel

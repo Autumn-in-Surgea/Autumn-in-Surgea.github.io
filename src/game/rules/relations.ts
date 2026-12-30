@@ -29,6 +29,24 @@ export function initializeContacts(s: GameState) {
   }
 }
 
+/** The breaker gets the first combat turn. Seats before the breaker act
+ * in the following round, seats after it in the round of the break. */
+export function truceBreaker(s: GameState, a: number, b: number) {
+  if (s.players[a].peaceWith.includes(b)) return;
+  if (s.players[a].relations?.[b]?.brokeOn === s.round - Number(s.currentPlayer < a)) return a;
+  if (s.players[b].relations?.[a]?.brokeOn === s.round - Number(s.currentPlayer < b)) return b;
+}
+
+export function isTruce(s: GameState, a: number, b: number) {
+  return truceBreaker(s, a, b) !== undefined;
+}
+
+/** A break immediately ends passage, shared sight and treaty income.
+ * Only the prohibition on attacking each other survives for one turn. */
+export function hostilitiesBlocked(s: GameState, a: number, b: number) {
+  return s.players[a].peaceWith.includes(b) || isTruce(s, a, b);
+}
+
 function activeTreaty(s: GameState, from: number, to: number) {
   const p = s.players[from], q = s.players[to];
   return from !== to && !!p && !!q && !p.eliminated && !q.eliminated &&

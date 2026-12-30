@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, Network, Pencil, Plus, Undo2, X } from "lucide-react";
-import { TECHNOLOGIES } from "../game/data/config";
+import { TECH_BY_ID } from "../game/data/config";
 import { createTechDraft, parseTechDraft, serializeTechDraft, wouldCycle, type TechDraft } from "../game/techDraft";
 import { TechTreeViewport } from "./TechTreeViewport";
 import { techDraftLayout } from "./techDraftLayout";
@@ -74,7 +74,7 @@ function NameEditor({ draft, category, edit, onSave, onClose }: {
   }
   const removable = edit.type === "category"
     ? edit.name && draft.categories.length > 1 && !draft.nodes.some(n => n.category === category)
-    : node && !TECHNOLOGIES.some(t => t.id === node.id);
+    : node && !TECH_BY_ID.has(node.id);
   const linked = removable && node && (node.requires.length > 0 || draft.nodes.some(n => n.requires.includes(node.id)));
   return (
     <dialog className="tech-name-editor" ref={dialog} aria-labelledby="tech-edit-title"
@@ -226,7 +226,7 @@ export default function TechEditor({ onClose }: { onClose: () => void }) {
               if (linking && node) changeLinks([...node.requires, item.id]);
               else select({id:item.id, category:item.category});
             }}>
-            {TECHNOLOGIES.some(tech=>tech.id===item.id) ? <TechSeal id={item.id}/> : <Network size={19}/>}
+            {TECH_BY_ID.has(item.id) ? <TechSeal id={item.id}/> : <Network size={19}/>}
             <strong>{item.name}</strong>
           </button>;
         })}

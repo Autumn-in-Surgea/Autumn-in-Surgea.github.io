@@ -94,7 +94,7 @@ describe("early expansion", () => {
     ]);
   });
 
-  it("keeps an existing order under siege because a replacement cannot defend immediately", () => {
+  it("interrupts a queue only if a funded replacement can defend before the enemy arrives", () => {
     const s = battlefield();
     s.options.quickMode = false;
     s.round = 3;
@@ -103,12 +103,20 @@ describe("early expansion", () => {
     addUnit(s, 1, "warrior", 2, 1);
     const before = structuredClone(s);
     const result = turn(s);
-    expect(result.actions.some(a => a.type === "CANCEL_TRAINING" || a.type === "TRAIN")).toBe(false);
-    expect(result.state.cities[0].training).toEqual(s.cities[0].training);
+    expect(result.actions.slice(0, 2)).toEqual([
+      { type: "CANCEL_TRAINING", cityId: s.cities[0].id },
+      { type: "TRAIN", cityId: s.cities[0].id, unitType: "defender" },
+    ]);
+    expect(result.state.units.some(u => u.owner === 0 && u.x === 1 && u.y === 1)).toBe(true);
     expect(s).toEqual(before);
     expect(runAiTurnDetailed(s, 1).actions.some(a => a.type === "CANCEL_TRAINING")).toBe(false);
     s.round = 4;
-    expect(turn(s).actions.some(a => a.type === "CANCEL_TRAINING")).toBe(false);
+    // Two stars left on the order are enough for a warrior.
+    expect(turn(s).actions[1]).toMatchObject({ type: "TRAIN", unitType: "warrior" });
+    s.round = 5;
+    const unfunded = turn(s);
+    expect(unfunded.actions.some(a => a.type === "CANCEL_TRAINING" || a.type === "TRAIN")).toBe(false);
+    expect(unfunded.state.cities[0].training).toEqual(s.cities[0].training);
   });
 
   it.each([true, false])("recruits a second explorer before expensive research or delayed orders, quick=%s", quickMode => {
@@ -139,5 +147,114 @@ describe("early expansion", () => {
     addCity(s, 1, 5);
     const result = turn(s);
     expect(result.state.units.find(u => u.id === second.id)?.y).toBe(3);
+  });
+});
+
+describe("守城优先级", () => {
+  it.each(["normal", "hard"] as const)("在%s档只按已知边界预防性驻守，和约或未知领土不牵制守军", difficulty => {
+    const s = battlefield();
+    s.options.difficulty = difficulty;
+    s.options.quickMode = true;
+    s.players[0].resources = 0;
+    const guard = addUnit(s, 0, "warrior", 1, 1);
+    const town = addCity(s, 5, 1, 1);
+    addCity(s, 1, 5);
+    const border = town.territory.filter(id => s.tiles[id].x === 4);
+    s.players[0].visible = [...s.cities[0].territory];
+    const held = (g: GameState) => turn(g).state.units.find(u => u.id === guard.id);
+    expect(held(s)).toMatchObject({ x: 1, y: 1 });
+    const unknown = structuredClone(s);
+    unknown.players[0].explored = unknown.players[0].explored.filter(id => !town.territory.includes(id));
+    expect(held(unknown)).not.toMatchObject({ x: 1, y: 1 });
+    unknown.players[0].explored.push(...border);
+    expect(held(unknown)).toMatchObject({ x: 1, y: 1 });
+    s.options.mode = "score";
+    s.players[0].peaceWith = [1];
+    s.players[1].peaceWith = [0];
+    addUnit(s, 1, "rider", 2, 1);
+    expect(held(s)).not.toMatchObject({ x: 1, y: 1 });
+  });
+
+  it("用能进城的轻骑兵回防，避免选中已行动的工兵或拉走邻城唯一守军", () => {
+    const s = battlefield();
+    s.players[0].resources = 0;
+    s.options.quickMode = true;
+    const post = addCity(s, 4, 1, 0);
+    const guard = addUnit(s, 0, "defender", post.x, post.y);
+    addUnit(s, 0, "defender", 1, 2).moved = true;
+    const rider = addUnit(s, 0, "rider", 1, 3);
+    addUnit(s, 1, "defender", 2, 1);
+    addUnit(s, 1, "rider", 5, 1);
+    const result = turn(s);
+    expect(result.actions[0]).toEqual({ type: "MOVE", unitId: rider.id, to: 13 });
+    expect(result.state.units.find(u => u.id === rider.id)).toMatchObject({ x: 1, y: 1 });
+    expect(result.state.units.find(u => u.id === guard.id)).toMatchObject({ x: 4, y: 1 });
+  });
+
+  it("敌军进城在即，先守空城再考虑腹地升级", () => {
+    const s = battlefield();
+    s.options.quickMode = false;
+    s.players[0].resources = 2;
+    s.cities[0].population = 1;
+    s.tiles[12].resource = "fruit";
+    const town = addCity(s, 6, 5, 0);
+    addUnit(s, 1, "knight", 8, 5);
+    const result = runAiTurnDetailed(s, 1);
+    expect(result.actions[0]).toEqual({ type: "TRAIN", unitType: "warrior", cityId: town.id });
+    expect(result.state.units.some(u => u.owner === 0 && u.x === 6 && u.y === 5)).toBe(true);
+  });
+
+  it("两城同时面临敌人进驻时，有限的军费优先保证两处都有守军", () => {
+    const s = battlefield();
+    s.options.quickMode = false;
+    s.players[0].resources = 4;
+    addCity(s, 6, 5, 0);
+    addUnit(s, 1, "warrior", 2, 1);
+    addUnit(s, 1, "warrior", 6, 4);
+    const result = turn(s);
+    for (const city of s.cities.filter(c => c.owner === 0)) {
+      expect(result.state.units.find(u => u.x === city.x && u.y === city.y))
+        .toMatchObject({ owner: 0, type: "warrior" });
+    }
+  });
+
+  it("有第二支来敌逼近时，守军不会为追杀残兵而让城", () => {
+    const s = battlefield();
+    s.options.quickMode = true;
+    s.players[0].resources = 0;
+    const guard = addUnit(s, 0, "swordsman", 1, 1);
+    addUnit(s, 1, "warrior", 2, 1).hp = 1;
+    addUnit(s, 1, "warrior", 1, 3);
+    const result = turn(s);
+    expect(result.state.units.find(u => u.id === guard.id)).toMatchObject({ x: 1, y: 1 });
+  });
+
+  it("守军可能被击溃时，预留断税后的军饷，有结余时仍能采集", () => {
+    const s = battlefield();
+    s.options.quickMode = false;
+    s.players[0].technologies = ["organization"];
+    s.players[0].resources = 4;
+    s.tiles[12].resource = "fruit";
+    const guard = addUnit(s, 0, "warrior", 1, 1);
+    addUnit(s, 0, "warrior", 5, 5);
+    addUnit(s, 1, "warrior", 2, 1);
+    const harvest = { type: "HARVEST", tileId: 12 };
+    expect(chooseAiAction(s)).toEqual(harvest);
+    guard.hp = 1;
+    expect(chooseAiAction(s)).toEqual({ type: "END_TURN" });
+    s.players[0].resources += 2;
+    expect(chooseAiAction(s)).toEqual(harvest);
+  });
+
+  it("已驻防的边城优先筑墙，安全城仍可领星星", () => {
+    const s = battlefield();
+    s.options.quickMode = true;
+    s.players[0].resources = 0;
+    const city = s.cities[0];
+    Object.assign(city, { level: 3, pendingRewards: 1, pendingRewardLevels: [3], claimedRewards: ["income"] });
+    addUnit(s, 0, "warrior", 1, 1);
+    expect(turn(s).actions[0]).toMatchObject({ type: "CITY_REWARD", reward: "resources" });
+    addCity(s, 5, 1, 1);
+    expect(turn(s).actions[0]).toMatchObject({ type: "CITY_REWARD", reward: "defense" });
   });
 });

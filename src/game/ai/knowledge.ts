@@ -3,7 +3,7 @@ import { DEFAULT_TERRAIN_VARIANT } from "../../nations/registry";
 import { distance, isWater, neighbors } from "../map/generate";
 import { combatDamage, getBuildingLevel, getMovement, getReachableTiles, getTerrainDefense, isUnitVisible } from "../rules/engine";
 import { isProcessor } from "../rules/cityEconomy";
-import { quietRounds, relationValue } from "../rules/relations";
+import { isTruce, quietRounds, relationValue, roundsSince } from "../rules/relations";
 import type { City, GameState, Position, Tile, Unit } from "../types";
 
 export interface Knowledge {
@@ -26,6 +26,9 @@ export function observe(s: GameState): Knowledge {
   const units = s.units.filter((u) => isUnitVisible(s, u, p.id, visible));
   const rivals = p.metPlayers.filter(id => !p.peaceWith.includes(id) && !s.players[id].eliminated);
   const restrained = new Set(rivals.filter(id => {
+    // Prepare for the breaker's first turn, but neither side may fire yet.
+    if (isTruce(s, p.id, id)) return true;
+    if (roundsSince(s, p.relations?.[id]?.brokeOn) <= 3) return false;
     const letter = s.players[id].peaceOffers.includes(p.id) || p.peaceOffers.includes(id);
     const preferPeace = rivals.length > 1 && relationValue(p, id) >= 60 &&
       rivals.some(other => relationValue(p, other) + 10 < relationValue(p, id)) &&
@@ -95,8 +98,32 @@ export interface ThreatMap {
   byTile: Map<number, string[]>;
   /** Opponents that could march into an unguarded centre before delivery. */
   canOccupy: Map<number, string[]>;
+  /** Priority of keeping a unit in the centre, separate from firepower. */
+  posts: Map<number, "immediate" | "approach" | "border">;
   cityPressure: Map<string, number>;
 }
+
+// Explored borders stay on the map outside current sight. A typical city
+// three steps from hostile territory is within a short march of the front.
+function nearHostileBorder(k: Knowledge, city: City) {
+  const { tiles, options: { size }, players } = k.view;
+  for (let y = Math.max(0, city.y-3); y <= Math.min(size-1, city.y+3); y++)
+    for (let x = Math.max(0, city.x-3); x <= Math.min(size-1, city.x+3); x++) {
+      const id = y * size + x;
+      if (!k.known.has(id)) continue;
+      const owner = tiles[id].owner;
+      if (owner !== null && owner !== k.player && !players[k.player].peaceWith.includes(owner)) return true;
+    }
+  return false;
+}
+
+export function approaching(k: Knowledge, e: Unit, city: Position) {
+  const def = UNITS[e.type];
+  if (e.upkeep === "suspended" || def.skills.includes("infiltrate") || def.skills.includes("navalOnly")) return false;
+  if (def.skills.includes("water") && !e.carried) return false;
+  return distance(e, city) <= Math.max(3, getMovement(k.view, e) + 1);
+}
+
 export function buildThreatMap(s: GameState, k: Knowledge, detailed: boolean): ThreatMap {
   const byTile = new Map<number, string[]>(), canOccupy = new Map<number, string[]>();
   const n = s.options.size;
@@ -115,7 +142,7 @@ export function buildThreatMap(s: GameState, k: Knowledge, detailed: boolean): T
     if (dash || nearby) {
       // Assume access to all terrain. Do not consult foreign research or fog.
       const nextTurn = {
-        ...k.view, currentPlayer: enemy.owner,
+        ...k.view, currentPlayer: enemy.owner, round: s.round + Number(enemy.owner < k.player),
         players: k.view.players.map(p => p.id === enemy.owner ? {
           ...p, explored: s.players[k.player].explored, technologies: ["climbing", "fishing", "sailing"],
         } : p),
@@ -155,8 +182,12 @@ export function buildThreatMap(s: GameState, k: Knowledge, detailed: boolean): T
       list.push(enemy.id); byTile.set(id, list);
     }
   }
-  const cityPressure = new Map<string, number>();
+  const cityPressure = new Map<string, number>(), posts: ThreatMap["posts"] = new Map();
   for (const c of k.ownCities) {
+    const id = c.y * n + c.x;
+    if (canOccupy.has(id)) posts.set(id, "immediate");
+    else if (detailed && k.enemies.some(e => approaching(k, e, c))) posts.set(id, "approach");
+    else if (detailed && nearHostileBorder(k, c)) posts.set(id, "border");
     let pressure = 0;
     for (const e of k.enemies) {
       if (e.upkeep === "suspended") continue;
@@ -167,7 +198,7 @@ export function buildThreatMap(s: GameState, k: Knowledge, detailed: boolean): T
     }
     if (pressure) cityPressure.set(c.id, pressure);
   }
-  return { byTile, canOccupy, cityPressure };
+  return { byTile, canOccupy, posts, cityPressure };
 }
 
 type Defender = Pick<Unit, "owner" | "type" | "hp" | "maxHp" | "heroId">;

@@ -10,7 +10,7 @@ import { getDossier, keepsakes, worldBulletin } from "../../src/game/story/dispa
 import { HERO_IDS } from "../../src/game/story/heroes";
 import type { NationId } from "../../src/nations/types";
 import { deserializeGame, serializeGame } from "../../src/store/save";
-import { newGame } from "./helpers";
+import { advanceCalendar, newGame } from "./helpers";
 
 const start = (civilization: NationId) => newGame({ scenario: "story", civilization, aiCount: 4 });
 const routes = ["open", "local", "late"] as const;
@@ -44,7 +44,7 @@ describe("白鹭号手记", () => {
   it("旧档仅凭已有议案还原，结算前不刊登公报，每人有独立随身物", () => {
     const game = start("ida");
     expect(worldBulletin(game.story!, 0)).toBeUndefined();
-    game.round = 4;
+    advanceCalendar(game, 4);
     advanceCampaign(game);
     const archive = getDossier(game.story!, "ida", 0);
     const raw = serializeGame(game);
@@ -86,7 +86,7 @@ describe("白鹭号手记", () => {
     const row = game.story!.mandates[0];
     row.decisions.push({ route: "open", round: 1 });
     row.baseline.science -= 2;
-    game.round = 4;
+    advanceCalendar(game, 4);
     advanceCampaign(game);
     partner.peaceWith = [];
     game.players[0].peaceWith = [];

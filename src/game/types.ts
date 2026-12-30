@@ -1,5 +1,6 @@
 import type { NationId } from "../nations/registry";
 import type { BridgeAxis } from "./map/bridgeBanks";
+import type { TideState, TidePhase } from "./rules/tides";
 import type { CampaignState } from "./story/campaign";
 import type { HEROES } from "./story/heroes";
 
@@ -124,6 +125,8 @@ export interface Tile extends Position {
   cityId: string | null;
   building: BuildingId | null;
   bridgeAxis?: BridgeAxis;
+  /** Older bridges earned no development, so removing one must not deduct it. */
+  bridgeDevelopment?: true;
   road: boolean;
   /** Identifies who may remove an unclaimed road. Older and preset roads can lack a builder. */
   roadBuilder?: number;
@@ -285,6 +288,8 @@ export interface GameState {
   version: 2;
   /** Absent from random maps and from story saves predating the campaign. */
   story?: CampaignState;
+  /** New national fair games and story campaigns. Older saves keep their original economy. */
+  tides?: TideState;
   options: GameOptions;
   tiles: Tile[];
   cities: City[];
@@ -298,6 +303,8 @@ export interface GameState {
   nextId: number;
 }
 export type Action =
+  | { type: "TIDE_INSULATE" }
+  | { type: "TIDE_FORECAST"; phase: TidePhase }
   | { type: "STORY_CHOICE"; choiceId: string }
   | { type: "MOVE"; unitId: string; to: number }
   | { type: "ATTACK"; unitId: string; targetId: string }
@@ -389,6 +396,8 @@ export interface TechDefinition {
   branch: string;
   prerequisites: string[];
   unlocks: string;
+  /** Researchable and saved, without a gameplay effect or progress credit. */
+  inactive?: boolean;
   /** Flat bonuses to transport. */
   cityEffects?: Partial<CityRates>;
 }

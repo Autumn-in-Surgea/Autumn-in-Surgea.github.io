@@ -108,8 +108,9 @@ function standard(m: Miniature, p: Glazes, stage: number, height: number, simple
 }
 
 // The corner towers reach .0655 inwards and the gate ornaments project .067.
-const wallEdge = .568;
-const walledScale = .499 / (wallEdge + .067);
+const wallEdge = .9;
+const wallScale = .499 / (wallEdge + .067);
+const innerLots = (wallEdge - .0655) * wallScale - .01;
 
 function fortifications(m: Miniature, p: Glazes, simple: boolean) {
   const stone = p.country === "determia" ? p.trim : "#afb2bc";
@@ -146,14 +147,14 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
   if (simple) return;
   const wall = new Lot(m, p, 0, 0, 1, 1, 1);
   for (const side of [false, true]) {
-    wall.relief(p.stone, side, edge + .021, 0, .957, .017, .046, .014);
+    wall.relief(p.stone, side, edge + .021, 0, 2 * (edge - .09), .017, .046, .014);
     for (const sign of [-1, 1]) {
       wall.relief(porcelain, side, edge + .023, sign * .281, .047, .038, .157, .016);
-      for (const x of [.156, .216, .276, .336, .396, .456]) {
+      for (const x of [.16, .24, .32, .40, .48, .56, .64, .72, .8]) {
         wall.relief(p.stone, side, edge - .015, sign * x, .044, .15, .18, .045);
         wall.relief(stone, side, edge - .018, sign * x, .049, .178, .186, .051);
       }
-      for (const x of [.14, .241, .335, .439])
+      for (const x of [.14, .26, .38, .50, .62, .74])
         wall.relief(p.dark, side, edge + .022, sign * x, .012, .079, .113, .004);
     }
   }
@@ -172,16 +173,12 @@ function fortifications(m: Miniature, p: Glazes, simple: boolean) {
 
 const widths = [.64, .774, .83, .891, .946, .978, .978, .978, .978];
 
-function cityScale(stage: number, walls: boolean) {
-  return stage && walls ? Math.min(walledScale, widths[stage]) : widths[stage];
-}
-
 // The roof can be behind or to either side of the geographical tile centre.
-// Use the same footprint, including the clearance inside the rampart.
-export function cityLotOffset(layoutSeed: number, level: number, walls: boolean) {
+// Building a rampart leaves that lot and the anchors above it in place.
+export function cityLotOffset(layoutSeed: number, level: number) {
   const stage = cityStage(level);
   const { x, z } = cityPlan(layoutSeed, stage).landmark;
-  const scale = cityScale(stage, walls);
+  const scale = widths[stage];
   return { x: x * scale, z: z * scale };
 }
 
@@ -202,14 +199,19 @@ export function citySculpture(country: NationId, color: string, level: number, c
     const main = stage === 5 || stage === 6 ? onPodium(lot, h * .21) : lot;
     landmark(main, stage, options?.skyline ?? skylineVariant(layoutSeed, stage));
   } else village(lot);
+  const w = widths[stage];
+  const fortified = stage > 0 && walls;
   if (options?.companions) options.companions(m, stage, color);
   // A preserved building keeps the design the site had at that earlier level.
-  else cityBlocks(lot, plan, stage, (old, past) => landmark(old, past, skylineVariant(layoutSeed, past)));
-  if (stage && walls) fortifications(m, p, simple);
+  else cityBlocks(lot, plan, stage, (old, past) => landmark(old, past, skylineVariant(layoutSeed, past)),
+    fortified ? innerLots / w : undefined);
   if (stage && capital) standard(m, p, stage, h, simple);
-  // Leave a strip outside the lots for the rampart, keeping each roof and
-  // watchtower distinct without encroaching on the neighbouring square.
-  const w = cityScale(stage, walls);
+  if (fortified) {
+    // Fit the rampart to the tile independently of the skyline and flag.
+    const start = m.vertexCount;
+    fortifications(m, p, simple);
+    m.scaleFrom(start, wallScale / w, 1);
+  }
   return m.finish().scale(w, 1, w);
 }
 

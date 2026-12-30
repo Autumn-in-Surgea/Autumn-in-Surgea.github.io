@@ -81,9 +81,15 @@ export class Miniature {
   get vertexCount() { return this.positions.length / 3; }
   get indexCount() { return this.indices.length; }
 
-  // Uniform scale leaves normals intact and earlier parts at their original size.
-  scaleFrom(firstVertex: number, scale: number) {
-    for (let i = firstVertex * 3; i < this.positions.length; i++) this.positions[i] *= scale;
+  // Leave earlier parts at their original size. Only a non-uniform scale changes normals.
+  scaleFrom(firstVertex: number, scale: number, height = scale) {
+    if (height !== scale) this.normalMatrix.getNormalMatrix(this.matrix.makeScale(scale, height, scale));
+    for (let i = firstVertex * 3; i < this.positions.length; i += 3) {
+      this.positions[i] *= scale;
+      this.positions[i + 1] *= height;
+      this.positions[i + 2] *= scale;
+      if (height !== scale) this.point.fromArray(this.normals, i).applyNormalMatrix(this.normalMatrix).toArray(this.normals, i);
+    }
   }
 
   // Orient only the new structure. Existing resource vertices stay in tile space.

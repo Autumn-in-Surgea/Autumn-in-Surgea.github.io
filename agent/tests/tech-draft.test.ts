@@ -1,22 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { TECHNOLOGIES } from "../../src/game/data/config";
+import { ORIGINAL_TECHNOLOGIES, TECHNOLOGIES, techFaculty } from "../../src/game/data/config";
 import {
   createTechDraft, parseTechDraft, serializeTechDraft, validateTechDraft, wouldCycle,
   type TechDraft,
 } from "../../src/game/techDraft";
 
 describe("科技树编辑器草稿", () => {
-  it("初始草稿只复制当前游戏的五个类目、25 个科技和原前置关系", () => {
+  it("初始草稿复制八学部、42 个独立节点与全部前置关系", () => {
     const draft = createTechDraft();
-    expect(draft.nodes).toHaveLength(25);
-    expect(draft.nodes.flatMap(n => n.requires)).toHaveLength(20);
+    expect(draft.nodes).toHaveLength(42);
+    expect(draft.nodes.flatMap(n => n.requires)).toHaveLength(42);
+    expect(draft.nodes.filter(n => n.requires.length === 2)).toHaveLength(8);
+    expect(draft.nodes.find(n => n.id === "blueWaterNavy")?.requires).toEqual(["mining", "sailing"]);
     expect(draft).toStrictEqual({
-      categories: ["山地", "海洋", "森林", "城市", "骑乘"],
-      nodes: TECHNOLOGIES.map(({ id, name, branch, prerequisites }) =>
-        ({ id, name, category: branch, requires: prerequisites })),
+      categories: ["工学", "海事", "农林", "医学", "文教", "法政", "商学", "兵学"],
+      nodes: TECHNOLOGIES.map(t =>
+        ({ id: t.id, name: t.name, category: techFaculty(t), requires: t.prerequisites })),
     });
     draft.nodes.forEach((n, i) => expect(n.requires).not.toBe(TECHNOLOGIES[i].prerequisites));
     expect(parseTechDraft(serializeTechDraft(draft))).toStrictEqual(draft);
+  });
+
+  it("五类旧草稿保留原有分类、改名、自建项和前置关系", () => {
+    const draft: TechDraft = {
+      categories: ["山地", "海洋", "森林", "城市", "骑乘"],
+      nodes: ORIGINAL_TECHNOLOGIES.map(t =>
+        ({ id: t.id, name: t.name, category: t.branch, requires: [...t.prerequisites] })),
+    };
+    expect(draft.nodes).toHaveLength(25);
+    expect(parseTechDraft(JSON.stringify(draft))).toEqual(draft);
+    draft.nodes[0].name = "旧稿攀登";
+    draft.nodes.push({ id: "old-custom", name: "远洋海军", category: "海洋", requires: ["navigation", "mining"] });
+    expect(parseTechDraft(serializeTechDraft(draft))).toEqual(draft);
   });
 
   it("改名、移动、跨类目多前置和自建节点可往返，草稿与原游戏互不影响", () => {
@@ -39,8 +54,8 @@ describe("科技树编辑器草稿", () => {
   it("导入导出统一修剪两端空白并过滤多余字段，不修改原对象", () => {
     const expected = createTechDraft();
     const draft = { ...createTechDraft(), extra: true };
-    draft.categories[0] = "  山地  ";
-    Object.assign(draft.nodes[0], { name: " 攀登 ", category: " 山地 ", extra: 1 });
+    draft.categories[0] = "  工学  ";
+    Object.assign(draft.nodes[0], { name: " 攀登 ", category: " 工学 ", extra: 1 });
     expect(parseTechDraft(JSON.stringify(draft))).toStrictEqual(expected);
     expect(JSON.parse(serializeTechDraft(draft))).toStrictEqual(expected);
     expect(draft.nodes[0].name).toBe(" 攀登 ");
@@ -64,7 +79,7 @@ describe("科技树编辑器草稿", () => {
   const invalid: [string, (draft: TechDraft) => void, RegExp][] = [
     ["无类目", d => d.categories.splice(0), /至少保留一个类目/],
     ["空白类目", d => d.categories.push(" "), /类目名称不能为空/],
-    ["类目重名", d => d.categories.push(" 山地 "), /类目名称不能重复/],
+    ["类目重名", d => d.categories.push(" 工学 "), /类目名称不能重复/],
     ["空白科技名", d => d.nodes[0].name = " ", /科技名称不能为空/],
     ["科技重名", d => d.nodes[0].name = " 捕鱼 ", /科技名称.*重复/],
     ["多行名称", d => d.nodes[0].name = "攀\n登", /单行纯文本/],
@@ -72,7 +87,7 @@ describe("科技树编辑器草稿", () => {
     ["空白标识", d => d.nodes[0].id = " ", /科技标识不能为空/],
     ["重复标识", d => d.nodes[0].id = "fishing", /科技标识不能重复/],
     ["无效类目", d => d.nodes[0].category = "未定义", /所属类目不存在/],
-    ["原有科技丢失", d => d.nodes.pop(), /缺少原有科技/],
+    ["原有科技丢失", d => d.nodes.shift(), /缺少原有科技/],
     ["缺少前置", d => d.nodes[0].requires.push("missing"), /前置科技不存在/],
     ["重复前置", d => d.nodes[1].requires.push("climbing"), /前置关系重复/],
     ["自己为前置", d => d.nodes[0].requires.push("climbing"), /自己的前置科技/],

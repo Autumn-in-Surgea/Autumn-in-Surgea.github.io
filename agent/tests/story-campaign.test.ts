@@ -6,7 +6,7 @@ import {
 import type { GameState } from "../../src/game/types";
 import type { NationId } from "../../src/nations/types";
 import { deserializeGame, serializeGame } from "../../src/store/save";
-import { addUnit, newGame } from "./helpers";
+import { addUnit, advanceCalendar, newGame } from "./helpers";
 
 const start = (civilization: NationId = "imperia") => newGame({ scenario: "story", civilization, aiCount: 4 });
 const view = (s: GameState) => getCampaignView(s, s.currentPlayer)!;
@@ -23,7 +23,7 @@ function choose(s: GameState, index = 0) {
 }
 function advance(s: GameState, round: number) {
   s.currentPlayer = 0;
-  s.round = round;
+  advanceCalendar(s, round);
   advanceCampaign(s);
   expect(isValidCampaign(s)).toBe(true);
 }
@@ -156,7 +156,7 @@ describe("故事议程", () => {
 
   it("错过期限会进入后续章节，跨轮、读档和重复检查不会重复结算", () => {
     let s = start("nosta");
-    s.round = 3;
+    advanceCalendar(s, 3);
     s.currentPlayer = s.players.length - 1;
     const result = applyAction(s, { type: "END_TURN" });
     expect(result.ok).toBe(true);

@@ -1,0 +1,213 @@
+/* Match the top enamel plaques, leaving the map between them interactive. */
+.tide-panel [data-phase="wilds"], .hud-tide [data-phase="wilds"] { --tide-shade: #65ace4; --tide-ink: #215f8b; }
+.tide-panel [data-phase="home"], .hud-tide [data-phase="home"] { --tide-shade: #f3b43f; --tide-ink: #8c5114; }
+.tide-panel [data-phase="forest"], .hud-tide [data-phase="forest"] { --tide-shade: #f77765; --tide-ink: #a43f35; }
+.tide-panel [data-phase="mountain"], .hud-tide [data-phase="mountain"] { --tide-shade: #aa7ede; --tide-ink: #714c9c; }
+.tide-panel [data-phase="cradle"], .hud-tide [data-phase="cradle"] { --tide-shade: #7bdcb3; --tide-ink: #17685a; }
+.tide-seal { width: 34px; height: 34px; color: var(--tide-ink); }
+:root[data-theme="dark"] .tide-seal { color: color-mix(in srgb, var(--tide-shade) 68%, white); }
+.hud-statbar .hud-tide {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: var(--stat-height);
+  border-radius: 11px;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.hud-statbar[data-story="false"]:has(.hud-tide) .hud-statbar-inner { margin-right: 0; }
+.hud-statbar[data-story="false"] .hud-tide { margin-right: auto; }
+.hud-statbar .hud-tide:hover { background: var(--menu-hover); }
+.hud-tide > span {
+  display: flex;
+  gap: 4px;
+  border-left: 1px solid var(--hud-rule);
+  padding-left: 6px;
+}
+.hud-tide > span .tide-seal { width: 22px; height: 22px; }
+.hud-tide > svg:last-child { color: var(--menu-brass); }
+.hud-orders[data-tides="true"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 0 1 calc(var(--key-size) * 5.5 + 8px);
+  min-width: 0;
+}
+.hud-orders[data-tides="true"] + .hud-end-turn { flex-shrink: 0; }
+.hud-orders[data-tides="true"] > button { padding-inline: 2px; }
+.hud-orders .tide-switch[aria-checked="true"] {
+  color: var(--jade);
+  background: var(--menu-hover);
+  box-shadow: inset 0 -3px var(--jade);
+}
+.hud-orders .tide-switch[aria-checked="false"] > svg { filter: grayscale(.88); }
+@media (max-width: 878px) {
+  .hud-statbar .hud-tide { padding-inline: 6px; gap: 4px; font-size: 14px; }
+  .hud-tide > span, .hud-tide > svg:last-child { display: none; }
+  .hud-tide > .tide-seal { width: 28px; height: 28px; }
+}
+@media (max-width: 475px) {
+  .hud-statbar[data-story="true"] .hud-tide {
+    position: absolute;
+    top: calc(100% + 9px);
+    left: 0;
+    height: 44px;
+  }
+}
+@media (max-width: 410px) {
+  .hud-statbar[data-story="false"] .hud-tide {
+    position: absolute;
+    top: calc(100% + 9px);
+    left: 0;
+    height: 44px;
+  }
+}
+@media (max-height: 480px) {
+  .hud-orders[data-tides="true"] { flex-basis: 426px; }
+}
+@media (min-height: 481px) and (max-width: 380px) {
+  .hud-orders[data-tides="true"] > button { font-size: 12px; height: 48px; }
+}
+
+/* The same focus trap and back command as the other panels. Dock this
+   shorter ledger to one side so its readings can be compared with the board. */
+.menu-page:has(.tide-panel) {
+  --menu-page-max: 410px;
+  --menu-page-inset: clamp(10px, 3vmin, 18px);
+  --paper-margin: max(7px, 1.8vmin);
+  justify-content: end;
+  backdrop-filter: none;
+  background: #102d3542;
+}
+.menu-page:has(.tide-panel) .menu-page-content { padding-block: 7px 10px; }
+.menu-page:has(.tide-panel) .menu-page-heading { min-height: 48px; }
+.menu-page:has(.tide-panel) .menu-page-heading h2 { font-size: 21px; }
+.menu-page:has(.tide-panel) .menu-page-heading::before,
+.menu-page:has(.tide-panel) .menu-page-heading::after { display: none; }
+.tide-panel { line-height: 1.5; color: var(--menu-ink); }
+.tide-panel :is(button, summary):focus-visible { outline-offset: -2px; }
+.tide-forecast, .tide-nations, .tide-picks {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  border-bottom: 1px solid var(--menu-edge);
+  gap: 3px;
+}
+.tide-forecast { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.tide-panel :is(.tide-forecast, .tide-nations, .tide-picks) button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  line-height: 1.3;
+  font-size: 13px;
+  border-radius: 6px 6px 0 0;
+  padding: 6px 1px 7px;
+  white-space: nowrap;
+  min-height: 44px;
+  color: var(--menu-muted);
+}
+.tide-panel button[aria-pressed]:hover { background: var(--menu-hover); }
+.tide-panel button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--menu-brass);
+  color: var(--menu-ink);
+  background: var(--menu-panel);
+  font-weight: 700;
+}
+.tide-panel button[aria-pressed="true"] strong { color: var(--menu-brass); }
+.tide-forecast button strong { font-size: 16px; }
+.tide-dial { --trend-ink: #156487; margin: 6px 0 5px; text-align: center; }
+:root[data-theme="dark"] .tide-dial { --trend-ink: #86d4fa; }
+.tide-trend {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  color: var(--menu-muted);
+  font-size: 13px;
+  margin: 7px 1px 5px;
+}
+.tide-trend strong, .tide-hand, .tide-dial [data-step="natural"] { color: var(--trend-ink); }
+.tide-dial [data-step="recede"] { color: var(--menu-muted); }
+.tide-dial :is(.tide-final, [data-step="event"], [data-step="echo"]) { color: var(--menu-brass); }
+.tide-origin { paint-order: stroke; stroke: var(--menu-field); stroke-width: 3px; }
+.tide-dial > svg {
+  display: block;
+  width: min(100%, clamp(282px, 39dvh, 370px));
+  margin: auto;
+  overflow: visible;
+}
+.tide-dial .tide-cradle { fill: #dff2e3; stroke: #398175; }
+.tide-dial .tide-origin { fill: #265e51; }
+:root[data-theme="dark"] .tide-dial .tide-cradle { fill: #224945; stroke: #8fdfc1; }
+:root[data-theme="dark"] .tide-dial .tide-origin { fill: #cbffe6; }
+.tide-dial figcaption { font-size: 13px; margin-top: 5px; }
+.tide-dial figcaption > strong { display: flex; justify-content: space-evenly; flex-wrap: wrap; gap: 0 4px; }
+.tide-dial figcaption > div { display: flex; justify-content: center; gap: 0 1em; flex-wrap: wrap; margin-top: 3px; }
+.tide-status {
+  color: var(--menu-muted);
+  font-size: 13px;
+  text-align: center;
+  margin-bottom: 5px;
+}
+.tide-nations {
+  border-top: 1px solid var(--menu-edge);
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.tide-nations .nation-emblem { width: 24px; height: 26px; }
+.tide-effects h3, .tide-order-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 8px 0 5px;
+  font-size: 16px;
+}
+.tide-effects h3 > span:nth-child(2) { color: var(--menu-brass); font-size: 14px; }
+.tide-adjustments { display: grid; gap: 3px; }
+.tide-adjustments > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--jade);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.tide-adjustments > div + div { color: var(--rust); }
+.tide-adjustments span { margin-left: auto; font-size: 13px; white-space: nowrap; }
+.tide-effects p, .tide-order p { margin: 6px 0; text-wrap: pretty; }
+.tide-order-heading { font-size: 14px; }
+.tide-order-heading span { display: inline-flex; align-items: center; gap: 4px; color: var(--menu-brass); }
+.tide-order:has(.tide-picks) { display: grid; grid-template-columns: minmax(0, 1fr) 76px; column-gap: 6px; }
+.tide-order-heading { grid-column: 1 / -1; }
+.tide-picks .tide-seal { width: 24px; height: 24px; }
+.tide-order .primary { width: 100%; padding: 7px; margin: 7px 0 4px; }
+.tide-picks + .primary { flex-direction: column; gap: 2px; margin: 0; padding: 4px 0; letter-spacing: 0; }
+.tide-picks + .primary small { font-size: 13px; }
+.tide-order .primary:disabled { background: var(--menu-panel); color: var(--menu-muted); opacity: 1; border-color: var(--menu-edge); box-shadow: none; }
+.tide-order .tide-reason { color: var(--rust); text-align: center; }
+.tide-rules { color: var(--menu-muted); margin-top: 8px; border-top: 1px solid var(--menu-edge); }
+.tide-rules summary { cursor: pointer; padding: 11px 2px; color: var(--menu-brass); font-weight: 700; }
+.tide-rules h4 { margin: 0 0 4px; color: var(--menu-ink); font-size: 15px; }
+.tide-rules p + h4 { margin-top: 12px; }
+.tide-rules p { margin-bottom: 6px; }
+.tide-rules ul { padding: 0; margin: 8px 0; list-style: none; color: var(--menu-ink); }
+.tide-rules li { display: grid; grid-template-columns: 4em 1fr; }
+@container (max-width: 320px) {
+  .tide-forecast button strong { font-size: 15px; }
+  .tide-panel .tide-nations button, .tide-trend, .tide-status, .tide-dial figcaption { font-size: 12px; }
+  .tide-nations .nation-emblem { width: 21px; height: 23px; }
+  .tide-effects h3 { font-size: 15px; }
+  .tide-order:has(.tide-picks) { grid-template-columns: minmax(0, 1fr) 65px; gap: 4px; }
+  .tide-picks + .primary { font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce-motion) .tide-hand { transition: transform 420ms var(--motion-ease); }
+  .app:not(.reduce-motion) .tide-track { animation: tide-arrive 330ms ease-out; }
+}
+@keyframes tide-arrive {
+  from { opacity: .15; }
+  to { opacity: 1; }
+}

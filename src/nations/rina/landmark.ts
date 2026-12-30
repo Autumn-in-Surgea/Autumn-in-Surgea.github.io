@@ -47,14 +47,16 @@ function meridian(lot: Lot, stage: number) {
   lot.course(gilt, .638, .712, .405, .407, 0, 0, "octagon");
   lot.course(dark, .691, .732, .432, .431, 0, 0, "octagon");
   lot.course(gilt, .729, .743, .498, .498, 0, 0, "octagon");
-  const r = lot.height * .144;
+  // The sole ring on the first observatory spans the upper lookout.
+  const radius = stage === 4 ? .192 : .144;
+  const r = lot.height * radius;
   for (const axis of stage > 4 ? [1, -1] : [1]) {
     const steps = lot.simple ? 12 : 20;
     const ring = (i: number, scale = 1): Point => {
       const a = i * 2 * Math.PI / steps;
       const tilt = axis === 1 ? Math.PI / 4 : -Math.PI / 10;
       const d = scale * r * Math.cos(a);
-      return [lot.x + d * Math.cos(tilt), lot.elevation + lot.height * .838 + scale * r * Math.sin(a), lot.z + d * Math.sin(tilt)];
+      return [lot.x + d * Math.cos(tilt), lot.elevation + lot.height * (.982 - radius) + scale * r * Math.sin(a), lot.z + d * Math.sin(tilt)];
     };
     for (let i = 0; i < steps; i++) {
       lot.m.beam(axis === 1 ? gilt : trim, ring(i), ring(i + 1), lot.height * .021);
@@ -75,7 +77,7 @@ export function tideTower(lot: Lot, stage: number) {
   const base = [.12, .16, .21, .22, .29, .354][stage - 1];
   const decks = stage < 2 ? 1 : stage < 4 ? 2 : 3;
   const instrument = stage >= 4;
-  const shoulder = instrument ? .655 : .758;
+  const shoulder = instrument ? .655 : stage === 1 ? .661 : .758;
   lot.course(dark, 0, lot.simple ? base : base * .76, .819, .82, 0, 0, "octagon");
   lot.course(stone, base * .21, base * .803, .84, .84, 0, 0, "octagon");
   if (!lot.simple) {
@@ -93,13 +95,13 @@ export function tideTower(lot: Lot, stage: number) {
   }
   const step = (shoulder - base) / decks;
   for (let i = 0; i < decks; i++) {
-    const span = 1 - i * .161;
+    const span = 1 - i * (stage === 2 ? .297 : .161);
     lookout(lot.wing(0, 0, span, span), base + i * step, step, i === 0);
   }
   if (instrument) return meridian(lot, stage);
-  if (stage === 3) for (const x of [-.316, .316]) {
-    lot.course(dark, .49, .851, .097, .112, x, -.086, "octagon");
-    lot.course(gilt, .829, .873, .183, .177, x, -.086, "octagon");
+  if (stage === 3) for (const x of [-.373, .373]) {
+    lot.course(dark, .424, .851, .117, .119, x, -.086, "octagon");
+    lot.course(gilt, .829, .873, .227, .223, x, -.086, "octagon");
     lot.course(roof, .891, .969, .117, .118, x, -.086, "spire");
     if (lot.simple) lot.course(stone, .87, .907, .087, .088, x, -.086);
     else {
@@ -109,12 +111,13 @@ export function tideTower(lot: Lot, stage: number) {
       lot.line(dark, [x, .813, -.086], [0, .787, -.034], .018);
     }
   }
-  lantern(lot, shoulder - .008, .873, .367, porcelain, lot.p.glass);
-  lot.course(gilt, .848, .874, .481, .479, 0, 0, "octagon");
-  lot.course(roof, .865, .967, .507, .513, 0, 0, "spire");
+  const light = stage === 1 ? lot.wing(0, 0, 1.341, 1.341) : lot;
+  lantern(light, shoulder - .008, .873, .367, porcelain, lot.p.glass);
+  light.course(gilt, .848, .874, .481, .479, 0, 0, "octagon");
+  light.course(roof, .865, .967, .507, .513, 0, 0, "spire");
   lot.course(gilt, .932, 1, .081, .083, 0, 0, "gem");
   if (!lot.simple) for (let i = 0; i < 8; i++) {
     const a = Math.PI * i / 4;
-    lot.line(trim, [.253 * Math.cos(a), .866, .254 * Math.sin(a)], [0, .967, 0], .017);
+    light.line(trim, [.253 * Math.cos(a), .866, .254 * Math.sin(a)], [0, .967, 0], .017);
   }
 }

@@ -46,6 +46,7 @@ it("只列出地块可以放置的建筑，隐藏缺少前置、地形不符或�
     game.tiles[12].building = null;
   }
   game.tiles[plot].terrain = "shallow";
+  expect(orders(game, plot)).toMatch(/发展度 \+1[^>]*桥梁，5 星/);
   for (const id of [3, 15, 26, 27]) game.tiles[id].terrain = "deep";
   expect(orders(game, plot)).not.toContain("桥梁，");
   game.players[0].resources = 0;

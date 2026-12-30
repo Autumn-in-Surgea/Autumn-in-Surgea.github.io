@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ArrowUp, Compass, FastForward, Settings, X } from "lucide-react";
-import { getActiveUpkeep, getIncome, getScore, getSpendableStars } from "../game";
+import { getActiveUpkeep, getUpcomingIncome, getScore, getSpendableStars } from "../game";
 import type { Action, GameState, HeroId, Unit } from "../game/types";
 import { getNation } from "../nations/registry";
 import { NationEmblem } from "./NationEmblem";
@@ -11,6 +11,7 @@ import { AnimatedNumber } from "./AnimatedNumber";
 import { ResourceIcon } from "./Common";
 import { HudAction, SelectionControls } from "./SelectionControls";
 import { StoryTracker } from "./StoryPanel";
+import { TideSwitch, TideTracker } from "./Tides";
 import "../styles/game-hud.css";
 
 interface Props {
@@ -26,6 +27,9 @@ interface Props {
   onDiplomacy: () => void;
   onSettings: () => void;
   onStars: () => void;
+  onTides?: () => void;
+  tideFilter?: boolean;
+  onToggleTideFilter?: () => void;
   onStory: (hero?: HeroId) => void;
   onNextUnit: () => void;
   hasDestinations: boolean;
@@ -35,6 +39,7 @@ interface Props {
 export function GameHUD({
   selectionRequest, openTraining, selectedUnit, upgradePending, game, onCommand, onTech, onDiplomacy,
   onSettings, onStars, onStory, onNextUnit, hasDestinations, target, fastReplay, onToggleReplay,
+  onTides, tideFilter = true, onToggleTideFilter,
 }: Props) {
   const {
     selectedTile, busy, playbackStep, eventNotice, aiError,
@@ -76,7 +81,7 @@ export function GameHUD({
   const selection = currentSelection ?? (lastSelection.current?.game === game ? lastSelection.current : null);
   const active = currentSelection !== null;
   const { netIncome, spendable, cities, units, score } = useMemo(() => ({
-    netIncome: getIncome(game, 0) - getActiveUpkeep(game, 0),
+    netIncome: getUpcomingIncome(game, 0).total - getActiveUpkeep(game, 0),
     spendable: getSpendableStars(game, 0),
     cities: game.cities.filter(city => city.owner === 0).length,
     units: game.units.filter(unit => unit.owner === 0).length,
@@ -128,6 +133,7 @@ export function GameHUD({
             <strong data-wide-count={score >= 10000}><AnimatedNumber value={score} /></strong>
           </div>
         </div>
+        {game.tides && <TideTracker game={game} open={onTides} />}
         {game.story && <StoryTracker game={game} open={() => onStory()} />}
         <button type="button" className="hud-settings" aria-label="设置" title="设置 (Esc)" onClick={onSettings}>
           <Settings size={20} aria-hidden="true" />
@@ -170,9 +176,10 @@ export function GameHUD({
           </section>
         </div>
         <nav className="hud-command-inner" aria-label="对局菜单">
-          <div className="hud-orders">
+          <div className="hud-orders" data-tides={!!game.tides}>
             <HudAction icon={Telescope} label="视野" ariaLabel="单位视野" title="压暗视野外的地块 (V)" shortcut="V"
               pressed={showVision} onClick={() => updateSettings({ showVision: !showVision })} />
+            {game.tides && <TideSwitch enabled={tideFilter} toggle={onToggleTideFilter} />}
             <HudAction icon={Dispatch} label="外交" shortcut="D" onClick={onDiplomacy}
               badge={offers || undefined} className={offers ? "hud-mail" : undefined}
               title={offers ? `${offers} 份和平提议待答复 (D)` : "外交 (D)"} />

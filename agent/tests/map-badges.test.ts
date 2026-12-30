@@ -47,7 +47,7 @@ describe("map action badges", () => {
     expect(promote.position[0]).toBeGreaterThan(upgrade.position[0]);
   });
 
-  it("follows an offset tower and its rampart through all high stages", () => {
+  it("stays over the same offset tower after fortification through all high stages", () => {
     const game = battlefield(), city = game.cities[0];
     const offset = (game.options.size - 1) / 2;
     city.pendingRewardLevels = [5];
@@ -57,7 +57,7 @@ describe("map action badges", () => {
       for (const walls of [false, true]) {
         city.defenseBonus = Number(walls);
         const [reward] = getMapBadges(game);
-        const scale = BOARD_FACILITY_SCALE * (walls ? .499 / .635 : .978);
+        const scale = BOARD_FACILITY_SCALE * .978;
         expect(reward.position[0]).toBeCloseTo(city.x - offset + landmark.x * scale, 6);
         expect(reward.position[2]).toBeCloseTo(city.y - offset + landmark.z * scale, 6);
       }

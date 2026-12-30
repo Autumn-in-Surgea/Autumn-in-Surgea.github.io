@@ -19,7 +19,10 @@ function dormer(lot: Lot, u: number, y: number, top: number, offset: number) {
   lot.line(porcelain, [-offset, top, u], [.286 - offset, top, u], .028);
 }
 
-function timberHouse(lot: Lot, level: number) {
+function timberHouse(plot: Lot, level: number) {
+  // Keep the snow-shedding gable over the long hall. At level two the
+  // shorter house shares a corner with a timber stair turret.
+  const lot = level === 1 ? plot.wing(0, 0, .917, 1.057) : plot.wing(.059, -.057, .856, .842);
   const { roof, stone, dark, trim, accent } = lot.p;
   lot.facade(stone, 0, .48, .79, .80, level, 3);
   lot.course(dark, .037, .093, .825, .824);
@@ -55,11 +58,18 @@ function timberHouse(lot: Lot, level: number) {
     else balcony(lot, true, .407, 0, .791, .211, .106, .077);
   }
   if (level === 1) {
+    chimney(lot, .216, -.282, .607, .96, .165, trim);
     lot.bay(false, .471, 0, .132, .579, .769, true, stone);
     lot.course(gilt, .913, 1, .047, .044, 0, .434, "gem");
   } else {
     lot.clock(.663, .478, .235, false);
-    chimney(lot, -.252, -.205, .539, 1, .127, trim);
+    const turret = plot.wing(-.284, .28, .389, .401);
+    turret.facade(stone, 0, .512, .889, .903, 2, 2);
+    turret.course(trim, .498, .57, .991);
+    lantern(turret, .565, .726, .926, porcelain, dark);
+    turret.course(porcelain, .719, .75, 1.019);
+    turret.course(roof, .747, .977, 1.114, 1.111, 0, 0, "spire4");
+    turret.course(gilt, .963, 1, .135, .128, 0, 0, "gem");
   }
 }
 
@@ -98,16 +108,26 @@ export function guildhall(lot: Lot, stage: number) {
     balcony(lot, false, .449, 0, .703, shoulder * .4, shoulder * .25, .086);
   }
   if (stage === 3) {
-    lot.course(roof, .665, .975, .73, .73, 0, 0, "spire4");
+    lot.course(roof, .665, .975, .856, .848, 0, 0, "spire4");
+    for (const u of [-.346, .346]) {
+      lot.course(trim, .24, .733, .119, .119, u, u);
+      lot.course(roof, .728, .836, .168, .168, u, u, "spire4");
+    }
     if (!lot.simple) {
       dormer(lot, 0, .711, .836, .309);
       for (const s of [-1, 1]) for (const t of [-1, 1])
-        lot.line(porcelain, [s * .361, .666, t * .361], [0, .978, 0], .024);
+        lot.line(porcelain, [s * .426, .666, t * .422], [0, .978, 0], .024);
     }
   } else {
     lantern(lot, .655, .759, .497, stone, dark);
     lot.course(stone, .73, .767, .56, .56, 0, 0, "octagon");
-    ribbedDome(lot, roof, .76, .213, stage === 4 ? .579 : .693, true);
+    ribbedDome(lot, roof, .76, .213, stage === 4 ? .847 : .693, true);
+    if (stage === 4) for (const u of [-.356, .356]) {
+      const gable = lot.wing(u, u, .267, .258);
+      gable.facade(stone, .067, .534, .888, .911, 3, 2);
+      gable.gable(roof, .531, .745);
+      gable.course(porcelain, .731, .763, .143, 1.062);
+    }
     if (stage >= 5) for (const s of [-1, 1]) {
       const turret = lot.wing(s * .353, -.348, .281, .281);
       turret.course(stone, .182, .497, .87, .87, 0, 0, "octagon");

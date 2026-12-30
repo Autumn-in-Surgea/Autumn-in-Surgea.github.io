@@ -1,5 +1,5 @@
 import { DEFAULT_TERRAIN_VARIANT } from "../../nations/registry";
-import type { CivilizationId, GameOptions, Position, Tile } from "../types";
+import type { CivilizationId, GameOptions, Position, Resource, Terrain, Tile } from "../types";
 import { openingNations } from "./openingNations";
 import { hashSeed, seededRandom, valueNoise } from "./random";
 import { createStoryMap } from "./story";
@@ -27,6 +27,16 @@ const clamp = (n: number, min: number, max: number) =>
 const resourceChanceScale = 0.9;
 const mountainOreChance = 0.7;
 const landRuinChance = 0.01;
+
+// Prefer local produce on existing ground. A second choice keeps inland
+// starts viable without moving coastlines or displacing the common supplies.
+const localProduce: Record<Exclude<CivilizationId,"neutral">, [Terrain, Resource][]> = {
+  imperia: [["plain", "fruit"]],
+  determia: [["mountain", "ore"], ["plain", "crop"]],
+  nosta: [["plain", "crop"]],
+  ida: [["forest", "animal"], ["plain", "fruit"]],
+  rina: [["shallow", "fish"], ["plain", "fruit"]],
+};
 function fractalNoise(x: number, y: number, seed: number) {
   let result = 0,
     weight = 0,
@@ -49,19 +59,77 @@ function markCoasts(tiles: Tile[], size: number) {
     )
       t.terrain = "shallow";
 }
+
+// A three-column strip can hold at most one capital in any three rows.
+// Pool order is row-major, so taking the first free row gives an upper
+// bound for the strip. Try all three alignments to prune crowded searches.
+function canFitRows(pool: Tile[], size: number, needed: number) {
+  for (let offset = 0; offset < 3; offset++) {
+    const nextRow = new Uint8Array(size);
+    let capacity = 0;
+    for (const tile of pool) {
+      const strip = Math.floor((tile.x + offset) / 3);
+      if (nextRow[strip] > tile.y) continue;
+      nextRow[strip] = tile.y + 3;
+      if (++capacity >= needed) break;
+    }
+    if (capacity < needed) return false;
+  }
+  return true;
+}
+
+// Only reached when the original automatic free-map placement failed.
+// All nine lattices failed too, so at most 9 * (count - 1) natural sites
+// remain. First try every usable site before reserving any new capital land.
+function crowdedStarts(tiles: Tile[], size: number, interior: Tile[], count: number, random: () => number) {
+  const land = interior.filter(isSettlementTerrain);
+  const passable = (tile: Tile) => !tile.lighthouse && isSettlementTerrain(tile);
+  const reserves = interior.filter(t => !isSettlementTerrain(t))
+    .map(tile => ({ tile, rank: neighbors(tiles, size, tile).filter(passable).length + random() }))
+    .sort((a, b) => b.rank - a.rank).map(({ tile }) => tile);
+  const selected: Tile[] = [];
+  function place(pool: Tile[], needed: number, natural: boolean): boolean {
+    if (!needed) return selected.length === count || place(
+      reserves.filter(t => selected.every(p => distance(t, p) >= 3)), count - selected.length, false,
+    );
+    if (pool.length < needed || (natural && !canFitRows(pool, size, needed))) return false;
+    for (let i = 0; i <= pool.length - needed; i++) {
+      const site = pool[i];
+      selected.push(site);
+      if (place(pool.filter((t, j) => j > i && distance(t, site) >= 3), needed - 1, natural)) return true;
+      selected.pop();
+    }
+    return false;
+  }
+  for (let n = Math.min(count, land.length); n >= 0; n--) {
+    if (!place(land, n, true)) continue;
+    for (const center of selected) {
+      const adjacent = neighbors(tiles, size, center);
+      // One landing tile is enough to let the initial garrison move.
+      if (!adjacent.some(passable)) {
+        const landing = adjacent.find(t => t.terrain === "mountain") ?? tiles[center.id + 1];
+        landing.terrain = "plain";
+      }
+    }
+    return selected.map(t => ({ id: t.id, rank: random() }))
+      .sort((a, b) => a.rank - b.rank).map(t => t.id);
+  }
+  throw new Error("地图内部无法容纳全部首都。");
+}
+
 function distributeStarts(
   tiles: Tile[],
   size: number,
   count: number,
   random: () => number,
   balanced: boolean,
-  allowIslands: boolean,
+  sites: "free" | "natural" | "islands",
 ): number[] {
   const interior = tiles.filter(
     (t) => t.x > 0 && t.y > 0 && t.x < size - 1 && t.y < size - 1,
   );
   const candidates = interior.filter(isSettlementTerrain);
-  const pool = allowIslands ? interior : candidates;
+  const pool = sites === "islands" ? interior : candidates;
   const starts: number[] = [];
   const minGap = 3;
   for (let i = 0; i < count; i++) {
@@ -99,9 +167,10 @@ function distributeStarts(
               .slice(0, count)
               .map((t) => t.id);
         }
-      throw new Error(
-        `当前地形无法容纳 ${count} 个相距至少 3 格的出生点，请增大地图、提高陆地比例或减少对手。`,
-      );
+      if (sites === "free") return crowdedStarts(tiles, size, interior, count, random);
+      // Very crowded fair maps may need additional small capital islands.
+      if (sites === "natural") return distributeStarts(tiles, size, count, random, true, "islands");
+      throw new Error("地图内部无法容纳全部首都。");
     }
     starts.push(best.id);
   }
@@ -155,7 +224,10 @@ export interface GeneratedMap {
     capitalOfCivilization?: CivilizationId;
   }[];
 }
-export function generateMap(options: GameOptions): GeneratedMap {
+export function generateMap(
+  options: GameOptions,
+  { previewCustomSpawns = false }: { previewCustomSpawns?: boolean } = {},
+): GeneratedMap {
   if (options.scenario === "story") return createStoryMap(options.civilization);
   const size = options.size,
     count = options.aiCount + 1;
@@ -237,26 +309,25 @@ export function generateMap(options: GameOptions): GeneratedMap {
     for (const t of tiles)
       if (t.x === 0 || t.y === 0 || t.x === size - 1 || t.y === size - 1)
         t.terrain = "plain";
+  // The manual picker must see the original eligible sites, even before the
+  // player has finished choosing them. Automatic capital islands don't exist here.
+  if (free && settings.spawnMode === "custom" && previewCustomSpawns) {
+    markCoasts(tiles, size);
+    return { tiles, starts: [], villages: [] };
+  }
   const spawnRand = seededRandom(options.seed + ":spawns");
   let starts: number[];
   if (free && settings.spawnMode === "custom")
     starts = validateCustomSpawns(tiles, size, count, settings.customSpawns);
-  else {
-    try {
-      starts = distributeStarts(
-        tiles,
-        size,
-        count,
-        spawnRand,
-        !free || settings.spawnMode === "balanced",
-        !free && options.mapType === "waterworld",
-      );
-    } catch (error) {
-      if (free) throw error;
-      // Very crowded fair maps may need additional small capital islands.
-      starts = distributeStarts(tiles, size, count, spawnRand, true, true);
-    }
-  }
+  else
+    starts = distributeStarts(
+      tiles,
+      size,
+      count,
+      spawnRand,
+      !free || settings.spawnMode === "balanced",
+      free ? "free" : options.mapType === "waterworld" ? "islands" : "natural",
+    );
   if (!free) {
     for (const id of starts) {
       const center = tiles[id];
@@ -427,5 +498,22 @@ export function generateMap(options: GameOptions): GeneratedMap {
     tileId,
     terrainVariant: nations[i]?.terrainVariant ?? DEFAULT_TERRAIN_VARIANT,
   }));
-  return { tiles: assignTerrainVariants(tiles, anchors), starts, villages };
+  const regions = assignTerrainVariants(tiles, anchors);
+  if (options.scenario === "fair" && nations.length) {
+    const occupied = new Set(citySites);
+    for (const [i, id] of starts.entries()) {
+      const nation = nations[i];
+      if (!nation) continue;
+      const land = regions.filter(t => t.terrainVariant === nation.terrainVariant &&
+        !occupied.has(t.id) && !t.lighthouse && !t.ruin && !t.resource && distance(t, regions[id]) <= 2);
+      land.sort((a,b) => distance(a,regions[id]) - distance(b,regions[id]));
+      for (const [terrain, resource] of localProduce[nation.id]) {
+        const tile = land.find(t => t.terrain === terrain);
+        if (!tile) continue;
+        tile.resource = resource;
+        break;
+      }
+    }
+  }
+  return { tiles: regions, starts, villages };
 }

@@ -7,7 +7,7 @@ import { actionNotices } from "../../src/store/actionNotices";
 import { useGameStore } from "../../src/store/gameStore";
 import { serializeGame } from "../../src/store/save";
 import { StoryPanel } from "../../src/ui/StoryPanel";
-import { addUnit, newGame } from "./helpers";
+import { addUnit, advanceCalendar, newGame } from "./helpers";
 
 vi.mock("../../src/workers/aiClient", () => ({
   aiWorker: { plan: async () => [{ type: "END_TURN" }], cancel: () => {} },
@@ -34,7 +34,7 @@ describe("故事事件与存档", () => {
   it.each([1, 2, 4])("诺斯塔第 %i 回合建两座伐木场，仅在表决前提示维持条件并核对到期数量", round => {
     const start = newGame({ scenario: "story", civilization: "nosta" });
     let game = applyAction(start, { type: "STORY_CHOICE", choiceId: "nosta.0.local" }).state;
-    game.round = round;
+    advanceCalendar(game, round);
     advanceCampaign(game);
     game.players[0].resources = 100;
     if (!game.players[0].technologies.includes("forestry")) game.players[0].technologies.push("forestry");
@@ -126,7 +126,7 @@ describe("故事事件与存档", () => {
 
   it.each([3, 9, 17])("第 %i 回合后向玩家呈报世界变化，已读报告不重复弹出", async deadline => {
     const game = newGame({ scenario: "story", civilization: "rina" });
-    game.round = deadline;
+    advanceCalendar(game, deadline);
     advanceCampaign(game);
     game.currentPlayer = game.players.length - 1;
     expect(get().importSave(serializeGame(game))).toBe(true);

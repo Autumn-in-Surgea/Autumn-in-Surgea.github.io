@@ -58,7 +58,7 @@ function makeCue(
   }
   // City rewards start at the near side of their own square and spring into the roofline.
   if (source.id === city.id) from.add(new Vector3(0.28, 0.08, 0.25));
-  const lot = cityLotOffset(cityLayoutSeed(game.options.seed, city), level, (settlement?.defenseBonus ?? 0) > 0);
+  const lot = cityLotOffset(cityLayoutSeed(game.options.seed, city), level);
   const shift = game.units.some(u => u.x === city.x && u.y === city.y && isUnitVisible(game, u, 0))
     ? occupiedLayout(city).x : 0;
   const to = new Vector3(

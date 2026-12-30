@@ -23,6 +23,13 @@ export const Telescope = enamel(
   </g>
 );
 
+export const TideGlass = enamel(<>
+  <circle cx="20" cy="20" r="17" fill="#235165" stroke="#634e33" strokeWidth="2" />
+  <circle cx="20" cy="20" r="15" stroke="#ffd681" strokeWidth="2" />
+  <path d="M7 21Q13 15 20 21T33 21M9 26Q14 21 20 26T31 26" stroke="#91e7e1" strokeWidth="2.5" />
+  <path d="M22 8Q18 14 25 16A5.5 5.5 0 1 1 22 8Z" fill="#ffda87" />
+</>);
+
 export const Dispatch = enamel(
   <g transform="rotate(-9 20 20)" stroke="#66472d" strokeWidth="1.8">
     <rect x="4" y="9" width="32" height="23" rx="3" fill="#ffedb0" />

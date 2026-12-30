@@ -12,6 +12,7 @@
   border-bottom: 1px solid var(--menu-edge);
   gap: 16px;
 }
+.research-total { white-space: nowrap; }
 .research-total small { margin-right: 6px; color: var(--menu-muted); }
 .menu-page .research-stars.resource-pill { padding: 0; font-size: 18px; background: transparent; }
 .menu-page-content:has(> .research-information) .tech-viewport {
@@ -49,8 +50,8 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  width: 11.1%;
-  height: 10.8%;
+  width: 80px;
+  height: 78px;
   color: var(--chart-ink);
   text-shadow: none;
   box-shadow: none;
@@ -59,6 +60,39 @@
   outline: 0;
 }
 .research-node .tech-seal { width: 37px; height: 37px; }
+.research-node[data-tier="1"] .research-medallion {
+  width: 68px;
+  height: 68px;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 17px;
+  line-height: 1.1;
+}
+.research-node[data-tier="1"] .tech-seal { width: 29px; height: 29px; }
+.research-node[data-tier="1"] > .research-state { top: 37px; right: -4px; }
+.research-node[data-tier="1"].researchable > .research-state { top: -5px; right: -6px; }
+.research-node > .research-inactive {
+  position: absolute;
+  inset: 1px auto auto 7px;
+  width: 19px;
+  height: 19px;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--chart-paper);
+  background: var(--chart-ink);
+  color: var(--chart-paper);
+}
+.research-node[data-tier="1"] > .research-inactive { top: -4px; left: 2px; }
+.research-preview {
+  flex: none;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--menu-brass);
+}
 .research-node > span.research-medallion {
   justify-content: center;
   flex: none;
@@ -134,10 +168,11 @@
   padding: 5px 0;
   color: var(--chart-ink);
 }
-.research-branches button { flex-direction: column; }
+.research-branches button { flex-direction: column; white-space: nowrap; }
 .research-branches .tech-seal { width: 32px; }
 .research-branches button:hover, .research-links button:hover { background: var(--menu-hover); }
 .menu-page .research-information .tech-legend { justify-content: space-evenly; padding: 7px 0 0; gap: 2px 5px; font-size: 13px; }
+.research-information .tech-legend span:last-child { margin-left: 0; }
 .research-information .tech-details {
   position: relative;
   grid-template-columns: minmax(0, 1fr) 72px 36px;
@@ -148,6 +183,7 @@
   gap: 1px 5px;
 }
 .research-information .tech-details-copy { line-height: 1.35; }
+.research-information .tech-details-copy header { flex-wrap: wrap; gap: 3px 7px; }
 .research-links { grid-area: 2 / 1 / 3 / -1; }
 .research-links button {
   font-size: 13px;
@@ -158,6 +194,23 @@
 .research-links button small { color: var(--menu-brass); }
 .research-links .tech-seal { width: 21px; }
 .research-information .tech-details-close { align-self: start; }
+@media (max-width: 619px), (max-width: 874px) and (min-height: 531px) {
+  .research-information { block-size: 150px; }
+  .research-branches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .research-branches button { flex-direction: row; min-height: 46px; font-size: 15px; }
+  .research-branches .tech-seal { width: 25px; }
+  .research-links button { flex-wrap: wrap; gap: 1px 4px; }
+  .research-links button strong { white-space: nowrap; }
+  .research-links button > svg:last-child { display: none; }
+  .research-information .tech-details-copy { font-size: 14px; }
+  .research-information .tech-details-hint { font-size: 13px; }
+}
+@container (max-width: 390px) {
+  .research-links button .tech-seal { display: none; }
+  .research-links button { font-size: 12px; }
+  .research-information .tech-details-copy header { gap: 2px 4px; }
+  .research-preview { font-size: 12px; }
+}
 @container (max-width: 350px) {
   .research-links button svg, .research-total small { display: none; }
   .menu-page .tech-balance:has(.research-stars) { gap: 7px; padding-inline: 9px 2px; }
@@ -192,12 +245,14 @@
     font-size: 16px;
     flex: none;
   }
+  .research-branches button { min-height: clamp(42px, 7.4dvh, 66px); }
   .research-branches small, .research-branches button > svg:last-child { display: block; color: var(--menu-muted); }
   .research-branches small, .research-links button > svg:last-child { margin-inline-start: auto; }
   .research-links .tech-seal { width: 30px; }
   .research-links button small { font-size: 13px; }
   .research-information .tech-details { display: flex; flex-direction: column; padding-bottom: 14px; gap: 12px; align-items: stretch; }
-  .research-information .tech-details-copy { overflow: visible; max-height: none; font-size: 16px; line-height: 1.62; }
+  .research-information .tech-details-copy { overflow-y: auto; max-height: none; font-size: 16px; line-height: 1.62; }
+  .research-links { flex: none; }
   .research-information .tech-details-copy header { justify-content: space-between; margin-block: 7px 11px; }
   .research-information .tech-details-copy h3 { font-size: 23px; }
   .research-information .tech-details-hint { font-size: 14px; margin-top: 12px; }
@@ -205,16 +260,40 @@
   .research-information .tech-research { margin-top: auto; flex: none; }
   .research-symbol { display: grid; justify-items: center; gap: 6px; padding: 18px 0; border-bottom: 1px solid var(--chart-rim); color: var(--menu-brass); }
   .research-symbol svg { width: 74px; }
-  .menu-page .research-information .tech-legend { justify-content: space-between; font-size: 12px; padding-top: 17px; }
+  .menu-page .research-information .tech-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-items: start;
+    gap: 7px 4px;
+    font-size: 13px;
+    padding-top: 12px;
+  }
 }
-@media (max-height:530px) and (min-width:620px) {
+@media (min-width:875px) and (max-height:790px) {
+  .research-symbol { padding-block: 9px; }
+  .research-symbol svg { width: 50px; }
+  .research-information .tech-details-copy { line-height: 1.4; }
+  .research-links button { min-height: 48px; }
+}
+@media (max-height:530px) and (min-width:620px), (max-height:680px) and (min-width:875px) {
   .research-symbol, .research-index h3, .research-links .tech-seal, .research-branches .tech-seal { display: none; }
+  .research-branches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; }
+  .research-branches button > svg:last-child { display: none; }
+  .research-branches button { padding-inline: 0; }
   .research-information .tech-details-copy { line-height: 1.3; font-size: 14px; padding-inline-end: 36px; }
   .research-information .tech-details-copy h3 { font-size: 17px; }
   .research-information .tech-details-copy header { margin-block: 4px 6px; }
   .research-information .tech-details-hint { margin-top: 4px; }
-  .research-information .tech-details { gap: 6px; }
+  .research-information .tech-details { gap: 6px; padding-bottom: 4px; }
   .research-branches button, .research-links button { min-height: 38px; font-size: 14px; }
+  .research-links { flex-direction: row; }
+  .research-links button { flex: 1; flex-direction: column; gap: 1px; padding: 4px 0; }
+  .research-links button > svg:last-child { display: none; }
+}
+@media (min-width:875px) and (max-width:1050px), (min-width:620px) and (max-height:530px) {
+  .menu-page .tech-balance:has(.research-stars) { padding-inline: 9px 0; gap: 6px; }
+  .menu-page .tech-balance:has(.research-stars) .tech-zoom-controls button { min-width: 38px; }
+  .research-total { font-size: 13px; }
 }
 @container (min-width: 220px) and (max-width: 325px) {
   .research-information { block-size: 147px; }

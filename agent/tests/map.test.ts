@@ -6,11 +6,13 @@ import {
   distance,
   generateMap,
   getCityIncome,
+  getSpendableStars,
   getUnitSightTiles,
   getReachableTiles,
   isSettlementTerrain,
   isWater,
   MAP_SIZE_CHOICES,
+  nationalStart,
   neighbors,
   opponentLimit,
   type Resource,
@@ -252,6 +254,7 @@ describe("three distinct world modes", () => {
     for (const size of [32, 48]) {
       const formerBoard = newGame({ scenario: "fair", civilization: "imperia", aiCount: 4, size });
       formerBoard.options.scenario = "story";
+      delete formerBoard.tides; // The older story format predates both campaigns and tides.
       expect(deserializeGame(serializeGame(formerBoard))).toEqual(formerBoard);
     }
     expect(() => validateGameOptions({ ...atlas.options, size: 80 })).not.toThrow();
@@ -368,11 +371,18 @@ describe("three distinct world modes", () => {
       }
     },
   );
+  it("offers three random map sizes and defaults to a five-country game", () => {
+    expect(MAP_SIZE_CHOICES).toEqual([12, 16, 24]);
+    expect(DEFAULT_OPTIONS).toMatchObject({scenario:"fair", size:24, aiCount:4});
+    expect(newGame(DEFAULT_OPTIONS).players).toHaveLength(5);
+  });
+
   it.each(MAP_SIZE_CHOICES)("starts a %i-square fair game with the chosen nation and unique national rivals", (size) => {
     const options = {
       scenario: "fair" as const,
       civilization: "rina" as const,
       mapType: "continents" as const,
+      quickMode: false,
       seed: "nations-on-the-coast",
       aiCount: 10,
       size,
@@ -386,30 +396,49 @@ describe("three distinct world modes", () => {
     expect(new Set(game.players.map(player => player.civilization)).size).toBe(game.players.length);
     expect(new Set(game.players.map(player => player.color)).size).toBe(game.players.length);
     expect(game.tiles).toHaveLength(size ** 2);
+    expect(game.tides?.players).toHaveLength(5);
+    expect(game.story).toBeUndefined();
     for (const player of game.players) {
       const nation = getNation(player.civilization)!;
       const capital = game.cities.find(city => city.capitalOf === player.id)!;
       expect(player.name).toBe(nation.name);
       expect(player.color).toBe(nation.color);
-      expect(player.technologies).toEqual(nation.opening.technologies);
-      expect(game.units.find(unit => unit.owner === player.id)?.type).toBe(nation.opening.unit);
+      expect(player.technologies).toEqual([]);
+      expect(player.resources).toBe(6);
+      expect(getSpendableStars(game, player.id)).toBe(5);
+      expect(game.units.filter(unit => unit.owner === player.id)).toMatchObject([
+        { type: "warrior", x: capital.x, y: capital.y, homeCityId: capital.id },
+      ]);
       expect(capital.name).toBe(nation.capital);
-      expect(capital.level).toBe(nation.opening.cityLevel);
-      const deposit = nation.opening.fairDeposit;
-      if (deposit) {
-        const tiles = capital.territory.map(id => game.tiles[id]);
-        expect(tiles.filter(t => t.terrain === deposit.terrain && t.resource === deposit.resource).length)
-          .toBeGreaterThanOrEqual(deposit.count);
-      }
+      expect(capital.level).toBe(1);
+      const { notice } = nationalStart(nation, game.options);
+      expect(notice.message).toContain(nation.capital);
+      expect(notice.message).toContain("国民步兵");
+      expect(notice.message).toContain("可用 5 星");
     }
     expect(deserializeGame(serializeGame(game))).toEqual(game);
   });
 
-  it("keeps fair terrain dry when Rina's fishing is unlocked", () => {
-    const game = newGame({ scenario: "fair", civilization: "rina", mapType: "dryland", size: 24 });
-    expect(game.players[0].technologies).toContain("fishing");
-    expect(game.tiles.some(tile => tile.terrain === "deep" || tile.terrain === "shallow")).toBe(false);
-  });
+  it.each(["dryland", "lakes", "continents", "archipelago", "waterworld"] as const)(
+    "公平快速局 %s 保留地图预览的地形与物产，五国均可支配 5 星", mapType => {
+      const game = newGame({ scenario: "fair", civilization: "rina", mapType, size: 24, aiCount: 4, quickMode: true });
+      const preview = generateMap(game.options);
+      const natural = (tiles: typeof game.tiles) => tiles.map(t => [t.terrain, t.resource, t.ruin, t.lighthouse]);
+      expect(natural(game.tiles)).toEqual(natural(preview.tiles));
+      for (const player of game.players) {
+        expect(player.technologies).toEqual([]);
+        expect(player.resources).toBe(5);
+        expect(getSpendableStars(game, player.id)).toBe(5);
+        expect(game.units.filter(u => u.owner === player.id)).toMatchObject([{ type: "warrior" }]);
+        const capital = game.cities.find(c => c.capitalOf === player.id)!;
+        expect(capital.level).toBe(1);
+        if (mapType === "dryland")
+          expect(capital.territory.filter(i => game.tiles[i].resource === "fruit").length).toBeGreaterThanOrEqual(2);
+      }
+      if (mapType === "dryland") expect(game.tiles.some(isWater)).toBe(false);
+      expect(deserializeGame(serializeGame(game))).toEqual(game);
+    },
+  );
 
   it("rejects duplicate or mixed nation rosters in a named fair save", () => {
     const game = newGame({ scenario: "fair", civilization: "imperia", size: 24 });
@@ -733,8 +762,9 @@ describe("coordinate-bound terrain assets", () => {
       const fair = newGame(options);
       expect(preview.starts).toEqual(original.starts);
       expect(preview.villages).toEqual(original.villages);
-      const geography = (map: typeof preview) => map.tiles.map(tile => [tile.terrain, tile.resource, tile.ruin]);
+      const geography = (map: Pick<typeof preview, "tiles">) => map.tiles.map(tile => [tile.terrain, tile.resource, tile.ruin]);
       expect(geography(preview)).toEqual(geography(original));
+      expect(geography(fair)).toEqual(geography(preview));
       expect(fair.tiles.map(tile => tile.terrainVariant)).toEqual(preview.tiles.map(tile => tile.terrainVariant));
       for (const [id, start] of preview.starts.entries()) {
         expect(preview.tiles[start].terrainVariant).toBe(getNation(fair.players[id].civilization)?.terrainVariant);

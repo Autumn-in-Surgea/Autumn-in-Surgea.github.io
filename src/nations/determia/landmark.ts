@@ -38,23 +38,20 @@ function clockHouse(lot: Lot, level: number) {
   lot.course(stone, .629, .675, 1, .98);
   lot.course(roof, .675, .702, .95, .926);
 
-  const clock = second ? lot.wing(.266, .261, .362, .342) : lot.wing(-.217, -.04, .42, .398);
+  const clock = second ? lot.wing(.25, .236, .423, .477) : lot.wing(-.24, -.178, .426, .475);
   if (second) {
     // An off-centre stair tower and a long daylit drafting room.
     clock.course(stone, .067, .96, 1, 1);
     clock.course(roof, .132, .745, .193, .067, .281, .507);
     clock.window(glass, false, .5, -.09, .273, .147, .648);
-    const attic = lot.wing(-.136, -.081, .59, .613);
+    const attic = lot.wing(-.18, -.08, .442, .766);
     attic.course(stone, .701, .852, 1, 1);
     ribbon(attic, true, .5, 0, .833, .727, .82, 4);
     ribbon(attic, false, .5, 0, .858, .727, .82, 4);
     terrace(attic, .852, .889, trim);
   } else {
     clock.course(stone, .694, .967, 1, 1);
-    if (!lot.simple) for (const z of [-.27, .022]) {
-      lot.course(iron, .702, .726, .304, .157, .203, z);
-      lot.course(glass, .726, .77, .266, .147, .203, z, "hip");
-    }
+    roofLights(lot.wing(.201, .016, .428, .777), .701, .814);
   }
   clock.course(dark, .943, .963, 1.035, 1.035);
   clock.course(second ? roof : stone, .963, 1, 1.095, 1.095);
@@ -111,17 +108,17 @@ function assemblyHall(lot: Lot, stage: number) {
   ribbon(lot, false, .487, -.073, .694, .684, .802, 6);
   terrace(lot, .852, .89, roof);
   if (institute) {
-    const stair = lot.wing(.298, .11, .274, .768);
+    const stair = lot.wing(.28, .09, .364, .816);
     stair.course(trim, .363, .981, .971, .922);
     stair.course(stone, .497, .985, .995, .993);
     stair.course(roof, .685, .961, .217, .081, .299, .51);
     stair.window(glass, false, .497, -.135, .271, .592, .93);
     terrace(stair, .979, 1, dark);
     lot.wing(-.256, .013, .466, 1).clock(.736, .487, .414, false);
-    roofLights(lot.wing(-.112, 0, .47, .68), .89, .946);
+    roofLights(lot.wing(-.176, 0, .522, .806), .89, .988);
   } else {
     // Early flat-roofed service penthouse.
-    const attic = lot.wing(.142, -.131, .502, .56);
+    const attic = lot.wing(.045, -.198, .793, .418);
     attic.course(stone, .886, .969, 1, 1);
     ribbon(attic, true, .5, 0, .805, .892, .949, 3);
     terrace(attic, .965, 1, trim);

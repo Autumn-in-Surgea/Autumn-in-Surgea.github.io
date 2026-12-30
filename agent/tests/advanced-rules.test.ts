@@ -200,8 +200,11 @@ describe("real development, transport and support actions", () => {
     game = act(game, { type: "BUILD", tileId, building: "bridge" });
     expect(game.tiles[tileId]).toMatchObject({ building: "bridge", bridgeAxis: axis, terrain });
     expect(game.players[0].resources).toBe(95);
+    expect(game.cities[0].population).toBe(1);
     const restored = deserializeGame(serializeGame(game));
     expect(restored.tiles[tileId].bridgeAxis).toBe(axis);
+    expect(restored.cities[0].population).toBe(1);
+    expect(act(restored, { type: "DESTROY", tileId }).cities[0].population).toBe(0);
     delete restored.tiles[tileId].bridgeAxis;
     expect(deserializeGame(serializeGame(restored)).tiles[tileId].building).toBe("bridge");
 
@@ -213,6 +216,33 @@ describe("real development, transport and support actions", () => {
     expect(game.units.find((candidate) => candidate.id === unit.id)).toMatchObject({
       type: "warrior", x: far[0], y: far[1],
     });
+  });
+
+  it("awards bridge growth separately from linking the capital, even when the two points trigger an upgrade", () => {
+    const game = battlefield();
+    const tileId = at(2, 1);
+    const town = addCity(game, 3, 1, 0);
+    game.tiles[tileId].terrain = "shallow";
+    const built = applyAction(game, { type: "BUILD", tileId, building: "bridge" });
+    expect(built.ok).toBe(true);
+    expect(built.populationGains).toHaveLength(3);
+    expect(built.state.cities[0]).toMatchObject({ level: 2, population: 0, pendingRewardLevels: [2] });
+    expect(built.state.cities.find(c => c.id === town.id)).toMatchObject({ connected: true, population: 1 });
+    const removed = act(built.state, { type: "DESTROY", tileId });
+    expect(removed.cities[0]).toMatchObject({ level: 2, population: -2 });
+    expect(removed.cities.find(c => c.id === town.id)).toMatchObject({ connected: false, population: 0 });
+  });
+
+  it("does not deduct development for a legacy bridge until it is rebuilt", () => {
+    const game = battlefield();
+    const tileId = at(2, 1);
+    Object.assign(game.tiles[tileId], { terrain: "deep", building: "bridge", bridgeAxis: "westEast", builtTurn: 1 });
+    const restored = deserializeGame(serializeGame(game));
+    expect(restored.cities[0].population).toBe(0);
+    const removed = act(restored, { type: "DESTROY", tileId });
+    expect(removed.cities[0].population).toBe(0);
+    const rebuilt = act(removed, { type: "BUILD", tileId, building: "bridge" });
+    expect(rebuilt.cities[0].population).toBe(1);
   });
 
   it("requires a single water tile with surveyed opposite banks inside the board", () => {

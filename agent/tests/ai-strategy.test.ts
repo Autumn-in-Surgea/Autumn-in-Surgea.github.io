@@ -271,6 +271,42 @@ describe('economic foresight', () => {
 });
 
 describe('naval logistics and economic prerequisites', () => {
+  it.each([false, true])('funds both naval prerequisites and a gunship before spending its rafts (quick mode %s)', quickMode => {
+    const state = tactical();
+    state.options.quickMode = quickMode;
+    state.players[0].technologies = ['climbing', 'fishing'];
+    state.players[0].resources = 34; // Mining 6, sailing 6, navy 7, refit 15.
+    state.cities[0].level = 4;
+    for (const y of [0, 1, 2]) {
+      const tile = state.tiles[y * 12 + 2];
+      tile.terrain = 'shallow'; tile.building = 'port';
+      const raft = addUnit(state, 0, 'raft', 2, y);
+      raft.carried = { type: 'warrior', maxHp: 10, veteran: false, kills: 0 };
+    }
+    const result = runAiTurnDetailed(state);
+    expect(result.actions.slice(0, 2)).toEqual(expect.arrayContaining([
+      { type: 'RESEARCH', techId: 'mining' }, { type: 'RESEARCH', techId: 'sailing' },
+    ]));
+    expect(result.actions[2]).toEqual({ type: 'RESEARCH', techId: 'blueWaterNavy' });
+    expect(result.actions[3]).toMatchObject({ type: 'UPGRADE_NAVAL', unitType: 'bomber' });
+    expect(result.state.players[0].resources).toBe(0);
+    replay(state, result);
+  });
+  it('researches navigation for a visible starfish without requiring the gunship branch', () => {
+    const state = tactical();
+    state.options.quickMode = true;
+    state.players[0].technologies = ['fishing', 'sailing'];
+    state.players[0].resources = 7;
+    const tile = state.tiles[2 * 12 + 2];
+    tile.terrain = 'deep'; tile.resource = 'starfish';
+    const ship = addUnit(state, 0, 'scout', 2, 2);
+    ship.carried = { type: 'warrior', maxHp: 10, veteran: false, kills: 0 };
+    const result = runAiTurnDetailed(state);
+    expect(result.actions.slice(0, 2)).toEqual([
+      { type: 'RESEARCH', techId: 'navigation' }, { type: 'HARVEST', tileId: tile.id },
+    ]);
+    replay(state, result);
+  });
   it('prioritizes affordable sailing for existing ports and subsequently upgrades a raft', () => {
     let state = tactical(); state.players[0].resources = 11; state.players[0].technologies = ['fishing'];
     for (const [x, y] of [[2,1], [2,2]]) {

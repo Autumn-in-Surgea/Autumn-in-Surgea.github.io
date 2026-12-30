@@ -25,6 +25,7 @@ afterEach(() => {
 describe("撤回上一步", () => {
   it("旧档开局全为港口时，读档、重存、撤销均保留诺斯塔当章的表决资格", () => {
     const game = createGame({ ...DEFAULT_OPTIONS, scenario: "story", civilization: "nosta", seed: "legacy-story-check" });
+    delete game.tides; // The legacy snapshot predates the world calendar.
     const before = applyAction(game, { type: "STORY_CHOICE", choiceId: "nosta.0.local" }).state;
     before.round = 4;
     advanceCampaign(before);
@@ -150,6 +151,18 @@ describe("撤回上一步", () => {
     expect(get().undo()).toBe(true);
     expect(get().game!.players).toEqual(original!.players);
     expect(get().game!.players[1].explored).not.toContain(52);
+  });
+
+  it("购买暂不生效的科技，重读存档后可撤回研究并退还星星", () => {
+    const game = battlefield();
+    game.players[0].technologies = ["fishing"];
+    const before = game.players[0].resources;
+    expect(get().importSave(serializeGame(game))).toBe(true);
+    expect(get().command({ type: "RESEARCH", techId: "hygiene" })).toBe(true);
+    expect(get().importSave(get().exportSave()!)).toBe(true);
+    expect(get().game!.players[0]).toMatchObject({ resources: before - 5, technologies: ["fishing", "hygiene"] });
+    expect(get().undo()).toBe(true);
+    expect(get().game!.players[0]).toMatchObject({ resources: before, technologies: ["fishing"] });
   });
 
   it("完成最后一项科技提示纪念碑，撤回可还原解锁与科技", () => {

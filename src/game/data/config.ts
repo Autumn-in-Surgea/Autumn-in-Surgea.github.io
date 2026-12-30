@@ -11,7 +11,7 @@ import type {
 import { NATIONS } from "../../nations/registry";
 import { STORY_NATIONS } from "../map/story";
 
-export const MAP_SIZE_CHOICES = [24, 32, 48] as const;
+export const MAP_SIZE_CHOICES = [12, 16, 24] as const;
 export function opponentLimit(scenario: GameOptions["scenario"]) {
   if (scenario === "story") return STORY_NATIONS.length - 1;
   return scenario === "free" ? 10 : Math.min(10, NATIONS.length - 1);
@@ -30,8 +30,8 @@ export const DEFAULT_MAP_SETTINGS: GameOptions["mapSettings"] = {
 export const DEFAULT_OPTIONS: GameOptions = {
   scenario: "fair",
   civilization: "imperia",
-  size: MAP_SIZE_CHOICES[0],
-  aiCount: 2,
+  size: 24,
+  aiCount: 4,
   difficulty: "normal",
   mapType: "continents",
   seed: "2026",
@@ -284,7 +284,7 @@ export const UNITS: Record<UnitType, UnitDefinition> = {
     2,
     2,
     3,
-    "navigation",
+    "blueWaterNavy",
     ["water", "carry", "navalOnly", "splash", "stiff", "static"],
     "仅在水上航行 · 射程 3 格 · 溅射 · 仅主动攻击",
     false,
@@ -341,6 +341,9 @@ export const UNITS: Record<UnitType, UnitDefinition> = {
     false,
   ),
 };
+export const LOGGING_YIELDS = [2, 3, 3] as const;
+const loggingDescription = `接下来 ${LOGGING_YIELDS.length} 回合依次收入 ${LOGGING_YIELDS.join("、")} 星，采完后变为平原`;
+
 const t = (
   id: string,
   name: string,
@@ -348,6 +351,7 @@ const t = (
   branch: string,
   parent: string | null,
   unlocks: string,
+  description = unlocks,
 ): TechDefinition => ({
   id,
   name,
@@ -355,9 +359,10 @@ const t = (
   branch,
   prerequisites: parent ? [parent] : [],
   unlocks,
-  description: unlocks,
+  description,
 });
-export const TECHNOLOGIES: TechDefinition[] = [
+/** The five historical routes also identify the nodes required in legacy drafts. */
+export const ORIGINAL_TECHNOLOGIES: TechDefinition[] = [
   t("climbing", "攀登", 1, "山地", null, "山地通行与 1.5 倍防御；发现矿产"),
   t("mining", "采矿", 2, "山地", "climbing", "矿场"),
   t("smithery", "军械制造", 3, "山地", "mining", "突击步兵、工厂"),
@@ -374,9 +379,9 @@ export const TECHNOLOGIES: TechDefinition[] = [
   t("ramming", "冲撞", 2, "海洋", "fishing", "鱼雷艇"),
   t("aquatism", "水性", 3, "海洋", "ramming", "水上神庙、水面 1.5 倍防御"),
   t("sailing", "航海", 2, "海洋", "fishing", "侦察船、深海航行"),
-  t("navigation", "导航", 3, "海洋", "sailing", "炮舰、海星采集"),
+  t("navigation", "导航", 3, "海洋", "sailing", "海星采集"),
   t("hunting", "狩猎", 1, "森林", null, "狩猎动物"),
-  t("forestry", "林业", 2, "森林", "hunting", "伐木场"),
+  t("forestry", "林业", 2, "森林", "hunting", "伐木场", `伐木场 · ${loggingDescription}`),
   t("mathematics", "野战炮术", 3, "森林", "forestry", "炮兵"),
   t("archery", "步枪射击", 2, "森林", "hunting", "猎兵、森林 1.5 倍防御"),
   t("spiritualism", "唯灵论", 3, "森林", "archery", "森林神庙、种植森林"),
@@ -398,6 +403,73 @@ export const TECHNOLOGIES: TechDefinition[] = [
   t("freeSpirit", "军籍管理", 2, "骑乘", "riding", "神庙、解散部队"),
   t("chivalry", "重骑战术", 3, "骑乘", "freeSpirit", "翼骑兵、拆除建筑"),
 ];
+
+// Clockwise from the top. Each joint links this faculty's right branch to
+// the next faculty's left branch, including the last-to-first connection.
+export const TECH_FACULTIES = [
+  { name: "工学", root: "climbing", left: "meditation", right: "mining", joint: "blueWaterNavy" },
+  { name: "海事", root: "fishing", left: "sailing", right: "ramming", joint: "shipbuilding" },
+  { name: "农林", root: "hunting", left: "forestry", right: "archery", joint: "fieldHospital" },
+  { name: "医学", root: "hygiene", left: "nursing", right: "psychology", joint: "tidePerception" },
+  { name: "文教", root: "philology", left: "folklore", right: "press", joint: "parliament" },
+  { name: "法政", root: "organization", left: "farming", right: "strategy", joint: "tradeTreaty" },
+  { name: "商学", root: "bookkeeping", left: "commercialLaw", right: "credit", joint: "railway" },
+  { name: "兵学", root: "riding", left: "roads", right: "freeSpirit", joint: "reserves" },
+] as const;
+
+const extensionDetails: Record<string, [name: string, description: string, active?: true]> = {
+  hygiene: ["卫生学", "研究净水、营地卫生与防疫。"],
+  nursing: ["护理学", "训练护士，照料驻军与伤员。"],
+  psychology: ["心理学", "研究士兵在战场上的情绪与行为。"],
+  philology: ["文献学", "整理古籍、碑刻与遗迹中的文字。"],
+  folklore: ["民俗学", "记录各地的祭祀与信仰。"],
+  press: ["报刊", "各城报馆定期刊载时事与地方议案。"],
+  bookkeeping: ["簿记", "登记各城的收支，编制财政总账。"],
+  commercialLaw: ["商法", "统一商事契约与交易规则。"],
+  credit: ["信贷", "银行为商人和城市建设提供贷款。"],
+  blueWaterNavy: ["远洋海军", "炮舰", true],
+  shipbuilding: ["造船工业", "林区与船厂协作，成批建造舰艇。"],
+  fieldHospital: ["野战医院", "随军医疗队在前线设立救护站。"],
+  tidePerception: ["潮汐感知", "从世界潮汐中辨认人群的情绪波动。"],
+  parliament: ["议会制度", "各地推举代表，公开审议预算与法案。"],
+  tradeTreaty: ["通商条约", "缔约双方约定商人往来与口岸贸易规则。"],
+  railway: ["铁道工程", "筹集资金，修筑连接各城的铁路。"],
+  reserves: ["预备役制", "登记退伍军人，按籍征召预备人员。"],
+};
+
+const facultyByTech = new Map<string, string>();
+const extensions: TechDefinition[] = [];
+TECH_FACULTIES.forEach(({ name, root, left, right, joint }, index) => {
+  const next = TECH_FACULTIES[(index + 1) % TECH_FACULTIES.length];
+  function register(id: string, tier: number, ...prerequisites: string[]) {
+    facultyByTech.set(id, name);
+    if (!extensionDetails[id]) return;
+    const [title, description, active] = extensionDetails[id];
+    extensions.push({
+      id, name: title, tier, branch: name, prerequisites, description,
+      ...(active ? { unlocks: description } : { inactive: true, unlocks: "" }),
+    });
+  }
+  register(root, 1);
+  register(left, 2, root);
+  register(right, 2, root);
+  register(joint, 3, right, next.left);
+});
+
+export const TECHNOLOGIES = [...ORIGINAL_TECHNOLOGIES, ...extensions];
+export const ACTIVE_TECHNOLOGIES = TECHNOLOGIES.filter(tech => !tech.inactive);
+export const TECH_BY_ID: ReadonlyMap<string, TechDefinition> = new Map(TECHNOLOGIES.map(tech => [tech.id, tech]));
+export const ACTIVE_TECH_BY_ID: ReadonlyMap<string, TechDefinition> = new Map(ACTIVE_TECHNOLOGIES.map(tech => [tech.id, tech]));
+
+/** A single-parent leaf belongs to its parent's faculty. */
+export function techFaculty(tech: TechDefinition): string {
+  return facultyByTech.get(tech.id) ?? facultyByTech.get(tech.prerequisites[0]) ?? tech.branch;
+}
+
+export function countActiveTechnologies(technologies: readonly string[]): number {
+  return technologies.reduce((n, id) => n + Number(ACTIVE_TECH_BY_ID.has(id)), 0);
+}
+
 const b = (
   id: BuildingId,
   name: string,
@@ -420,7 +492,6 @@ const b = (
   resource,
   unique,
 });
-export const LOGGING_YIELDS = [2, 3, 3] as const;
 export const PROCESSOR_SOURCES = {
   granary: "farm",
   factory: "mine",
@@ -444,7 +515,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     0,
     "forestry",
     ["forest"],
-    `接下来 ${LOGGING_YIELDS.length} 回合依次收入 ${LOGGING_YIELDS.join("、")} 星，采完后变为平原`,
+    loggingDescription,
   ),
   mine: b(
     "mine",
@@ -538,10 +609,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
     "bridge",
     "桥梁",
     5,
-    0,
+    1,
     "roads",
     ["shallow", "deep"],
-    "连接直线上相隔 1 格水面的两岸。",
+    "发展度 +1 · 连接直线上相隔 1 格水面的两岸",
   ),
   altarOfPeace: {
     ...b(
@@ -623,7 +694,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDefinition> = {
       3,
       "philosophy",
       ["plain", "shallow"],
-      "研究全部科技 · 发展度 +3 · 分数 +400",
+      "研究全部生效科技 · 发展度 +3 · 分数 +400",
     ),
     monument: true,
   },

@@ -70,15 +70,17 @@ export function TechTreeViewport({
   useLayoutEffect(() => {
     const view = viewport.current!;
     let previousFit = fitScale(view, treeSize);
-    // Start on the five main branches at a readable size on a narrow screen.
-    showCentered(view, treeSize, Math.max(previousFit, lastScale.current ?? minInitialScale));
+    // Prefer a complete chart while the 16px labels still render at 10px or more.
+    // On smaller screens, start with a readable view of the inner ring.
+    const initialScale = (fit: number) => fit >= 10 / 16 ? fit : minInitialScale;
+    showCentered(view, treeSize, Math.max(previousFit, lastScale.current ?? initialScale(previousFit)));
     const resize = new ResizeObserver(() => {
       const fit = fitScale(view, treeSize);
       if (fit === previousFit) return;
       const current = Number(view.style.getPropertyValue("--tech-scale"));
       // A desktop chart can fit without zooming out. Switching to portrait
       // should keep it legible unless the player explicitly asked to fit it.
-      const scale = manualZoom.current ? (current <= previousFit ? fit : current) : minInitialScale;
+      const scale = manualZoom.current ? (current <= previousFit ? fit : current) : initialScale(fit);
       showCentered(view, treeSize, Math.max(fit, scale));
       view.querySelector<HTMLElement>(".research-node[aria-pressed=true]")?.scrollIntoView({
         block: "nearest", inline: "nearest",

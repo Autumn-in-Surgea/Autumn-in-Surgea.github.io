@@ -1,6 +1,7 @@
 import type { Action, BuildingId, GameState, HeroId, Player } from "../types";
 import type { NationId } from "../../nations/types";
-import { BUILDINGS, LOGGING_YIELDS, TECHNOLOGIES, UNITS } from "../data/config";
+import { ACTIVE_TECHNOLOGIES, BUILDINGS, countActiveTechnologies, LOGGING_YIELDS, UNITS } from "../data/config";
+import { forecastReward, inspiration, recordTideReport, tideGrant } from "../rules/tides";
 import { distance } from "../map/generate";
 import { seededRandom } from "../map/random";
 import { quietRounds, relationValue } from "../rules/relations";
@@ -75,7 +76,7 @@ function goal({ measure, target }: Pick<Assignment, "measure" | "target">) {
 
 function counts(s: GameState, id: number): Counts {
   const cuts = roadCuts(s, id);
-  const result = { works: 0, ports: 0, science: s.players[id].technologies.length, levels: 0, ships: 0, links: 0 };
+  const result = { works: 0, ports: 0, science: countActiveTechnologies(s.players[id].technologies), levels: 0, ships: 0, links: 0 };
   for (const c of s.cities) if (c.owner === id) {
     result.levels += c.level;
     if (c.connected && !cuts.has(c.id)) result.links++;
@@ -201,13 +202,27 @@ export function advanceCampaign(s: GameState): void {
       row.decisions.push({ round: ends[chapter], route: "late" });
       row.baseline = counts(s, p.id);
     }
-    story.reports.push(tally(s, chapter));
+    const report = tally(s,chapter);
+    story.reports.push(report);
+    recordTideReport(s,chapter,passed(chapter,report));
   }
 }
 
-function modifiers(s: GameState, id: number): [string, number][] {
+function modifiers(s: GameState, id: number, tideAhead = 0): [string, number][] {
   const p = s.players[id], story = s.story;
-  if (!story || !p || p.eliminated) return [];
+  if (!p || p.eliminated) return [];
+  if (!story) {
+    if (!s.tides || s.options.scenario !== "fair") return [];
+    // Fair games share the national tide abilities without chapter or campaign taxes.
+    switch (p.civilization) {
+      case "imperia": return [["颁历顺势", tideGrant(s,id,tideAhead)]];
+      case "determia": return [["精密排程", tideGrant(s,id,tideAhead)]];
+      case "nosta": return [["换相储备", tideGrant(s,id,tideAhead)]];
+      case "ida": return [["灵感浪潮", inspiration(s,tideAhead)]];
+      case "rina": return [["听潮命中", forecastReward(s,id,tideAhead)]];
+      default: return [];
+    }
+  }
   const { reports, mandates } = story;
   const votes = mandates[id].decisions;
   const parts: [string, number][] = [];
@@ -227,14 +242,18 @@ function modifiers(s: GameState, id: number): [string, number][] {
       if (reports.length && (!votes[1] || votes[1].route === "late")) parts.push(["空站补贴", -2]);
       break;
     case "ida":
-      parts.push(["灵感浪潮", s.round % 2 ? 3 : -1]);
+      parts.push(["灵感浪潮", inspiration(s, tideAhead)]);
       break;
     case "rina": {
       const contacts = s.players.filter(other => linked(p, other)).length;
+      const reward = forecastReward(s, id, tideAhead);
+      if (reward) parts.push(["听潮命中", reward]);
       parts.push(["海上往来", contacts ? Math.min(2, contacts) : -1]);
       break;
     }
   }
+  const grant = tideGrant(s,id,tideAhead);
+  if (grant) parts.push([p.civilization === "nosta" ? "换相储备" : "颁历顺势", grant]);
   votes.forEach((d, chapter) => {
     if (d.route === "late") return;
     const i = branch(d);
@@ -248,8 +267,8 @@ function modifiers(s: GameState, id: number): [string, number][] {
   return parts;
 }
 
-export function getCampaignIncome(s: GameState, playerId: number): number {
-  return modifiers(s, playerId).reduce((total, [, amount]) => total + amount, 0);
+export function getCampaignIncome(s: GameState, playerId: number, tideAhead = 0): number {
+  return modifiers(s, playerId, tideAhead).reduce((total, [, amount]) => total + amount, 0);
 }
 
 const nation = (p: Player) => CAMPAIGNS[p.civilization as NationId];
@@ -311,7 +330,7 @@ function chronicle(s: GameState) {
 // Fix the goal when the assignment starts. Remaining research can run
 // out, particularly after a long build-up before the second vote.
 function attainable<T extends Pick<Assignment, "measure" | "target" | "description">>(mission: T, science: number) {
-  if (mission.measure !== "science" || science + mission.target <= TECHNOLOGIES.length) return mission;
+  if (mission.measure !== "science" || science + mission.target <= ACTIVE_TECHNOLOGIES.length) return mission;
   return {
     ...mission, measure: "works" as const, target: 2,
     description: mission.description + "可研究的项目已不足，改建两处示范设施，供各地试行。",
@@ -381,6 +400,7 @@ function proposal(s: GameState, p: Player) {
     s.round <= deadline && progress >= target) {
     const other = s.players.find(q => q.civilization === definition.partner && !q.eliminated);
     const next = chapter === 0 ? definition.investigations : definition.responses;
+    const science = countActiveTechnologies(p.technologies);
     routes.forEach((route, i) => {
       const mission = next[i];
       const result = effect(p, chapter, i, chapter === 1 && i === 0 ? other : undefined);
@@ -388,7 +408,7 @@ function proposal(s: GameState, p: Player) {
         id: `${p.civilization}.${chapter}.${route}`,
         label: decisionTitle(p, chapter, i, other),
         effect: result,
-        next: chapter < 2 ? goal(attainable(mission, p.technologies.length)) : undefined,
+        next: chapter < 2 ? goal(attainable(mission, science)) : undefined,
         cost: Math.max(0, -outcomes[chapter][i].stars),
       });
     });
@@ -414,7 +434,9 @@ export function getCampaignView(s: GameState, playerId: number): CampaignView | 
   if (!s.story || !p || p.civilization === "neutral") return null;
   const { title, intro, trait, advice } = nation(p);
   return {
-    title, intro, trait, advice,
+    title, intro,
+    trait: !s.tides && p.civilization==="ida" ? "灵感浪潮 · 奇数回合 +3 星，偶数回合 −1 星。" : trait,
+    advice: !s.tides && p.civilization==="ida" ? "趁奇数轮的盈余备船，给下一轮的驻军留足军费。" : advice,
     income: getCampaignIncome(s, playerId),
     breakdown: modifiers(s, playerId).map(([name, n]) => `${name} ${n >= 0 ? "+" : ""}${n}`),
     stage: s.story.mandates[playerId].decisions.length + 1,
@@ -568,7 +590,7 @@ export function isValidCampaign(s: GameState): boolean {
     const { science, levels, ships, works, ports, links, retiredMills } = row.baseline;
     if (retiredMills !== undefined && (!count(retiredMills, s.tiles.length) || retiredMills === 0 ||
       (row.decisions.length !== 1 && row.decisions.length !== 2))) return false;
-    if (!count(science, p.technologies.length) || !count(levels, worldLevels) ||
+    if (!count(science, countActiveTechnologies(p.technologies)) || !count(levels, worldLevels) ||
       !count(ships, s.tiles.length) || !count(works, s.tiles.length) || !count(ports, works) ||
       !count(links, s.cities.length)) return false;
     for (const [chapter, d] of row.decisions.entries()) {

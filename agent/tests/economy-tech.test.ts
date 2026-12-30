@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ORIGINAL_TECHNOLOGIES,
   applyAction,
   BUILDINGS,
   getAvailableActions,
@@ -263,10 +264,10 @@ describe("standard economy and city reward levels", () => {
 
 describe("25 standard technologies with actual rule effects", () => {
   it("defines five tier-one, ten tier-two and ten tier-three technologies without custom tide effects", () => {
-    expect(TECHNOLOGIES).toHaveLength(25);
+    expect(ORIGINAL_TECHNOLOGIES).toHaveLength(25);
     expect(
       [1, 2, 3].map(
-        (tier) => TECHNOLOGIES.filter((tech) => tech.tier === tier).length,
+        (tier) => ORIGINAL_TECHNOLOGIES.filter((tech) => tech.tier === tier).length,
       ),
     ).toEqual([5, 10, 10]);
     expect(TECHNOLOGIES.some((tech) => tech.id === "forecasting")).toBe(false);

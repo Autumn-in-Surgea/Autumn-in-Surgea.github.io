@@ -4,8 +4,10 @@ import { hashSeed } from "../map/random";
 import { applyAction, getAttackTargets, getReachableTiles, getVisibleResource, getUnitVision, movementCost, previewCombat } from "../rules/engine";
 import type { Action, City, GameState, Unit } from "../types";
 import { expanding, incomingDamage, nearPartner, observe, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
-import { extraCaptureIncome, reserveForDelivery } from "./navigation";
+import { exposesCity, reserveForDelivery } from "./defense";
+import { extraCaptureIncome } from "./navigation";
 import type { AiProfile } from "./profiles";
+import { isFirstStrike } from "./treatyStrategy";
 
 export interface SimulationBudget { used: number; limit: number }
 export interface AttackChoice { action: Extract<Action, {type: "ATTACK"}>; score: number }
@@ -33,7 +35,7 @@ export function chooseAttack(s: GameState, k: Knowledge, threats: ThreatMap, u: 
     // Compare the next turn with doing nothing (including passive recovery).
     // A forced advance can hand the centre to a second enemy even on a kill.
     if (posted && !rescue) {
-      if (advances && threats.canOccupy.get(origin)?.some(id => id !== target.id)) continue;
+      if (advances && exposesCity(k, threats, origin, target)) continue;
       if (!killed && (lost || result.retaliation > result.damage ||
         (lethal && incomingDamage(s, k, threats, holding, origin) < holding.hp))) continue;
     }
@@ -51,6 +53,7 @@ export function chooseAttack(s: GameState, k: Knowledge, threats: ThreatMap, u: 
       if (!killed && score <= 0 && !rescue) continue;
       if (target.id === focus && (score > 0 || killed)) score += 12;
       if (rescue) score += 70;
+      if (tile.cityId && tile.owner === target.owner && isFirstStrike(k, target.owner)) score += 24;
       if (tile.cityId && tile.owner === target.owner && killed)
         score += UNITS[u.type].range === 1 ? 32 : 16;
       if (k.ownCities.some((c) => distance(c, target) <= 2)) score += 8;
@@ -96,19 +99,19 @@ export function chooseMove(
   s: GameState, k: Knowledge, threats: ThreatMap, u: Unit, nav: Map<number, number>,
   profile: AiProfile, simulations: SimulationBudget, guard?: City, focus?: string,
 ): { to: number; score: number } | undefined {
+  const current = u.y * s.options.size + u.x;
+  const home = k.ownCities.find(c => c.x === u.x && c.y === u.y);
+  if (guard && distance(u, guard) === 0) return;
+  const clearQueue = home && !guard && reserveForDelivery(k, threats, home);
+  if (home && threats.posts.has(current) && !clearQueue) return;
   const moves = getReachableTiles(k.view, u.id);
   if (!moves.length) return;
-  const current = u.y * s.options.size + u.x;
   const before = nav.get(current);
   const riskBefore = incomingDamage(s, k, threats, u, current);
   const occupiedCity = k.cities.find((c) => c.x === u.x && c.y === u.y && c.owner !== k.player);
   if (occupiedCity) return; // Stay until next-turn capture is possible.
-  const defending = guard && distance(u, guard) === 0;
   const definition = UNITS[u.type];
   const dash = profile.coordinated && !u.attacked && definition.skills.includes("dash");
-  const home = k.ownCities.find(c => c.x === u.x && c.y === u.y);
-  if (home && threats.canOccupy.has(current)) return;
-  const clearQueue = home && !guard && reserveForDelivery(s,k,home);
   const scouting = !guard && expanding(s, k);
   // A direct route to an unclaimed village beats one extra strip of fog.
   // When a closer scout is already on the way, continue surveying instead.
@@ -142,6 +145,7 @@ export function chooseMove(
     const city = t.cityId ? k.cities.find((c) => c.id === t.cityId) : undefined;
     if (city && city.owner !== k.player && (city.owner === null || !s.players[k.player].peaceWith.includes(city.owner))) {
       score += city.owner === null ? 36 : 28;
+      if (isFirstStrike(k, city.owner) && risk < u.hp) score += 32;
       if (scouting && city.owner === null && risk < u.hp) score += 10;
       if (profile.coordinated) score += Math.min(16, extraCaptureIncome(s, k, city) * 4);
     }
@@ -165,7 +169,6 @@ export function chooseMove(
     if (guard) {
       score += (distance(u, guard) - distance(t, guard)) * 18;
       if (distance(t, guard) === 0) score += 35;
-      if (defending) score -= 100;
     }
     if (profile.coordinated) {
       if (!guard && risk < u.hp / 2) {
@@ -179,7 +182,7 @@ export function chooseMove(
           !k.restrained.has(c.owner) && c.infiltratedRound === null && distance(t, c) <= 1)) score += 28;
       }
       if (clearQueue) score += 25;
-      if (city?.owner === u.owner && reserveForDelivery(s,k,city)) score -= 25;
+      if (city?.owner === u.owner && reserveForDelivery(k, threats, city)) score -= 25;
       if (!guard && city?.owner === u.owner && !threats.cityPressure.has(city.id))
         score -= city.training ? 20 : 6;
       score += (riskBefore - risk) * profile.threatWeight;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, GameState } from "../../src/game/types";
-import { applyAction, DEFAULT_OPTIONS, getAttackTargets, getReachableTiles, tileAt, updateVisibility } from "../../src/game";
+import { applyAction, DEFAULT_OPTIONS, getAttackTargets, getReachableTiles, getSpendableStars, nationalStart, tileAt, updateVisibility } from "../../src/game";
 import { getNation } from "../../src/nations/registry";
 
 const jobs = vi.hoisted(() => ({
@@ -92,11 +92,21 @@ describe("worker and game session coordination", () => {
     expect(get().notice).toContain(game.players[2].name + "提议和平");
     expect(get().game!.players[0].peaceOffers).toEqual([2]);
   });
+  it.each([false, true])("铃亚在公平旱地的开局提示与实际可用星数一致，快速模式 %s", quickMode => {
+    const get = useGameStore.getState;
+    get().start({ ...structuredClone(DEFAULT_OPTIONS), scenario: "fair", civilization: "rina", mapType: "dryland", quickMode });
+    const game = get().game!;
+    expect(get().eventNotice?.message).toContain("国民步兵，可用 5 星");
+    expect(game.players[0].technologies).toEqual([]);
+    expect(game.players[0].resources).toBe(quickMode ? 5 : 6);
+    expect(getSpendableStars(game, 0)).toBe(5);
+  });
   it("restores a named fair opening notice and unlocks the turn after acknowledgement", () => {
     const nation = getNation("rina")!;
     const get = useGameStore.getState;
-    const expected = { ...nation.notices.opening, nationId: nation.id };
-    get().start({ ...structuredClone(DEFAULT_OPTIONS), civilization: nation.id, aiCount: 1 });
+    const options = { ...structuredClone(DEFAULT_OPTIONS), civilization: nation.id, aiCount: 1 };
+    const expected = { ...nationalStart(nation, options).notice, nationId: nation.id };
+    get().start(options);
     expect(get().eventNotice).toEqual(expected);
     expect(get().command({ type: "END_TURN" })).toBe(false);
     get().menu();

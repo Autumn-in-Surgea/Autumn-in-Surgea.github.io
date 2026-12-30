@@ -45,13 +45,15 @@ import { CitySiegeScenery } from "./CitySiegeScenery";
 import { siegeStartsAt, visibleCitySieges } from "./citySiege";
 import { buildTileTiers, type StructureChange } from "../store/structurePlayback";
 import { BoardWeather, fogTile, fogMaterial } from "./BoardWeather";
+import { BoardTideAtmosphere } from "./TideAtmosphere";
+import { worldTide } from "../game/rules/tides";
 import { paperSurface, paperSides } from "./atlas/paper";
 import { BoardFrame, tilePlinth } from "./BoardFrame";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { bindBoardGestures, canHoverBoard, takeBoardTap } from "./boardGestures";
 import type { BoardEditorMode, BoardEditorPointer } from "./boardGestures";
 import type { City, GameEvent, GameState, Tile } from "../game/types";
-import { getCityStats, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible } from "../game";
+import { getCityStats, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible, UNITS } from "../game";
 import { PlaybackContext, useBoardClock, usePlaybackClock } from "./playbackClock";
 import { cannonLaunches, playSound } from "../ui/sound";
 import { ShotEffect, projectileName } from "./ShotEffect";
@@ -108,6 +110,8 @@ export interface GameSceneProps {
   showCityDetails?: boolean;
   showResourceHints?: boolean;
   showVision?: boolean;
+  tideFilter?: boolean;
+  tidePaused?: boolean;
   /** Used by the local side-by-side atlas. */
   sceneryContinuity?: boolean;
   preview?: boolean;
@@ -126,18 +130,19 @@ const panCoastSeconds = 0.125;
 // The story map is much wider than the shadow frustum. Keep the sunlight
 // parallel and move the frustum by whole tiles, so panning does not cause
 // detail to swim or leave outlying capitals without shadows.
-function BoardSun({ animated, tiles, game, selected }: {
-  animated: boolean; tiles: number[]; game: GameState; selected: number | null;
+function BoardSun({ animated, drifting, tiles, game, selected, selectedUnit }: {
+  animated: boolean; drifting: boolean; tiles: number[]; game: GameState;
+  selected: number | null; selectedUnit: string | null;
 }) {
   const sun = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const center = useRef(new THREE.Vector3());
   const clock = usePlaybackClock();
-  const refresh = useRef({ until: 0, last: -Infinity });
+  const still = useThree(state => state.frameloop === "demand");
+  const refresh = useRef<{ until?: number; last: number }>({ last: -Infinity });
   useLayoutEffect(() => {
-    // Include the selection bounce and the last settling frame after a replay.
-    refresh.current.until = clock.time + 395;
-  }, [game, tiles, selected, animated, clock]);
+    refresh.current = { last: -Infinity };
+  }, [game, tiles, selected, selectedUnit, animated, drifting, still]);
   useFrame(({ camera, size }) => {
     const light = sun.current;
     if (!light) return;
@@ -148,8 +153,11 @@ function BoardSun({ animated, tiles, game, selected }: {
     alignShadowTarget(point, 2 * span / light.shadow.mapSize.x);
     const moved = !point.equals(target.position) || span !== view.right;
     const time = refresh.current;
-    // Idle ships, fish and windmills need fewer shadow redraws than moving pieces.
-    if (!moved && !animated && clock.time > time.until && clock.time - time.last < 140) return;
+    // Include the selection bounce and the settling frame after a replay.
+    time.until ??= clock.time + (still ? 0 : 395);
+    // Of the idle animations only floating units cast moving shadows. Always
+    // capture the first settled pose, even if the clock stepped over the deadline.
+    if (!moved && !animated && time.last >= time.until && (!drifting || clock.time - time.last < 140)) return;
     time.last = clock.time;
     light.shadow.needsUpdate = true;
     target.position.copy(point);
@@ -185,7 +193,7 @@ function CameraRig({
   GameSceneProps,
   "game" | "resetKey" | "preview" | "selectedTile" | "playbackStep" | "reducedMotion" | "replayRate" | "editor"
 > & { cityPanel: boolean; boardShells: RefObject<THREE.Group | null>; onReplayFocus: (id: number) => void; onDrag: () => void }) {
-  const { camera, gl, size } = useThree();
+  const { camera, gl, size, invalidate } = useThree();
   const cameraControls = useRef<OrbitControls | null>(null);
   const seed = game.options.seed;
   const n = game.options.size;
@@ -281,17 +289,23 @@ function CameraRig({
       coastVelocity.current.set(0, 0, 0);
       finishPan();
     };
+    const cameraChanged = () => {
+      camera.updateMatrixWorld();
+      invalidate();
+    };
     canvas.addEventListener("pointerdown", choosePanAction, true);
     controls.addEventListener("start", startCameraInput);
+    controls.addEventListener("change", cameraChanged);
     controls.connect(canvas);
     return () => {
       canvas.removeEventListener("pointerdown", choosePanAction, true);
       disconnectGestures();
       controls.removeEventListener("start", startCameraInput);
+      controls.removeEventListener("change", cameraChanged);
       controls.dispose();
       cameraControls.current = null;
     };
-  }, [camera, gl, n, onDrag, finishPan, isEditor, boardShells]);
+  }, [camera, gl, n, onDrag, finishPan, isEditor, boardShells, invalidate]);
   useLayoutEffect(() => {
     const controls = cameraControls.current;
     if (!controls) return;
@@ -407,8 +421,9 @@ function CameraRig({
         elapsed: 0,
         duration: Math.min(0.245, 0.105 + from.distanceTo(point) * 0.016),
       };
+      invalidate();
     }
-  }, [selectedTile, cityPanel, preview, isEditor, n, camera, gl, replayTile, size.height, size.top]);
+  }, [selectedTile, cityPanel, preview, isEditor, n, camera, gl, replayTile, size.height, size.top, invalidate]);
   useFrame((_, delta) => {
     const controls = cameraControls.current;
     if (!controls) return;
@@ -1186,7 +1201,9 @@ function EventEffect({
   );
   useEffect(() => () => ringMaterial.dispose(), [ringMaterial]);
   const duration = feedbackDuration(event, reducedMotion);
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, invalidate }) => {
+    // Reduced motion still shows the briefly fading ring and its result.
+    if (reducedMotion && !done.current) invalidate();
     const elapsed = event.strike && event.issuedAt !== undefined
       ? (playback.time - event.issuedAt) / 1000 - (reducedMotion ? 0 : event.strike.impact)
       : (playback.time - start.current) / 1000;
@@ -1447,6 +1464,8 @@ function World({
   showCityDetails = true,
   showResourceHints = true,
   showVision = false,
+  tideFilter = false,
+  tidePaused = false,
   sceneryContinuity = true,
   preview: previewMode = false,
   editor,
@@ -1460,6 +1479,14 @@ function World({
   const awaitingFocus = replay && !reducedMotion && focusedReplayId !== replay.id;
   // The store has settled the action. Hold its old board until the camera is ready.
   const game = awaitingFocus ? replay.previousGame : committedGame;
+  const tide = useMemo(() => !preview && tideFilter && game.tides ? worldTide(game) : null,
+    [game, preview, tideFilter]);
+  const invalidate = useThree(state => state.invalidate);
+  // A turn can change a label texture, the tide or just the playback deadline
+  // without changing a Three.js prop. Wake the board after those commits too.
+  useLayoutEffect(() => {
+    if (reducedMotion) invalidate();
+  });
   const playingStep = awaitingFocus ? null : playbackStep;
   const [hoveredTile, setHoveredTile] = useState<number | null>(null);
   const clearHover = useCallback(() => setHoveredTile(null), []);
@@ -1718,7 +1745,8 @@ function World({
       />
       <ambientLight intensity={0.62} color="#fffaff" />
       <hemisphereLight args={["#edf3ff", "#afb5c6", 1.18]} />
-      <BoardSun animated={!!playingStep} tiles={view.ids} game={game} selected={selectedTile} />
+      <BoardSun animated={!!playingStep} tiles={view.ids} game={game} selected={selectedTile}
+        selectedUnit={selectedUnit} drifting={!reducedMotion && visibleUnits.some(({ unit }) => UNITS[unit.type].skills.includes("water"))} />
       <directionalLight
         position={[8, 6, -10]}
         intensity={0.65}
@@ -1741,6 +1769,7 @@ function World({
         {!view.simple && <BoardWeather game={game} tileIds={view.ids} explored={explored} sight={sight} />}
         {!view.simple && <TerrainInlays game={game} tileIds={view.ids} explored={explored} sight={sight} />}
         {!preview && <ShippingLanes game={game} explored={explored} />}
+        {tide && <BoardTideAtmosphere phase={tide.phase} strong={tide.strong} reducedMotion={reducedMotion} paused={tidePaused} />}
         <TerritoryBorders tiles={game.tiles} players={game.players} explored={explored} size={game.options.size} />
         {editor?.outline && <CityTerritoryOutline territory={editor.outline} explored={explored} size={game.options.size} />}
         {selectedCity && <CityTerritoryOutline territory={selectedCity.territory} explored={explored} size={game.options.size} />}
@@ -1955,6 +1984,7 @@ export default function GameScene(props: GameSceneProps) {
         <Suspense fallback={<div className="scene-loading">加载地图…</div>}>
           <Canvas
             orthographic
+            frameloop={props.reducedMotion ? "demand" : "always"}
             flat
             shadows
             events={props.editor ? editorEvents : sceneEvents}

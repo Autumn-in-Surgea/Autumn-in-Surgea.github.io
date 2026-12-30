@@ -2,17 +2,21 @@ import { getCampaignAiAction, getCampaignProject } from "../story/campaign";
 import { UNITS, VETERAN_KILLS_REQUIRED } from "../data/config";
 import { distance } from "../map/generate";
 import {
-  applyAction, canApplyAction, getPendingUpgradeCity, getSpendableStars, getUnitTrainingRounds,
-  getUnitUpkeep, getVisibleResource,
+  applyAction, canApplyAction, getNavalUpgradeOrderCost, getPendingUpgradeCity, getSpendableStars, getTechCost, getUnitTrainingRounds,
+  getUnitUpkeep, getVisibleResource, hasMovementAllowance,
 } from "../rules/engine";
 import type { Action, GameState, Unit } from "../types";
 import { bestAssault } from "./assault";
 import { roadLink } from "./development";
 import { leaveClosedBorders, passageOrders, proposePeace, reconsiderPeace, respondToPeace, visionSharingOrders } from "./diplomacy";
-import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget } from "./economy";
+import { chooseCityReward, chooseEconomic, chooseReactivation, getMaintenanceBudget, recruitGarrison } from "./economy";
 import { buildThreatMap, expanding, incomingDamage, observe } from "./knowledge";
-import { captureIncome, defensiveOrders, navigationField } from "./navigation";
+import { defensiveOrders, exposedCities, reliefUnit } from "./defense";
+import { captureIncome, navigationField } from "./navigation";
 import { AI_PROFILES, getAiBudget, getArmyTarget } from "./profiles";
+import { researchSteps } from "./research";
+import { priceSequence, usesTides } from "./tidePlanning";
+import { tideAdjustment } from "../rules/tides";
 import { chooseAttack, chooseFocus, chooseMove } from "./tactics";
 export { AI_PROFILES, getAiBudget, getArmyTarget } from "./profiles";
 
@@ -76,7 +80,8 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     k = observe(s);
     // Capturing a city adds a new centre to protect even if the visible
     // enemy formation hasn't changed. The lists retain the engine's order.
-    if (action.type === "CAPTURE" || k.enemies.length !== previous.enemies.length ||
+    if (action.type === "CAPTURE" || action.type === "BREAK_PEACE" || action.type === "PEACE" ||
+      k.enemies.length !== previous.enemies.length ||
       k.enemies.some((e, i) => {
         const before = previous.enemies[i];
         return e.id !== before.id || e.x !== before.x || e.y !== before.y || e.type !== before.type;
@@ -86,6 +91,17 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         (action.type === "MOVE" && (s.tiles[action.to].cityId || s.tiles[action.to].ruin)))))
       fields.clear();
     return true;
+  };
+  const secureCities = () => {
+    for (const city of exposedCities(k, threats)) {
+      if (!active()) break;
+      const to = city.y * s.options.size + city.x;
+      if (k.occupants.has(to) || !threats.posts.has(to)) continue;
+      const relief = reliefUnit(k, threats, city);
+      const orders = relief?.canHold ? [] : recruitGarrison(k, threats, city, diagnostics.budget - diagnostics.actionCount);
+      if (relief && !orders.length) perform({ type: "MOVE", unitId: relief.unit.id, to });
+      for (const order of orders) if (!perform(order, "economy")) break;
+    }
   };
   const settleRewards = () => {
     const queued = k.ownCities.reduce((count, city) => count + city.pendingRewardLevels.length, 0);
@@ -105,11 +121,6 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     if (decision) perform(decision, "diplomacy");
   };
   decide();
-  if (s.story && active()) {
-    const project = getCampaignProject(k.view, canApplyAction,
-      () => roadLink(k.view, k, getSpendableStars(s, player))?.tileId);
-    if (project) perform(project, "economy");
-  }
   let realign = reconsiderPeace(k);
   while (active() && realign?.type === "MOVE") {
     if (!perform(realign)) break;
@@ -135,6 +146,13 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   // Resolve free city rewards before ordering armies; a giant can join this
   // turn's unit pass and emergency walls protect the city immediately.
   settleRewards();
+  secureCities();
+  if (s.story && active()) {
+    const project = getCampaignProject(k.view, canApplyAction,
+      () => roadLink(k.view, k, getSpendableStars(s, player))?.tileId);
+    if (project) perform(project, "economy");
+    settleRewards();
+  }
   while (active()) {
     const reactivation = chooseReactivation(s, k, profile);
     if (!reactivation || !perform(reactivation, "economy")) break;
@@ -155,7 +173,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         perform({ type: "PROMOTE", unitId: u.id });
     }
   }
-  let guards = defensiveOrders(s, k, threats);
+  let guards = defensiveOrders(k, threats);
   if (profile.coordinated && active() && k.enemies.length) {
     // A conversion both clears the threat and recruits a friendly unit.
     for (const u of k.own.filter(u => UNITS[u.type].skills.includes("convert"))) {
@@ -182,7 +200,9 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
       if (actions.length === before) break;
     }
     threats = buildThreatMap(s, k, true);
-    guards = defensiveOrders(s, k, threats);
+    // Ranged fire can clear a siege without leaving anyone in the centre.
+    secureCities();
+    guards = defensiveOrders(k, threats);
   }
   let focus = profile.coordinated ? chooseFocus(k) : undefined;
   const priority = (u: Unit) => {
@@ -198,6 +218,22 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   const unitIds = readyUnits.sort((a, b) => profile.coordinated
     ? priorities.get(b.id)! - priorities.get(a.id)! || a.id.localeCompare(b.id)
     : 0).map((u) => u.id);
+
+  // The unit pass precedes economic planning. Don't move past a harvest
+  // or use the last spare hull for a scout if the whole project is affordable.
+  const researchForOrder = (tech: string, action: Action, allowance: number) => {
+    if (!profile.coordinated || !active() || s.players[player].technologies.includes(tech)) return;
+    const steps = researchSteps(s.players[player], tech);
+    if (!steps.length || diagnostics.actionCount + steps.length >= diagnostics.budget) return;
+    const at = priceSequence(k.view, player, "research");
+    const cost = steps.reduce((sum, id, i) => sum + getTechCost(at(i), player, id), 0);
+    if (cost > allowance) return;
+    const players = k.view.players.map(p => p.id === player
+      ? { ...p, technologies: [...p.technologies, ...steps], resources: p.resources - cost }
+      : p);
+    if (!canApplyAction({ ...k.view, players }, action)) return;
+    for (const techId of steps) if (!perform({ type: "RESEARCH", techId }, "economy")) return;
+  };
 
   const special = (unitId: string): boolean => {
     const u = k.units.get(unitId);
@@ -227,14 +263,18 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     if (canApplyAction(k.view, { type: "EXAMINE", unitId }) && perform({ type: "EXAMINE", unitId })) continue;
     if (canApplyAction(k.view, { type: "PROMOTE", unitId })) perform({ type: "PROMOTE", unitId });
     u = k.units.get(unitId)!;
-    if (getVisibleResource(s, s.tiles[u.y * s.options.size + u.x], player) === "starfish" &&
-      perform({ type: "HARVEST", tileId: u.y * s.options.size + u.x })) continue;
+    const tileId = u.y * s.options.size + u.x;
+    if (getVisibleResource(s, s.tiles[tileId], player) === "starfish") {
+      const harvest = { type: "HARVEST", tileId } as const;
+      researchForOrder("navigation", harvest, Math.min(8, getSpendableStars(k.view, player)));
+      if (perform(harvest)) continue;
+    }
     if (u.type === "raft") {
       const navy = k.own.filter((ally) => UNITS[ally.type].skills.includes("water"));
       const enemyShips = k.enemies.filter((e) => UNITS[e.type].skills.includes("water"));
       const upgrades: ("scout" | "rammer" | "bomber")[] = profile.coordinated && enemyShips.length
         ? ["rammer", "bomber", "scout"]
-        : profile.coordinated && navy.length >= 3 && !navy.some((n) => n.type === "bomber")
+        : profile.coordinated && navy.length >= 3 && !navy.some((n) => (n.navalTraining?.unitType ?? n.type) === "bomber")
           ? ["bomber", "scout", "rammer"] : ["scout", "rammer", "bomber"];
       const { available, recurringRoom } = getMaintenanceBudget(s, k);
       const previousUpkeep = getUnitUpkeep(s, u);
@@ -246,10 +286,18 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
         const rounds = getUnitTrainingRounds(s, unitType);
         if (s.options.mode === "score" && s.round + rounds > s.options.maxRounds) continue;
         const extraUpkeep = getUnitUpkeep(s, { type: unitType }) - previousUpkeep;
-        if (UNITS[unitType].cost > available || extraUpkeep > recurringRoom) continue;
+        const price = getNavalUpgradeOrderCost(k.view, u, unitType);
+        if (price > available || extraUpkeep > recurringRoom) continue;
+        // Postpone an optional refit only if a fleet is already in service
+        // and the cheaper order will still finish before the deadline.
+        if (usesTides(s) && !enemyShips.length && navy.some(n => n.type !== "raft") &&
+          (s.options.mode !== "score" || s.round + rounds < s.options.maxRounds) &&
+          tideAdjustment(k.view, player, "naval", 1) < tideAdjustment(k.view, player, "naval")) break;
         if (profile.coordinated && extraUpkeep > 0 && recurringRoom <= extraUpkeep &&
           !enemyShips.length && navy.some(n => n.type !== "raft" || n.navalTraining)) continue;
         const action = { type: "UPGRADE_NAVAL", unitId, unitType } as const;
+        if (unitType === "bomber" && upgrades[0] === "bomber")
+          researchForOrder(UNITS.bomber.tech!, action, available - price);
         if (canApplyAction(k.view, action) && perform(action)) break;
       }
       if (k.units.get(unitId)?.navalTraining) continue;
@@ -268,19 +316,31 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     let attack = chooseAttack(s, k, threats, u, profile.coordinated, focus);
     const guard = guards.get(unitId);
     const risk = incomingDamage(s, k, threats, u, u.y * s.options.size + u.x);
-    if (!attack && u.hp < u.maxHp * (guard ? 0.85 : 0.55) &&
-      (!profile.coordinated || risk < u.hp * 0.5) &&
-      canApplyAction(k.view, { type: "HEAL", unitId }) && perform({ type: "HEAL", unitId })) continue;
+    const safeToRest = !attack && (!profile.coordinated || risk < u.hp * 0.5);
+    const rest = () => canApplyAction(k.view, { type: "HEAL", unitId }) && perform({ type: "HEAL", unitId });
+    if (safeToRest && u.hp < u.maxHp * (guard ? 0.85 : 0.55) && rest()) continue;
     const mission = guard?.id ?? (expanding(s, k) ? u.id : "campaign");
     const key = `${u.type}:${u.carried?.type ?? ""}:${mission}`;
-    if (!fields.has(key)) fields.set(key, navigationField(s, k, u, guard));
-    let move = chooseMove(s, k, threats, u, fields.get(key)!, profile, simulations, guard, focus);
+    const nextMove = (unit: Unit) => {
+      if (!hasMovementAllowance(unit) || (guard && distance(unit, guard) === 0)) return;
+      if (!fields.has(key)) fields.set(key, navigationField(s, k, unit, guard));
+      return chooseMove(s, k, threats, unit, fields.get(key)!, profile, simulations, guard, focus);
+    };
+    let move = nextMove(u);
+    // An optional tide heal can wait if this move secures an objective.
+    // Keep the ordinary low-health retreat and the original tactical choice.
+    if (safeToRest && usesTides(s) && u.hp + 5 <= u.maxHp &&
+      (!guard || !distance(guard, u)) && s.tiles[tileId].owner === player &&
+      tideAdjustment(k.view, player, "recover") > 0) {
+      const target = move && k.known.has(move.to) ? s.tiles[move.to] : undefined;
+      if (!target?.cityId && !target?.ruin && rest()) continue;
+    }
     if (attack && (!profile.coordinated || !move || move.score <= attack.score + 4 ||
       !UNITS[u.type].skills.includes("dash") || UNITS[u.type].skills.includes("escape"))) {
       perform(attack.action);
       u = k.units.get(unitId);
       if (!u) continue;
-      move = chooseMove(s, k, threats, u, fields.get(key) ?? navigationField(s, k, u, guard), profile, simulations, guard, focus);
+      move = nextMove(u);
     }
     if (move) perform({ type: "MOVE", unitId, to: move.to });
     if (special(unitId)) continue;
@@ -296,8 +356,7 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
     // A rider that dashed before attacking has a second move. Route it on
     // the updated position, including any advance onto a captured square.
     if (profile.coordinated && active() && u?.attacked && !u.escapeUsed && UNITS[u.type].skills.includes("escape")) {
-      const route = fields.get(key) ?? navigationField(s, k, u, guard);
-      const escape = chooseMove(s, k, threats, u, route, profile, simulations, guard);
+      const escape = nextMove(u);
       if (escape) perform({ type: "MOVE", unitId, to: escape.to });
       u = k.units.get(unitId);
     }
@@ -309,9 +368,10 @@ export function runAiTurnDetailed(input: GameState, maxActions?: number,
   // The economy allowance scales with the empire and treasury. It shares
   // the global budget, so even huge saved games have a finite upper bound.
   threats = buildThreatMap(s, k, profile.coordinated);
+  secureCities();
   const economicLimit = Math.min(512, Math.max(16, k.ownCities.length * 5 + Math.floor(getSpendableStars(s, player) / 8)));
   for (let i = 0; i < economicLimit && active(); i++) {
-    const action = chooseEconomic(s, k, threats, profile);
+    const action = chooseEconomic(s, k, threats, profile, diagnostics.budget - diagnostics.actionCount);
     if (!action || (action.type === "BURN_FOREST" && diagnostics.actionCount + 2 > diagnostics.budget)) break;
     if (!perform(action, action.type === "EMBASSY" ? "diplomacy" : "economy")) break;
     // Reclamation is a single funded project. Never leave a bare field

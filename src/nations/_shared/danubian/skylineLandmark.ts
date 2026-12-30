@@ -127,15 +127,21 @@ function copperTower(lot: Lot) {
       lot.relief(porcelain, side, .289, i * .14, .128, .753, .765, .022);
   }
 
-  for (const x of [-.323, .323]) for (const z of [-.323, .323]) {
-    lot.course(porcelain, .405, .787, .112, .112, x, z);
-    lot.course(roof, .785, .868, .142, .142, x, z, clock ? "hip" : "spire4");
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const reach = sx === sz ? .397 : .296;
+    const x = sx * reach, z = sz * reach;
+    lot.course(porcelain, .405, .793, .122, .122, x, z);
+    lot.course(roof, .791, .907, .156, .156, x, z, clock ? "hip" : "spire4");
+    // Arched flying buttresses tie the isolated pinnacles to the nave.
+    lot.course(stone, .405, .566, .168, .168, x*.88, z*.88);
+    lot.course(roof, .556, .619, .171, .171, x*.88, z*.88, "hip");
+    lot.line(porcelain, [x, .67, z], [x*.66, .757, z*.66], .049);
     if (lot.simple) continue;
     lot.course(stone, .403, .47, .164, .164, x, z);
     lot.course(porcelain, .469, .494, .177, .177, x, z, "hip");
-    lot.course(stone, .743, .781, .144, .144, x, z);
+    lot.course(stone, .75, .781, .154, .154, x, z);
     lot.course(gilt, .78, .795, .155, .155, x, z);
-    if (!clock) lot.course(gilt, .859, .889, .046, .046, x, z, "gem");
+    if (!clock) lot.course(gilt, .899, .919, .046, .046, x, z, "gem");
   }
 
   lot.course(gilt, .832, .845, .626);
@@ -204,35 +210,36 @@ function steelCrown(lot: Lot) {
   const clock = country === "determia";
   flutedOffice(lot, .128, .31, .931, 5, 3, country === "ida");
   lot.course(roof, .307, .327, .973);
-  flutedOffice(lot, .326, .436, .824, 4, 2, false);
-  lot.course(dark, .433, .446, .859);
-  flutedOffice(lot, .445, clock ? .548 : .65, .682, 3, clock ? 2 : 4, false);
+  flutedOffice(lot, .326, .421, .842, 4, 2, false);
+  lot.course(dark, .418, .431, .873);
+  flutedOffice(lot, .43, clock ? .497 : .595, .764, 4, clock ? 1 : 3, false);
   if (clock) {
-    lot.course(roof, .546, .568, .841);
-    lot.course(stone, .568, .65, .707);
-    clockFace(lot, .607, .359);
+    lot.course(roof, .495, .512, .898);
+    lot.course(stone, .511, .597, .792);
+    clockFace(lot, .553, .399);
   } else if (country === "rina") {
     lot.course(gilt, .437, .451, .929);
     lot.course(roof, .451, .497, .974, .974, 0, 0, "hip");
   }
-  lot.course(roof, .648, .663, .719);
-  for (const x of [-.336, .336]) for (const z of [-.336, .336]) {
-    lot.course(stone, .327, .643, .097, .097, x, z);
+  lot.course(roof, .59, .606, .88);
+  for (const x of [-.378, .378]) for (const z of [-.378, .378]) {
+    lot.course(stone, .327, .588, .097, .097, x, z);
     if (country === "ida") {
-      lot.course(roof, .635, .694, .218, .218, x, z, "octagon");
-      lot.course(roof, .693, .738, .21, .21, x, z, "spire");
-      if (!lot.simple) lot.course(gilt, .728, .758, .051, .051, x, z, "gem");
+      lot.course(roof, .581, .632, .195, .195, x, z, "octagon");
+      lot.course(roof, .63, .684, .193, .193, x, z, "spire");
+      if (!lot.simple) lot.course(gilt, .68, .709, .051, .051, x, z, "gem");
     } else if (country === "nosta") {
-      lot.course(roof, .638, .732, .184, .184, x, z, "spire4");
-    } else lot.course(roof, .638, .689, .121, .121, x, z, "hip");
+      lot.course(roof, .58, .664, .184, .184, x, z, "spire4");
+    } else lot.course(roof, .581, .617, .121, .121, x, z, "hip");
     if (!lot.simple) {
-      lot.course(porcelain, .444, .605, .11, .11, x, z);
-      lot.course(gilt, .618, .638, .13, .13, x, z);
+      lot.course(porcelain, .434, .552, .11, .11, x, z);
+      lot.course(gilt, .556, .581, .13, .13, x, z);
     }
   }
-  fan(lot, .663, .358, .739, .266);
-  fan(lot, .739, .266, .807, .189);
-  fan(lot, .807, .189, .864, .115);
+  fan(lot, .606, .439, .686, .35);
+  fan(lot, .686, .35, .757, .271);
+  fan(lot, .757, .271, .817, .191);
+  fan(lot, .817, .191, .864, .115);
   lot.course(roof, .863, .883, .236);
   if (country === "ida" || country === "nosta") {
     lot.dome(roof, .881, .074, country === "ida" ? .293 : .239, 0, 0, country === "nosta");
@@ -255,27 +262,30 @@ function steelCrown(lot: Lot) {
 // dials, with a shadowed open gallery and a steep roof directly above.
 function metropolitanClock(lot: Lot) {
   const { country, roof, stone, dark, glass, accent } = lot.p;
-  flutedOffice(lot, .128, .261, .914, 5, 2, true);
-  lot.course(roof, .26, .282, .983);
-  lot.course(porcelain, .281, .297, .855);
-  flutedOffice(lot, .295, .55, .587, 3, 5, false);
-  lot.course(roof, .548, .561, .643);
-  lot.course(stone, .56, .713, .596);
-  clockFace(lot, .636, .3, .451);
-  lot.course(dark, .712, .724, .639);
-  lot.course(porcelain, .723, .747, .738);
-  lot.course(glass, .746, .835, .431);
-  for (const side of [true,false]) {
-    if (!lot.simple) lot.arcade(side, .307, .535, 3, .746, .836, .065);
-    else for (const u of [-.268, -.09, .09, .268])
-      lot.relief(porcelain, side, .214, u, .053, .746, .835, .093);
-    if (!lot.simple) for (const sign of [-1,1]) {
-      lot.relief(porcelain, side, .291, sign * .266, .045, .297, .712, .024);
-      lot.relief(gilt, side, .32, sign * .253, .048, .695, .725, .024);
-    }
+  flutedOffice(lot, .128, .218, .874, 5, 2, true);
+  lot.course(roof, .215, .233, .946);
+  lot.course(porcelain, .231, .246, .796);
+  // A narrow campanile with an uninterrupted shaft and two oversized
+  // projecting clock faces, clear of the surrounding terrace.
+  const shaft = lot.wing(0, 0, .408, .408);
+  flutedOffice(shaft, .244, .581, .924, 3, 6, false);
+  for (const side of [true, false]) for (const sign of [-1, 1]) {
+    lot.relief(stone, side, .179, sign*.19, .048, .244, .58, .038);
+    lot.relief(gilt, side, .187, sign*.19, .056, .564, .589, .04);
   }
-  lot.course(roof, .833, .849, .692);
-  lot.course(gilt, .848, .859, .602);
+  lot.course(roof, .578, .595, .523);
+  lot.course(stone, .594, .739, .552);
+  clockFace(lot, .666, .28, .498);
+  lot.course(dark, .736, .754, .592);
+  lot.course(porcelain, .753, .764, .638);
+  lot.course(glass, .764, .828, .318);
+  for (const side of [true,false]) {
+    if (!lot.simple) lot.arcade(side, .222, .422, 3, .764, .831, .06);
+    else for (const u of [-.206, -.068, .068, .206])
+      lot.relief(porcelain, side, .15, u, .047, .763, .833, .073);
+  }
+  lot.course(roof, .827, .842, .568);
+  lot.course(gilt, .84, .857, .521);
   if (country === "rina") {
     lot.course(roof, .858, .899, .652, .652, 0, 0, "hip");
     meridian(lot);
@@ -286,9 +296,9 @@ function metropolitanClock(lot: Lot) {
     lot.course(roof, .978, 1, .333, .333, .151, -.151);
   } else {
     const paint = country === "imperia" ? accent : roof;
-    lot.course(paint, .858, .959, .603, .603, 0, 0, "hip");
-    if (!lot.simple) for (const side of [true,false]) for (const u of [-.3,0,.3])
-      lot.line(gilt, lot.wall(side, u, .859, .302), lot.wall(side, u*.38, .96, .115), .019);
+    lot.course(paint, .856, .959, .51, .51, 0, 0, "hip");
+    if (!lot.simple) for (const side of [true,false]) for (const u of [-.25,0,.25])
+      lot.line(gilt, lot.wall(side, u, .857, .256), lot.wall(side, u*.38, .96, .098), .019);
     if (country === "imperia") {
       lot.course(dark, .958, .98, .175, .175, 0, 0, "octagon");
       lot.course(gilt, .979, 1, .192, .192, 0, 0, "spire");
@@ -303,34 +313,31 @@ function metropolitanClock(lot: Lot) {
 function parkRow(lot: Lot) {
   const { country, roof, stone, dark, glass, accent } = lot.p;
   const lifts = country === "determia";
-  flutedOffice(lot, .128, .364, .918, 5, 4, false);
-  lot.course(dark, .362, .373, .963);
-  lot.course(roof, .372, .393, .995);
-  flutedOffice(lot, .392, .619, .829, 4, 3, true);
-  lot.course(porcelain, .618, .636, .914);
-  lot.course(stone, .634, .731, .847);
-  for (const side of [true,false]) {
+  flutedOffice(lot, .128, .342, .928, 5, 3, false);
+  lot.course(dark, .34, .354, .963);
+  lot.course(roof, .353, .373, .995);
+  flutedOffice(lot, .371, .549, .897, 5, 3, true);
+  lot.course(porcelain, .547, .568, .955);
+  lot.course(stone, .567, .641, .874);
+  for (const side of [true, false]) {
     for (const u of [-.307, -.102, .102, .307])
-      lot.window(dark, side, .424, u, .142, .65, .718, true);
-    if (!lot.simple) lot.arcade(side, .46, .823, 4, .642, .732, .032);
+      lot.window(dark, side, .441, u, .144, .574, .634, true);
+    if (!lot.simple) lot.arcade(side, .464, .827, 4, .568, .642, .026);
   }
-  lot.course(dark, .73, .741, .872);
-  lot.course(roof, .74, .761, .959);
-  lot.course(porcelain, .76, .771, .887);
-  if (lifts) {
-    lot.course(dark, .77, .811, .421, .421, -.136,.136);
-    lot.course(roof, .81, .823, .475, .475, -.136,.136);
-  } else lot.course(roof, .77, .799, .49, .49, 0, 0, "hip");
-  for (const side of [-1,1]) {
-    // Determia's two lift rooms are set back to clear the projecting
-    // service deck and remain visible above the broad sixth-stage roof.
+  lot.course(dark, .64, .651, .903);
+  lot.course(roof, .65, .671, .967);
+  lot.course(porcelain, .669, .686, .914);
+  lot.course(roof, .684, .716, .376, .376, 0, 0, "hip");
+  for (const side of [-1, 1]) {
     const tower = lifts
-      ? lot.wing(side * .173 + .173, side * .173 - .173, .293, .293)
-      : lot.wing(side * .249, side * .249, .443, .443);
-    tower.course(stone, .749, .843, .939, .939, 0, 0, "octagon");
-    tower.course(gilt, .837, .85, 1.026, 1.026, 0, 0, "octagon");
-    lantern(tower, .85, .909, .959, porcelain, glass);
-    tower.course(dark, .907, .918, .994, .994, 0, 0, "octagon");
+      ? lot.wing(side * .169 + .15, side * .169 - .15, .341, .341)
+      : lot.wing(side * .269, side * .269, .407, .407);
+    tower.course(stone, .68, .829, .929, .929, 0, 0, "octagon");
+    for (const facade of [true, false]) for (const u of [-.15, .15])
+      tower.window(glass, facade, .432, u, .181, .697, .811, true);
+    tower.course(gilt, .819, .835, 1.023, 1.023, 0, 0, "octagon");
+    lantern(tower, .835, .896, .947, porcelain, glass);
+    tower.course(dark, .895, .919, .994, .994, 0, 0, "octagon");
     if (lifts) {
       tower.course(roof, .918, .945, 1.026, 1.026, 0, 0, "octagon");
       tower.course(stone, .944, .978, .697, .697, 0, 0, "octagon");
@@ -350,51 +357,54 @@ function parkRow(lot: Lot) {
 // the stone shaft uninterrupted until it narrows into the observation deck.
 function empireMast(lot: Lot) {
   const { country, roof, stone, dark, glass } = lot.p;
-  flutedOffice(lot, .128, .265, .908, 5, 2, false);
-  lot.course(roof, .264, .281, .974);
-  flutedOffice(lot, .28, .671, .592, 4, 7, false);
-  for (const side of [true,false]) {
-    for (const sign of [-1,1]) {
-      lot.relief(stone, side, .292, sign*.213, .142, .28, .534, .098);
-      lot.window(glass, side, .39, sign*.213, .085, .299, .513);
-      if (!lot.simple) for (const h of [.335, .38, .425, .47])
-        lot.relief(stone, side, .389, sign*.213, .094, h, h+.01, .015);
-      lot.relief(roof, side, .285, sign*.213, .168, .53, .544, .124);
+  flutedOffice(lot, .128, .214, .906, 5, 2, false);
+  lot.course(roof, .212, .229, .956);
+  const shaft = lot.wing(0, 0, .445, .445);
+  flutedOffice(shaft, .228, .643, .942, 4, 8, false);
+  for (const side of [true, false]) {
+    for (const sign of [-1, 1]) {
+      const u = sign * .163;
+      lot.relief(stone, side, .207, u, .117, .228, .455, .127);
+      lot.window(glass, side, .334, u, .075, .239, .441);
+      if (!lot.simple) for (const h of [.28, .32, .36, .40])
+        lot.relief(stone, side, .334, u, .094, h, h+.01, .015);
+      lot.relief(roof, side, .201, u, .14, .452, .467, .157);
     }
-    lot.relief(porcelain, side, .287, 0, .062, .28, .692, .059);
+    lot.relief(porcelain, side, .2, 0, .049, .227, .648, .049);
   }
-  lot.course(roof, .668, .683, .636);
-  flutedOffice(lot, .682, .755, .492, 3, 2, false);
-  lot.course(dark, .752, .769, .554);
-  lot.course(roof, .767, .784, .616);
-  lot.course(porcelain, .783, .793, .535);
+  lot.course(roof, .641, .656, .47);
+  flutedOffice(shaft, .654, .71, .705, 3, 1, false);
+  lot.course(dark, .707, .721, .422);
+  lot.course(roof, .72, .736, .533);
+  lot.course(porcelain, .734, .747, .469);
   const shift = country === "determia" ? .157 : 0;
-  if (shift) lot.course(stone, .756, .794, .368, .368, shift, -shift);
+  if (shift) lot.course(stone, .717, .751, .324, .324, shift, -shift);
   const mast = lot.wing(shift,-shift,1,1);
-  mast.course(glass, .792, .824, .386, .386, 0, 0, "octagon");
-  mast.course(gilt, .823, .834, .445, .445, 0, 0, "octagon");
-  mast.course("#d6e5ed", .832, .969, .131, .131, 0, 0, "octagon");
-  const reach = country === "ida" ? .277 : country === "rina" ? .25 : .219;
+  mast.course(glass, .746, .78, .313, .313, 0, 0, "octagon");
+  mast.course(gilt, .78, .791, .4, .4, 0, 0, "octagon");
+  mast.course("#adb8cd", .789, .923, .094, .094, 0, 0, "octagon");
+  const reach = country === "ida" ? .213 : country === "rina" ? .19 : .158;
   for (const side of [true,false]) for (const sign of [-1,1]) {
     const point = (u: number, y: number, d: number) => mast.wall(side, u, y, sign * d);
-    const flank = (u: number) => [point(u,.832,.046),point(u,.832,reach),point(u,.857,reach),
-      point(u,.896,.163),point(u,.94,.061)];
-    const a = flank(-.046), b = flank(.046);
+    const flank = (u: number) => [point(u,.789,.044),point(u,.789,reach),point(u,.812,reach),
+      point(u,.838,.105),point(u,.882,.048)];
+    const a = flank(-.032), b = flank(.032);
     // Mirroring the wing also reverses the outward winding of its faces.
     const [left, right] = sign > 0 ? [a,b] : [b,a];
     mast.face(roof,...left);
     mast.face(roof,...right.slice().reverse());
     for (let i=1; i<4; i++) mast.face(porcelain,left[i],right[i],right[i+1],left[i+1]);
-    if (!lot.simple) mast.line(gilt,point(0,.854,reach),point(0,.938,.073),.026);
+    if (!lot.simple) mast.line(gilt,point(0,.813,reach),point(0,.875,.056),.018);
   }
-  mast.course(dark, .94, .958, .172, .172, 0, 0, "octagon");
-  mast.course(roof, .957, .969, .205, .205, 0, 0, "octagon");
+  mast.course(dark, .901, .918, .137, .137, 0, 0, "octagon");
+  mast.course(roof, .916, .929, .154, .154, 0, 0, "octagon");
+  mast.course(gilt, .926, .976, .048, .048, 0, 0, "octagon");
   if (country === "nosta" || country === "ida")
-    mast.dome(roof, .968, .032, .188, 0, 0, country === "nosta");
+    mast.dome(roof, .969, .031, .126, 0, 0, country === "nosta");
   else if (country === "determia") {
-    mast.course(stone, .968, .987, .167);
-    mast.course(roof, .985, 1, .225);
-  } else mast.course(gilt, .968, 1, .139, .139, 0, 0, "spire");
+    mast.course(stone, .969, .987, .147);
+    mast.course(roof, .985, 1, .184);
+  } else mast.course(gilt, .968, 1, .074, .074, 0, 0, "spire");
 }
 
 // Rockefeller Center. The tall, thin slab has an unbroken horizontal
@@ -421,12 +431,12 @@ function radioCity(lot: Lot) {
     }
     block.course(roof, top-.016, top+.008, 1.039, 1.067);
   }
-  slab(.139,-.097,.604,.424,.939,5);
-  slab(-.238,-.09,.15,.398,.822,1);
-  slab(-.382,-.079,.138,.349,.687,1);
-  slab(.081,.199,.683,.166,.638,5);
-  slab(.157,.353,.476,.142,.459,4);
-  const deck = lot.wing(.139,-.097,.604,.424);
+  slab(.117,.054,.706,.632,.939,6);
+  slab(-.322,-.152,.161,.59,.746,1);
+  slab(-.432,-.241,.072,.441,.562,1);
+  slab(-.044,-.361,.379,.19,.685,3);
+  slab(.047,.413,.455,.087,.495,4);
+  const deck = lot.wing(.117,.054,.706,.632);
   deck.course(stone, .946, .986, .932,.878);
   deck.course(roof, .985, 1, .984,.935);
   for (const side of [true,false]) {
@@ -435,17 +445,17 @@ function radioCity(lot: Lot) {
       deck.relief(gilt,side,side ? .466 : .439,u,.031,.948,.982,.026);
   }
   // Keep the national signature on the terraces, below the flat crown.
-  const ledge = lot.wing(-.233,-.085,.231,.246);
+  const ledge = lot.wing(-.318,-.058,.177,.241);
   if (country === "determia") {
-    ledge.course(dark, .829, .864, .847);
-    ledge.course(roof, .861, .879, 1);
+    ledge.course(dark, .754, .789, .847);
+    ledge.course(roof, .787, .807, 1);
   } else if (country === "nosta" || country === "ida") {
-    ledge.dome(roof, .83, .052, country === "ida" ? .827 : .712, 0, 0, country === "nosta");
+    ledge.dome(roof, .754, .052, country === "ida" ? .827 : .712, 0, 0, country === "nosta");
   } else if (country === "rina") {
-    ledge.course(gilt, .83, .859, .697,.697,0,0,"hip");
-    ledge.course(roof, .858, .886, .476,.476,0,0,"gem");
+    ledge.course(gilt, .754, .783, .697,.697,0,0,"hip");
+    ledge.course(roof, .781, .816, .476,.476,0,0,"gem");
   } else {
-    ledge.course(gilt, .829, .847, .731);
-    ledge.course(lot.p.accent, .846, .882, .693,.693,0,0,"hip");
+    ledge.course(gilt, .754, .776, .731);
+    ledge.course(lot.p.accent, .775, .811, .693,.693,0,0,"hip");
   }
 }

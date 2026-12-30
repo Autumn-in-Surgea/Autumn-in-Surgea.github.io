@@ -1,30 +1,87 @@
-import { isCityUnderSiege, isProcessor, populationNeeded, processorDevelopment } from "../rules/cityEconomy";
-import { BUILDINGS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
+import { cityTax, isCityUnderSiege, isProcessor, populationNeeded, processorDevelopment } from "../rules/cityEconomy";
+import { ACTIVE_TECHNOLOGIES, BUILDINGS, PROCESSOR_SOURCES, UNITS } from "../data/config";
 import { distance, isWater, neighbors } from "../map/generate";
 import {
-  blocksDevelopment, canApplyAction, getActiveUpkeep, getDeferredUpkeep, getEmbassyCost, getIncomeBreakdown, getPendingUpgradeCity, getPendingUpkeep,
-  getSpendableStars, getTechCost, getTrainingCost, getTrainingRounds, getUnitUpkeep, getUpgradeRewards,
-  getVisibleResource,
+  applyAction, blocksDevelopment, canApplyAction, getActiveUpkeep, getDeferredUpkeep, getEmbassyCost, getIncomeBreakdown, getPendingUpgradeCity, getPendingUpkeep,
+  getBuildingCost, getSpendableStars, getTechCost, getTrainingCost, getTrainingRounds, getUnitUpkeep, getUpgradeRewards,
+  getUpcomingIncome, getVisibleResource,
 } from "../rules/engine";
 import type { Action, City, GameState, Resource, UnitType } from "../types";
 import { priorities } from "./trainedPriorities";
 import { getArmyTarget, type AiProfile } from "./profiles";
-import { expanding, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, incomingDamage, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { estimateResearch, forecastFunds, growthForecast, loggingProfit } from "./research";
 import { embassyPartners } from "./diplomacy";
+import { exposedCities } from "./defense";
 import { expansionAccess, localRecruitment, recruitmentOpen, recruitmentRisk, roadLink } from "./development";
+import { tideAdjustment } from "../rules/tides";
+import { forecastOrder, incomeDrop, insulate, priceSequence, tideBids, usesTides } from "./tidePlanning";
 
 const regularTraining: UnitType[] = ["warrior", "rider", "archer", "swordsman", "defender"];
 const specialistTraining: UnitType[] = [...regularTraining, "catapult", "knight", "mindBender", "cloak"];
 
-export function getMaintenanceBudget(s: GameState, k: Knowledge) {
+export function getMaintenanceBudget(s: GameState, k: Knowledge, urgent = false) {
   const available = getSpendableStars(k.view, k.player);
-  const { total, logging } = getIncomeBreakdown(k.view, k.player);
-  const sustainableIncome = total - logging;
+  // A new garrison owes its first upkeep next turn. When a city can fall
+  // immediately, let Ida use the sealed recovery from a low-income tide.
+  const upcoming = urgent && usesTides(k.view) && k.view.players[k.player].civilization === "ida"
+    ? getUpcomingIncome(k.view, k.player) : undefined;
+  const { total, logging } = upcoming ?? getIncomeBreakdown(k.view, k.player);
+  const sustainableIncome = Math.max(0, total - logging - (upcoming?.next ? 0 : incomeDrop(k.view, k.player)));
   if (s.options.quickMode !== false) return { available, recurringRoom: Infinity, sustainableIncome };
   const active = getActiveUpkeep(k.view, k.player);
   const pending = getPendingUpkeep(k.view, k.player) + getDeferredUpkeep(k.view, k.player);
   return { available, recurringRoom: sustainableIncome - active - pending, sustainableIncome };
+}
+
+/** A queue due next turn cannot stop a landing this turn. Only interrupt
+ * an existing order after checking the refund, free slot and both commands. */
+export function recruitGarrison(k: Knowledge, threats: ThreatMap, city: City, commands: number): Action[] {
+  const id = city.y * k.view.options.size + city.x;
+  if (commands < 1 || k.occupants.has(id) || !threats.posts.has(id)) return [];
+  let view = k.view;
+  const orders: Action[] = [];
+  if (city.training) {
+    if (commands < 2 || !threats.canOccupy.has(id)) return [];
+    const cancel = { type: "CANCEL_TRAINING", cityId: city.id } as const;
+    const preview = applyAction(view, cancel);
+    if (!preview.ok) return [];
+    view = preview.state;
+    orders.push(cancel);
+  }
+  const vacant = [...threats.canOccupy.keys()].filter(tile => !k.occupants.has(tile)).length;
+  // Buy back the normal price only for a real defensive order, preserving
+  // enough commands to place the actual garrisons after the switch.
+  if (usesTides(view) && view.players[k.player].civilization === "determia" && threats.canOccupy.has(id) &&
+    commands > orders.length + vacant && tideAdjustment(view, k.player, "train") > 0 && canApplyAction(view, insulate)) {
+    const preview = applyAction(view, insulate);
+    if (preview.ok) {
+      orders.push(insulate);
+      view = preview.state;
+    }
+  }
+  const { available, recurringRoom } = getMaintenanceBudget(view, { ...k, view }, threats.canOccupy.has(id));
+  // Spread a tight budget over simultaneous attacks before upgrading the
+  // first garrison. Leave the strongest option first if only one is viable.
+  const upkeep = getUnitUpkeep(view, { type: "warrior" });
+  const at = priceSequence(view, k.player, "train");
+  let budget = available, cover = 0;
+  while (cover < vacant && upkeep * (cover + 1) <= recurringRoom) {
+    const price = getTrainingCost(at(cover), k.player, "warrior");
+    if (budget < price) break;
+    budget -= price;
+    cover++;
+  }
+  const needMilitia = cover > 1 && (budget + getTrainingCost(view, k.player, "warrior") < getTrainingCost(view, k.player, "defender") ||
+    recurringRoom - upkeep * (cover - 1) < getUnitUpkeep(view, { type: "defender" }));
+  const types: UnitType[] = threats.posts.get(id) === "border" || needMilitia
+    ? ["warrior", "defender"] : ["defender", "swordsman", "warrior"];
+  for (const unitType of types) {
+    const order = { type: "TRAIN", cityId: city.id, unitType } as const;
+    if (!getTrainingRounds(view, city, unitType) && getUnitUpkeep(view, { type: unitType }) <= recurringRoom &&
+      canApplyAction(view, order)) return [...orders, order];
+  }
+  return [];
 }
 
 export function chooseReactivation(s: GameState, k: Knowledge, profile: AiProfile): Action | undefined {
@@ -52,6 +109,16 @@ export function chooseReactivation(s: GameState, k: Knowledge, profile: AiProfil
 export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats: ThreatMap, profile: AiProfile): Action {
   const choices = getUpgradeRewards(city);
   const danger = threats.cityPressure.get(city.id) ?? 0;
+  const id = city.y * s.options.size + city.x;
+  const threatened = threats.posts.has(id);
+  if (profile.coordinated && threatened) {
+    const guard = k.occupants.get(id);
+    if (guard?.owner === k.player && UNITS[guard.type].skills.includes("fortify") && choices.includes("defense"))
+      return { type: "CITY_REWARD", cityId: city.id, reward: "defense" };
+    if (guard?.owner !== k.player && choices.includes("giant") &&
+        getMaintenanceBudget(s, k).recurringRoom >= getUnitUpkeep(s, { type: "giant" }))
+      return { type: "CITY_REWARD", cityId: city.id, reward: "giant" };
+  }
   const lateScore = s.options.mode === "score" && s.options.maxRounds - s.round <= 12;
   // Before taking a repeatable prize, consider what this city deferred. Growth
   // that immediately earns another choice leaves that prize available too.
@@ -82,13 +149,42 @@ export function chooseCityReward(s: GameState, city: City, k: Knowledge, threats
   return { type: "CITY_REWARD", cityId: city.id, reward };
 }
 
-export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, profile: AiProfile): Action | undefined {
+/** A siege stops collection before the next payday. Protect one payroll
+ * shortfall from discretionary orders, after emergency recruitment. */
+function siegeReserve(k: Knowledge, threats: ThreatMap, recurringRoom: number) {
+  const s = k.view;
+  if (!threats.posts.size || s.options.quickMode !== false ||
+    (s.options.mode === "score" && s.round >= s.options.maxRounds)) return 0;
+  let exposedTax = 0;
+  for (const city of k.ownCities) {
+    const id = city.y * s.options.size + city.x;
+    // A charge and compulsory advance can reach one square farther
+    // than an ordinary march into an empty city.
+    const post = threats.posts.get(id);
+    if (post !== "immediate" && post !== "approach") continue;
+    const guard = k.occupants.get(id);
+    if (!guard && post !== "immediate") continue;
+    if (guard && (guard.owner !== k.player || incomingDamage(s, k, threats, guard, id) < guard.hp)) continue;
+    exposedTax += cityTax(s, city, false);
+  }
+  return exposedTax ? Math.max(0, exposedTax - recurringRoom) : 0;
+}
+
+export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, profile: AiProfile, commands = Infinity): Action | undefined {
   const pending = getPendingUpgradeCity(s);
   if (pending) return chooseCityReward(s, pending, k, threats, profile);
+  for (const city of exposedCities(k, threats)) {
+    const [order] = recruitGarrison(k, threats, city, usesTides(s) && !city.training ? Math.min(2, commands) : 1);
+    if (order) return order;
+  }
   const reactivation = chooseReactivation(s, k, profile);
   if (reactivation) return reactivation;
   const p = s.players[k.player], competitive = profile.coordinated;
-  const { available, recurringRoom, sustainableIncome } = getMaintenanceBudget(s, k);
+  const { available: funds, recurringRoom, sustainableIncome } = getMaintenanceBudget(s, k);
+  const available = Math.max(0, funds - (competitive ? siegeReserve(k, threats, recurringRoom) : 0));
+  const prediction = commands > 1 && forecastOrder(k, threats, available);
+  if (prediction) return prediction;
+  const bids = tideBids(k, available, commands);
   const cities = k.ownCities, units = k.own.filter((unit) => !unit.upkeep), armyTarget = getArmyTarget(s);
   // Independent units may help a local fight, but they do not occupy
   // a barracks slot, so their presence must not suppress regular orders.
@@ -141,6 +237,13 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     player.id === p.id ? { ...player, resources: player.resources + futureStars } : player,
   ) } : k.view;
   const offer = (a: Action, score: number, cost = 0, investment = false) => {
+    if (bids && (a.type !== "TRAIN" || !threats.cityPressure.has(a.cityId))) {
+      const adjusted = bids.score(a, score, cost);
+      // Easy uses smaller, one-step valuations. A transient discount
+      // should not turn a low-value project into the main objective.
+      score = !competitive && s.options.scenario === "fair" && score > 0
+        ? Math.min(adjusted, score * 1.5) : adjusted;
+    }
     if (cost > available) {
       // Pause discretionary purchases if a short wait can fund
       // a substantially better and otherwise legal research or building.
@@ -165,6 +268,8 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     if (island && !scouting && !ports.length && !danger && armySize > 0 && !naval.length) continue;
     if ((armySize >= armyTarget && danger <= 3) || !recruitmentOpen(s, k, c)) continue;
     const tile = c.y * s.options.size + c.x;
+    // An order blocked behind a pinned garrison ties up both funds and upkeep.
+    if (k.occupants.has(tile) && threats.canOccupy.has(tile)) continue;
     const urgent = !k.occupants.has(tile) && threats.canOccupy.has(tile);
     const scoutPost = scouting && !danger && !k.occupants.has(tile) &&
       !k.enemies.some(e => distance(e, c) <= 4);
@@ -199,18 +304,22 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         competitive && (type !== "warrior" || scoutPost) && cost <= fundsByTurn[1]);
     }
   }
+  let hasStarfish = false;
   for (const id of k.visible) {
     const t = s.tiles[id];
-    if (getVisibleResource(s, t, p.id) === "starfish") offer({ type: "HARVEST", tileId: id }, 110);
+    if (getVisibleResource(s, t, p.id) !== "starfish") continue;
+    hasStarfish = true;
+    offer({ type: "HARVEST", tileId: id }, 110);
   }
   const timedCampaign = !!s.story && s.options.mode === "score";
   // A secure interior can mature temples while another province is at
   // war. First field at least one regular unit per city on average.
   const investInScore = timedCampaign && armySize >= cities.length && remaining <= s.options.maxRounds / 2;
-  const availableBuildings = Object.values(BUILDINGS).filter((b) =>
+  const availableBuildings = Object.values(BUILDINGS).map(b =>
+    s.tides ? { ...b, cost: getBuildingCost(k.view, p.id, b.id) } : b).filter((b) =>
     (!b.tech || p.technologies.includes(b.tech)) && b.cost <= available + futureStars);
-  const timberProfit = loggingProfit(horizon);
-  const reclamationCost = 3 + BUILDINGS.farm.cost;
+  const timberProfit = loggingProfit(horizon, getBuildingCost(k.view, p.id, "lumberHut"));
+  const reclamationCost = 3 + getBuildingCost(k.view, p.id, "farm");
   const reclamation = competitive && available >= reclamationCost && remaining >= 2 &&
     p.technologies.includes("construction") && p.technologies.includes("farming");
   // Connect a worked district to its customers. Count only extra income
@@ -285,7 +394,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
           if ((cityHasPort || !coastal) && !upgrades) continue;
         } else score -= 8;
       }
-      if (b.id === "bridge") score = coastal && units.some((u) => distance(u, t) <= 1) ? 21 : 0;
+      if (b.id === "bridge" && coastal && units.some((u) => distance(u, t) <= 1)) score = Math.max(score, 21);
       if (b.id.toLowerCase().includes("temple")) {
         const priority = investInScore && !localPressure ? 45 : 25;
         score = s.options.mode === "score" && remaining >= 2 && units.length >= Math.min(3, armyTarget)
@@ -330,9 +439,10 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     trade: tiles.some(t => isProcessor(t.building)) ? 43 : 8,
     sailing: ports.length ? (island ? 92 : 53) : coastal ? 31 : 0,
     ramming: enemyNaval.length ? 55 : naval.length ? 39 : 5,
-    navigation: naval.length >= 2 ? 47 : naval.length ? 33 : 5,
+    blueWaterNavy: naval.length >= 3 ? 47 : naval.length >= 2 ? 33 : 0,
+    navigation: naval.length && hasStarfish ? 47 : 0,
     aquatism: naval.length >= 3 ? 34 : 5,
-    philosophy: competitive && p.technologies.length < 14 && cities.length >= 3 ? 35 : 10,
+    philosophy: forecast && forecast.known.size < 14 && cities.length >= 3 ? 35 : 10,
     meditation: remaining > 10 && s.options.mode === "score" ? 24 : 7,
     construction: tiles.filter(t => t.building === "farm").length + resources("crop") >= 2 ? 36 : 10,
     spiritualism: s.options.mode === "score" && forests && remaining > 6 ? 30 : 5,
@@ -349,11 +459,10 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
       techValues.strategy += priorities.envoy;
       techValues.diplomacy += priorities.envoy;
     }
-    if (naval.length && [...k.visible].some(id => getVisibleResource(s, s.tiles[id], p.id) === "starfish"))
-      techValues.navigation += priorities.coast;
+    if (naval.length && hasStarfish) techValues.navigation += priorities.coast;
   }
   const research = forecast ? estimateResearch(s, k, threats, cityByTile, empty, budget, techValues, forecast) : undefined;
-  for (const tech of TECHNOLOGIES) {
+  for (const tech of ACTIVE_TECHNOLOGIES) {
     if (p.technologies.includes(tech.id)) continue;
     const action = { type: "RESEARCH", techId: tech.id } as const;
     const cost = getTechCost(s, p.id, tech.id);
@@ -373,5 +482,5 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
   }
   if (best && savingForInvestment > bestScore + 5 && best.type !== "CITY_REWARD" &&
     !(best.type === "HARVEST" && s.tiles[best.tileId].resource === "starfish")) return;
-  return best;
+  return best && bids ? bids.prepare(best) : best;
 }

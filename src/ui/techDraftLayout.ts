@@ -1,10 +1,27 @@
-import type { TechDraft } from "../game/techDraft";
+import { createTechDraft, type TechDraft } from "../game/techDraft";
+import { technologyLayout } from "./techLayout";
 
 type Point = { x: number; y: number };
 const baseSize = 720;
 const gameRings = [16, 30, 43];
 // Work in percent of the original canvas, leaving room for fixed 80 × 56 cards.
 const spacing = (Math.hypot(80, 56) + 6) * 100 / baseSize;
+
+const template = createTechDraft();
+
+/** Renaming a node or faculty and adding empty categories keep the game's positions. */
+function matchesTemplate({ categories, nodes }: TechDraft) {
+  if (nodes.length !== template.nodes.length) return false;
+  const used = new Set(nodes.map(n => n.category));
+  const sectors = categories.filter(name => used.has(name));
+  return nodes.every((node, i) => {
+    const source = template.nodes[i];
+    return node.id === source.id &&
+      node.category === sectors[template.categories.indexOf(source.category)] &&
+      node.requires.length === source.requires.length &&
+      node.requires.every(id => source.requires.includes(id));
+  });
+}
 
 /** Assign the ring after the deepest prerequisite, even across categories. */
 function depths({ nodes }: TechDraft) {
@@ -26,6 +43,7 @@ function depths({ nodes }: TechDraft) {
 export function techDraftLayout(draft: TechDraft): {
   size: number; rings: number[]; points: Map<string, Point>;
 } {
+  if (matchesTemplate(draft)) return technologyLayout();
   const depth = depths(draft);
   const byCategory = new Map(draft.categories.map(category => [category, {
     layers: new Map<number, TechDraft["nodes"]>(), width: 1,
@@ -46,7 +64,7 @@ export function techDraftLayout(draft: TechDraft): {
   let start = -(sectors[0]?.width ?? 0) / 2;
   for (const { layers, width } of sectors) {
     const axis = -Math.PI / 2 + (start + width / 2) * Math.PI * 2 / total;
-    // Five equal sectors with two children each give the game's ±0.29 radians.
+    // Retain the angles of five-branch drafts saved before the faculty expansion.
     const spread = 5.8 * width / total;
     const offsets = new Map<string, number>();
     for (const [level, layer] of [...layers].sort(([a], [b]) => a - b)) {

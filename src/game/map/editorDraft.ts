@@ -67,6 +67,7 @@ export function createEditorDraft(template: "preview" | "story" = "preview"): Ga
   draft.events = [];
   if (template === "story") {
     delete draft.story;
+    delete draft.tides;
     for (const city of draft.cities) city.population = 0;
     return draft;
   }

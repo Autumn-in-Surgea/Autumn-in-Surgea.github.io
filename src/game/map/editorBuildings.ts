@@ -46,6 +46,7 @@ export function getEditorBuildingError(s: GameState, cityId: string, tileId: num
 export function clearStructure(tile: Tile): Tile {
   const cleared = { ...tile, building: null };
   delete cleared.bridgeAxis;
+  delete cleared.bridgeDevelopment;
   delete cleared.builtTurn;
   delete cleared.buildingLevel;
   delete cleared.loggingTurns;

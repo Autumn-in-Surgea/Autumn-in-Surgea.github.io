@@ -135,6 +135,110 @@ const insignia: Record<string, ReactNode> = {
     <path fill={sea} d="M16 7v18q7-5 8-15Z"/>
     <path d="M12 14h8m-4-3v9" stroke={cream}/>
   </>,
+  hygiene: <>
+    <path fill={sea} d="M13 3q-11 14 0 14 11 0 0-14Z"/>
+    <path fill={brass} d="m24 4 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+    <path fill={cream} d="M3 19h26l-4 7H7Z"/>
+    <path d="M6 22h20" stroke={sea}/>
+  </>,
+  nursing: <>
+    <path fill={cream} d="M3 10q13-12 26 0l-4 12H7Z"/>
+    <path fill={rust} stroke="none" d="M14 8h4v4h4v4h-4v4h-4v-4h-4v-4h4Z"/>
+    <path fill={sea} d="M6 21h20l-2 5H8Z"/>
+  </>,
+  psychology: <>
+    <path fill={sea} d="M8 28v-6A11 11 0 1 1 26 13l3 5h-4v5h-6v5Z"/>
+    <path stroke={cream} strokeWidth="2.3" d="M16 19a6 6 0 1 1 6-6 4 4 0 1 1-4-4 2 2 0 0 1 0 4"/>
+  </>,
+  philology: <>
+    <path fill={brass} d="M2 9h28v18H2Z"/>
+    <path fill={cream} d="M16 9Q11 5 4 6v17q7-1 12 3 5-4 12-3V6q-7-1-12 3Z"/>
+    <path d="M16 10v16M8 12l4 1m-4 4 4 1"/>
+    <path fill={rust} d="M20 7v11l2-2 2 1V6Z"/>
+  </>,
+  folklore: <>
+    <path fill={brass} d="M11 4h10v19H11Zm3 19h4l1 6h-6Z"/>
+    <path fill={rust} d="M11 7h10a7 7 0 0 1 0 14H11a7 7 0 0 1 0-14Z"/>
+    <path d="M14 8q-4 6 0 12m4-12q4 6 0 12" stroke={cream}/>
+  </>,
+  press: <>
+    <path fill={sea} d="M4 10h24v14q0 3-3 3H7q-3 0-3-3Z"/>
+    <path fill={cream} d="M7 27q2 0 2-3V5h19v19q0 3-3 3Z"/>
+    <path fill={rust} stroke="none" d="M12 9h13v3H12Z"/>
+    <path fill={sea} d="M13 16h5v6h-5Z"/>
+    <path d="M21 16h4m-4 5h4"/>
+  </>,
+  bookkeeping: <>
+    <path fill={brass} d="M3 5h26v22H3Z"/>
+    <path fill={cream} d="M6 8h20v16H6Z"/>
+    <path d="M6 13h20M6 20h20"/>
+    <path fill={sea} strokeWidth="1.1" d="M8 10h4v6H8Zm6 0h4v6h-4Zm6 7h4v6h-4Z"/>
+    <path fill={rust} strokeWidth="1.1" d="M8 17h4v6H8Z"/>
+  </>,
+  commercialLaw: <>
+    <path fill={sea} d="M4 27v-4h14v4Z"/>
+    <g transform="rotate(-42 13 12)">
+      <path fill={brass} d="M11 11h4v19h-4Z"/>
+      <path fill={rust} d="M5 8h16v8H5Z"/>
+      <path fill={brass} d="M4 6h4v12H4Zm14 0h4v12h-4Z"/>
+    </g>
+  </>,
+  credit: <>
+    <path fill={sea} d="M3 7h25v16H3Z"/>
+    <path d="M7 12v6m5-3h4" stroke={cream} strokeWidth="2.4"/>
+    <circle fill={brass} cx="21" cy="20" r="8"/>
+    <path fill={cream} d="m21 16 3 4-3 4-3-4Z"/>
+  </>,
+  blueWaterNavy: <>
+    <path fill={brass} d="M14 10h4v13q6-1 7-5l-3-1 7-4v8l-2-1q-2 6-11 9-9-3-11-9l-2 1v-8l7 4-3 1q1 4 7 5Z"/>
+    <circle cx="16" cy="7" r="4" fill={cream}/>
+    <path fill={sea} d="M9 11h14v3H9Z"/>
+  </>,
+  shipbuilding: <>
+    <path fill={brass} d="M7 22V5h17l-5 4h-8v13Z"/>
+    <path className="seal-trace" d="M21 9v5a2 2 0 1 1-4 0M7 26h17M10 22v4m11-4v4"/>
+    <path fill={rust} d="M3 17h14l4-3h8l-6 9H8Z"/>
+  </>,
+  fieldHospital: <>
+    <path fill={sea} d="M3 26 11 6h10l8 20Z"/>
+    <path fill={cream} d="M3 26 11 6l9 20Z"/>
+    <path fill={rust} d="M10 15h3v3h3v3h-3v3h-3v-3H7v-3h3Z" stroke="none"/>
+    <path d="m20 10 4 11" stroke={brass}/>
+  </>,
+  tidePerception: <>
+    <path fill={cream} d="M2 13Q16-4 30 13 16 30 2 13Z"/>
+    <circle cx="16" cy="13" r="6" fill={sea}/>
+    <path fill={brass} d="m16 9 2 4-2 4-2-4Z" stroke="none"/>
+    <path className="seal-trace" d="M5 24q3 3 7 1t8 0 7-1" strokeWidth="2.5"/>
+  </>,
+  parliament: <>
+    <path className="seal-trace" d="M16 3v5"/>
+    <path fill={sea} d="M6 17a10 10 0 0 1 20 0Z"/>
+    <path fill={cream} d="M7 17h18v9H7Z"/>
+    <path d="M12 18v7m8-7v7m-4-7v7"/>
+    <path fill={brass} d="M4 15h24v3H4Zm0 10h24v3H4Z"/>
+  </>,
+  tradeTreaty: <>
+    <path fill={brass} d="M5 13l8-4 12 10-7 7-12-8Z"/>
+    <path fill={cream} d="M26 11l-8-3-7 6q2 4 7-1l6 6 3-3Z"/>
+    <path d="m19 18 3 3m-6 0 3 3"/>
+    <path fill={sea} d="m2 10 4-2 5 11-5 2Z"/>
+    <path fill={rust} d="m30 10-4-2-5 9 5 3Z"/>
+  </>,
+  railway: <>
+    <path fill={brass} d="M19 6h7l-2 8h-3Z"/>
+    <path fill={sea} d="M5 8h10v5h10l3 8H5Z"/>
+    <path fill={rust} d="M3 5h14v4H3Zm1 14h24l2 4H4Z"/>
+    <path fill={cream} stroke="none" d="M8 11h4v5H8Z"/>
+    <circle fill={brass} cx="11" cy="23" r="5"/>
+    <circle fill={brass} cx="23" cy="24" r="3.5"/>
+  </>,
+  reserves: <>
+    <path fill={sea} d="M6 21 3 9l13-5 13 5-3 12Z"/>
+    <path fill={brass} d="M6 17h20v5H6Z"/>
+    <path fill={cream} d="M6 22h20q-10 10-20 0Z"/>
+    <path fill={brass} d="m16 8 4 4-4 4-4-4Z"/>
+  </>,
 };
 
 export function TechSeal({ id }: { id: string }) {

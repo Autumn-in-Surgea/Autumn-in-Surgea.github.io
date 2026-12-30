@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { client } from "../client/native";
-import { applyAction, createGame, getUnitsWithAvailableActions, isUnitVisible, tileAt } from "../game";
+import { applyAction, createGame, getUnitsWithAvailableActions, isUnitVisible, nationalStart, tileAt } from "../game";
 import type { Action, EventNotice, GameOptions, GameState, PopulationGain } from "../game/types";
 import { getCampaignView } from "../game/story/campaign";
 import { getDossier, worldBulletin } from "../game/story/dispatches";
 import { getNation } from "../nations/registry";
-import { deserializeGame, readTurnUndo, serializeGame, type TurnUndo } from "./save";
+import { deserializeSave, serializeGame, type TurnUndo } from "./save";
 import { aiWorker } from "../workers/aiClient";
 import { freshCombatEvents, rememberActionPlayback } from "../workers/combatEvents";
 import { observeMoves } from "../workers/visibleMove";
@@ -175,15 +175,12 @@ export const useGameStore = create<Store>((set, get) => {
 
   function openSaved(raw: string, identity: MatchId) {
     try {
-      const game = deserializeGame(raw);
-      const envelope = JSON.parse(raw);
-      const restoredNotices = savedNotices(envelope.pendingNotices);
-      // Rebuild the old board before migration so shared facilities are counted in both snapshots.
-      const restoredUndo = readTurnUndo(envelope.game, envelope.undo);
+      const { game, pendingNotices, undo } = deserializeSave(raw);
+      const restoredNotices = savedNotices(pendingNotices);
       cancel();
       slot = identity;
       notices = restoredNotices;
-      turnUndo = restoredUndo;
+      turnUndo = undo;
       const saved = persist(game, notices);
       set({
         game, screen: "game", busy: false, playbackStep: null,
@@ -407,7 +404,7 @@ export const useGameStore = create<Store>((set, get) => {
         title: campaign.title,
         nationId: nation.id,
         message: `${getDossier(game.story, nation.id, 0)[0].scene}\n\n${campaign.description}\n\n议案截止 · 第 ${campaign.deadline} 回合`,
-      } : { ...nation.notices.opening, nationId: nation.id });
+      } : { ...nationalStart(nation, game.options).notice, nationId: nation.id });
       collectNotices(game, 0);
       const saved = persist(game, notices);
       set({

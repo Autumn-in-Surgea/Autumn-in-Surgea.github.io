@@ -1,4 +1,4 @@
-import { TECHNOLOGIES } from "./data/config";
+import { ORIGINAL_TECHNOLOGIES, TECH_FACULTIES, TECHNOLOGIES, techFaculty } from "./data/config";
 
 export interface TechDraft {
   categories: string[];
@@ -7,9 +7,9 @@ export interface TechDraft {
 
 export function createTechDraft(): TechDraft {
   return {
-    categories: [...new Set(TECHNOLOGIES.map(t => t.branch))],
-    nodes: TECHNOLOGIES.map(({ id, name, branch, prerequisites }) => ({
-      id, name, category: branch, requires: [...prerequisites],
+    categories: TECH_FACULTIES.map(faculty => faculty.name),
+    nodes: TECHNOLOGIES.map(tech => ({
+      id: tech.id, name: tech.name, category: techFaculty(tech), requires: [...tech.prerequisites],
     })),
   };
 }
@@ -62,7 +62,8 @@ function normalize(draft: TechDraft): TechDraft {
     names.add(name);
     return { id, name, category, requires };
   });
-  for (const t of TECHNOLOGIES)
+  // Older drafts contain only the original technologies and the user's additions.
+  for (const t of ORIGINAL_TECHNOLOGIES)
     if (!ids.has(t.id)) throw new Error(`草稿缺少原有科技「${t.name}」。`);
 
   // Count dependencies once for a full import, including cross-category edges.

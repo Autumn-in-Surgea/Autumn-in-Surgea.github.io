@@ -60,10 +60,14 @@ export function planStructurePlayback(before: GameState, after: GameState) {
   let structureDuration = 0;
   if (before === after) return { structures, structureDuration };
   const wasVisible = new Set(before.players[0].visible);
-  const wasExplored = new Set(before.players[0].explored);
+  const chart = before.players[0].explored;
+  // A fully surveyed board only needs its full set for an actual animation.
+  let explored: Set<number> | undefined;
+  const previousExplored = () => explored ??= new Set(chart);
+  const wasKnown = (id: number) => chart.length === before.tiles.length || previousExplored().has(id);
   // Returning to a surveyed tile must not replay an unseen construction.
   // A local demolition can contract the issuing unit's own reachable area.
-  const observed = new Set(after.players[0].visible.filter(id => wasVisible.has(id) || !wasExplored.has(id)));
+  const observed = new Set(after.players[0].visible.filter(id => wasVisible.has(id) || !wasKnown(id)));
   if (before.currentPlayer === 0 && after.currentPlayer === 0) {
     for (const id of wasVisible) {
       const tile = before.tiles[id];
@@ -80,9 +84,8 @@ export function planStructurePlayback(before: GameState, after: GameState) {
   const changedConnections = new Set<number>();
   const size = after.options.size;
   for (const id of observed) {
-    const wasKnown = wasExplored.has(id);
     const tile = after.tiles[id];
-    if ((wasKnown && hasRoadModel(before.tiles[id])) === hasRoadModel(tile)) continue;
+    if ((wasKnown(id) && hasRoadModel(before.tiles[id])) === hasRoadModel(tile)) continue;
     for (let y = Math.max(0, tile.y - 1); y <= Math.min(size - 1, tile.y + 1); y++)
       for (let x = Math.max(0, tile.x - 1); x <= Math.min(size - 1, tile.x + 1); x++)
         changedConnections.add(y * size + x);
@@ -90,7 +93,7 @@ export function planStructurePlayback(before: GameState, after: GameState) {
 
   for (const id of observed) {
     const old = before.tiles[id], tile = after.tiles[id];
-    const discovered = !wasExplored.has(id);
+    const discovered = !wasKnown(id);
     if (!hasRoadModel(tile) && !hasRoadModel(old) && !tile.building && !old.building) continue;
     const oldCity = old.cityId ? oldCities.get(old.cityId) : undefined;
     const newCity = tile.cityId ? newCities.get(tile.cityId) : undefined;
@@ -107,7 +110,7 @@ export function planStructurePlayback(before: GameState, after: GameState) {
     // Let the revealing fog start to lift before a newly discovered skyline comes up.
     const delay = discovered ? 0.19 : 0;
     structures.set(id, { scenery, road, previousGame: before, previousCity: oldCity,
-      previousTier, previousRoadTier: oldTiers[id] as RoadVisualTier, previousExplored: wasExplored, delay });
+      previousTier, previousRoadTier: oldTiers[id] as RoadVisualTier, previousExplored: previousExplored(), delay });
     structureDuration = Math.max(structureDuration,
       delay + Math.max(exchangeDuration(scenery), exchangeDuration(road) / roadPlaybackRate));
   }

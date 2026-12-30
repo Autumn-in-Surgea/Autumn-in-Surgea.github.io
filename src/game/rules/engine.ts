@@ -1,4 +1,6 @@
 import {
+  ACTIVE_TECH_BY_ID,
+  ACTIVE_TECHNOLOGIES,
   BUILDINGS,
   DEFAULT_OPTIONS,
   DEFAULT_MAP_SETTINGS,
@@ -9,6 +11,7 @@ import {
   opponentLimit,
   PLAYER_COLORS,
   PROCESSOR_SOURCES,
+  TECH_BY_ID,
   TECHNOLOGIES,
   UNITS,
   VETERAN_KILLS_REQUIRED,
@@ -17,11 +20,15 @@ import { bridgeAxes, bridgeBanksAt } from "../map/bridgeBanks";
 import { distance, generateMap, isWater, neighbors } from "../map/generate";
 import { openingNations, openingProfile } from "../map/openingNations";
 import { hashSeed, seededRandom } from "../map/random";
+import {
+  adjustedPrice, closeTideRound, createTides, forecastReward, tideForecast, tideGrant, recordTidePact, tideAdjustment, tidePhases, useTide, worldTide,
+  type TideKind,
+} from "./tides";
 import { capitalNetwork } from "./waterConnections";
 import { isUnitVisible, sightByPlayer, surveyByPlayer } from "./sight";
 import {
   advanceRelations, initializeContacts, recordHostility, remember, resetTreatyPermissions,
-  grantsPassage, passageError, setPassage, setVisionSharing, sharesVisionWith, visionSharingError,
+  grantsPassage, hostilitiesBlocked, passageError, setPassage, setVisionSharing, sharesVisionWith, visionSharingError,
 } from "./relations";
 export { getUnitSightTiles, getUnitVision, isUnitVisible } from "./sight";
 import { canMoveByEffect, getReachableTiles, hasMovementAllowance, movementIndex, searchMovement, travelsByWater } from "./movement";
@@ -39,7 +46,7 @@ import { advanceCampaign, applyCampaignChoice, createCampaign, getCampaignIncome
 import { getHeroDiscount, getHeroIncome, getHeroUnitName, heroDefense, restoreAllies } from "../story/heroes";
 import { settleStory } from "../story/opening";
 import { STORY_SIZE } from "../map/story";
-import { getNation, type NationOpening } from "../../nations/registry";
+import { getNation, type NationOpening, type NationPack } from "../../nations/registry";
 import type {
   Action,
   ActionResult,
@@ -55,6 +62,7 @@ import type {
   PopulationGain,
   PopulationSource,
   Position,
+  TechDefinition,
   Tile,
   Unit,
   UnitSkill,
@@ -68,15 +76,46 @@ export const cityAt = (s: GameState, p: Position): City | undefined =>
   s.cities.find((c) => c.x === p.x && c.y === p.y);
 export const hasTech = (p: Player, id: string): boolean =>
   p.technologies.includes(id);
+
+/** Joint research needs both parents. Only the original routes allow backtracking. */
+export function isResearchConnected(p: Player, tech: TechDefinition): boolean {
+  return tech.prerequisites.every(id => hasTech(p, id)) ||
+    (tech.prerequisites.length === 1 && !tech.inactive && ACTIVE_TECHNOLOGIES.some(child =>
+      child.prerequisites.length === 1 && child.prerequisites[0] === tech.id && hasTech(p, child.id)));
+}
 const skill = (u: Pick<Unit, "type">, id: UnitSkill): boolean =>
   UNITS[u.type].skills.includes(id);
 export const getPlayerColor = (s: GameState, id: number): string =>
   s.players[id]?.color ?? "#aaa";
-export const getTrainingCost = (
-  _s: GameState,
-  _id: number,
-  type: UnitType,
-): number => UNITS[type].cost;
+export function tidePrice(s: GameState, id: number, base: number, kind: TideKind, ahead = 0) {
+  return base && s.tides ? adjustedPrice(base, tideAdjustment(s,id,kind,ahead)) : base;
+}
+export const getTrainingCost = (s:GameState,id:number,type:UnitType) =>
+  tidePrice(s,id,UNITS[type].cost,"train");
+
+export function getBuildingCost(s:GameState,id:number,building:BuildingId) {
+  const b = BUILDINGS[building];
+  return b.monument ? b.cost : tidePrice(s,id,b.cost,building==="port" || building==="bridge" ? "port" : "build");
+}
+
+// Replacement orders retain the original slot, including an already consumed
+// subsidy or surcharge. Refunds always use the actual amount paid.
+function orderPrice(s:GameState,id:number,type:UnitType,kind:"train"|"naval",
+    editing?:{unitType:UnitType;paidStars?:number}) {
+  const base = UNITS[type].cost;
+  return s.tides && editing?.paidStars !== undefined
+    ? adjustedPrice(base, editing.paidStars - UNITS[editing.unitType].cost) : tidePrice(s,id,base,kind);
+}
+
+// A same-turn cancellation refunds both the stars and the affected slot.
+// Older orders cannot restore an allowance in a later round.
+function releaseTideOrder(s: GameState, id: number, order: { orderedRound?: number; paidStars?: number; unitType: UnitType }) {
+  const row = s.tides?.players[id];
+  if (!row || order.orderedRound !== s.round || order.paidStars === undefined) return;
+  const delta = order.paidStars - UNITS[order.unitType].cost;
+  if (delta > 0 && row.negativeUsed) row.negativeUsed--;
+  if (delta < 0 && row.positiveUsed) row.positiveUsed--;
+}
 
 type SpeedRules = { options: Pick<GameOptions, "quickMode"> };
 
@@ -114,12 +153,12 @@ function proratedTrainingRefund(
 export function getTrainingRefund(s: GameState, city: City): number {
   const order = city.training;
   if (!order || city.owner === null) return 0;
-  return proratedTrainingRefund(s.round, order, order.paidStars ?? getTrainingCost(s, city.owner, order.unitType));
+  return proratedTrainingRefund(s.round, order, order.paidStars ?? UNITS[order.unitType].cost);
 }
 
 export function getTrainingOrderCost(s: GameState, city: City, type: UnitType): number {
   const refund = canEditTraining(s, city) ? getTrainingRefund(s, city) : 0;
-  return getTrainingCost(s, city.owner ?? s.currentPlayer, type) - refund;
+  return orderPrice(s,city.owner ?? s.currentPlayer,type,"train",canEditTraining(s,city) ? city.training : undefined) - refund;
 }
 
 export function canCancelNavalUpgrade(s: GameState, unit: Unit): boolean {
@@ -137,7 +176,8 @@ export function getNavalUpgradeRefund(s: GameState, unit: Unit): number {
 }
 
 export function getNavalUpgradeOrderCost(s: GameState, unit: Unit, type: NavalUpgradeType): number {
-  return UNITS[type].cost - (canEditNavalUpgrade(s, unit) ? getNavalUpgradeRefund(s, unit) : 0);
+  const edit = canEditNavalUpgrade(s,unit);
+  return orderPrice(s,unit.owner,type,"naval",edit ? unit.navalTraining : undefined) - (edit ? getNavalUpgradeRefund(s,unit) : 0);
 }
 
 export function getUnitUpkeep(
@@ -257,6 +297,7 @@ export function getVisibleResource(
 function buildingPopulation(s: GameState, tile: Tile): number {
   if (!tile.building) return 0;
   const id = tile.building;
+  if (id === "bridge" && !tile.bridgeDevelopment) return 0;
   return isProcessor(id)
     ? processorDevelopment(id, getBuildingLevel(s, tile))
     : BUILDINGS[id].population;
@@ -277,7 +318,21 @@ export function getIncomeBreakdown(s: GameState, id: number) {
   return incomeForTurn(s, id, loggingHorizon(s, id) > 0);
 }
 
-function incomeForTurn(s: GameState, id: number, includeLogging: boolean) {
+// The ledger forecasts the next collection. Today's receipt has already
+// been credited and may contain a one-off payout or a different Ida tide.
+export function getUpcomingIncome(s: GameState, id: number) {
+  const remaining = loggingHorizon(s, id) > 0;
+  const next = !!s.tides && remaining && (s.round === 1 || id <= s.currentPlayer);
+  const ahead = next ? 1 : 0;
+  return {
+    ...incomeForTurn(s, id, remaining, ahead),
+    forecast: forecastReward(s, id, ahead),
+    grant: tideGrant(s, id, ahead),
+    next,
+  };
+}
+
+function incomeForTurn(s: GameState, id: number, includeLogging: boolean, tideAhead = 0) {
   if (s.players[id]?.eliminated) return { cities: 0, diplomacy: 0, campaign: 0, heroes: 0, logging: 0, total: 0 };
   const cities = s.cities
     .filter((c) => c.owner === id)
@@ -289,7 +344,7 @@ function incomeForTurn(s: GameState, id: number, includeLogging: boolean) {
       for (const other of partners)
         if (!s.players[other].eliminated) diplomacy += isAtPeace(s, id, other) ? 4 : 2;
     }
-  const campaign = getCampaignIncome(s, id), heroes = getHeroIncome(s, id);
+  const campaign = getCampaignIncome(s, id, tideAhead), heroes = getHeroIncome(s, id);
   let logging = 0;
   if (includeLogging) {
     for (const tile of s.tiles) if (tile.owner === id) logging += getLoggingYield(tile);
@@ -300,12 +355,16 @@ function incomeForTurn(s: GameState, id: number, includeLogging: boolean) {
 export function getIncome(s: GameState, id: number): number {
   return getIncomeBreakdown(s, id).total;
 }
-export function getTechCost(s: GameState, id: number, techId: string): number {
-  const t = TECHNOLOGIES.find((t) => t.id === techId);
+function baseTechCost(s: GameState, id: number, techId: string): number {
+  const t = TECH_BY_ID.get(techId);
   if (!t) return Infinity;
   const cost = t.tier * s.cities.filter(c => c.owner === id).length + 4;
   const full = hasTech(s.players[id], "philosophy") ? Math.ceil((cost * 2) / 3) : cost;
   return Math.max(1, full - getHeroDiscount(s, id, t.tier));
+}
+export function getTechCost(s: GameState, id: number, techId: string): number {
+  const base = baseTechCost(s,id,techId);
+  return ACTIVE_TECH_BY_ID.has(techId) ? tidePrice(s,id,base,"research") : base;
 }
 export function getScore(s: GameState, id: number): number {
   const p = s.players[id];
@@ -313,7 +372,7 @@ export function getScore(s: GameState, id: number): number {
     p.bonusScore +
     p.explored.length * 5 +
     p.technologies.reduce(
-      (v, t) => v + (TECHNOLOGIES.find((d) => d.id === t)?.tier ?? 0) * 100,
+      (v, techId) => v + (ACTIVE_TECH_BY_ID.get(techId)?.tier ?? 0) * 100,
       0,
     );
   for (const c of s.cities.filter((c) => c.owner === id))
@@ -378,6 +437,9 @@ function reveal(
 }
 export function updateVisibility(s: GameState): void {
   const survey = surveyByPlayer(s);
+  // The movement projection needs this exact chart, including borders
+  // and diplomatic discoveries. Keep the sets local to this refresh.
+  const charts = new Array<Set<number> | undefined>(s.players.length);
   for (const p of s.players) {
     if (p.explored.length === s.tiles.length) {
       p.stats.explored = s.tiles.length;
@@ -392,10 +454,12 @@ export function updateVisibility(s: GameState): void {
       for (const c of s.cities)
         if (c.capitalOf !== null && p.metPlayers.includes(c.capitalOf))
           explored.add(tileAt(s, c).id);
-    p.explored = [...explored].sort((a, b) => a - b);
+    if (explored.size < s.tiles.length) charts[p.id] = explored;
+    if (explored.size !== p.explored.length || p.explored.some((id, i, ids) => i > 0 && ids[i-1] >= id))
+      p.explored = [...explored].sort((a, b) => a - b);
     p.stats.explored = p.explored.length;
   }
-  const sight = sightByPlayer(s, survey);
+  const sight = sightByPlayer(s, survey, charts);
   for (const p of s.players) p.visible = sight[p.id];
 }
 function discover(s: GameState, before: GameState, award = populationAward(s)): void {
@@ -491,6 +555,24 @@ function freshUnit(
       : {}),
   };
 }
+
+/** The selector, starting notice and simulation share the same opening. */
+export function nationalStart(nation: NationPack, options: Pick<GameOptions, "scenario" | "quickMode">) {
+  if (options.scenario !== "fair") return { opening: nation.opening, notice: nation.notices.opening };
+  const unit = "warrior", spendable = 5;
+  const opening: NationOpening = {
+    technologies: [], unit, cityLevel: 1,
+    stars: spendable + getUnitUpkeep({ options }, { type: unit }),
+  };
+  return {
+    opening,
+    notice: {
+      title: nation.notices.opening.title,
+      message: `从${nation.capital}出发。初始部队为${UNITS[unit].name}，可用 ${spendable} 星。`,
+    },
+  };
+}
+
 // Anonymous fair configurations also back old deterministic seeds and test fixtures.
 const anonymousFairDeposits: Record<string, NationOpening["fairDeposit"]> = {
   organization: { count: 2, terrain: "plain", resource: "fruit" },
@@ -541,7 +623,7 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
     names = [...NEUTRAL_NAMES].sort(() => random() - 0.5);
   const openings = Array.from({ length: options.aiCount + 1 }, (_, id): NationOpening => {
     const nation = nations[id];
-    if (nation) return nation.opening;
+    if (nation) return setup === "play" ? nationalStart(nation, options).opening : nation.opening;
     const profile = openingProfile(options, id);
     return {
       stars: profile.stars,
@@ -670,6 +752,7 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
       settleStory(s, claimTerritory, freshUnit);
       updateConnections(s, populationAward(s));
       s.story = createCampaign(s);
+      s.tides = createTides(s);
       // Equal starting scores make a score victory reward subsequent gains.
       const initial = players.map(p => getScore(s, p.id));
       const high = Math.max(...initial);
@@ -677,6 +760,8 @@ export function createGame(input: GameOptions, setup: "play" | "editor" = "play"
     }
     updateVisibility(s);
   } else {
+    if (setup === "play" && options.scenario === "fair" && selectedNation)
+      s.tides = createTides(s);
     updateVisibility(s);
     for (const p of players) {
       p.explored = p.explored.filter((id) => !s.tiles[id].lighthouse);
@@ -730,7 +815,7 @@ export function getAttackTargets(s: GameState, id: string): Unit[] {
   return s.units.filter(
     (t) =>
       t.owner !== u.owner &&
-      !isAtPeace(s, u.owner, t.owner) &&
+      !hostilitiesBlocked(s, u.owner, t.owner) &&
       distance(u, t) <= UNITS[u.type].range &&
       isUnitVisible(s, t, u.owner),
   );
@@ -814,13 +899,13 @@ export function monumentReady(s: GameState, p: Player, id: MonumentId): boolean 
     case "parkOfFortune":
       return s.cities.some((c) => c.owner === p.id && c.level >= 5);
     case "towerOfWisdom":
-      return p.technologies.length === TECHNOLOGIES.length;
+      return ACTIVE_TECHNOLOGIES.every(tech => hasTech(p, tech.id));
   }
 }
 function cityOfTile(s: GameState, id: number): City | undefined {
   return s.cities.find((c) => c.territory.includes(id));
 }
-function bridgeConstructionAxis(s: GameState, tile: Tile, player: Player) {
+export function bridgeConstructionAxis(s: GameState, tile: Tile, player: Player) {
   return bridgeAxes.find((axis) => bridgeBanksAt(s.tiles, s.options.size, tile, axis)
     .every((bank) => bank && !isWater(bank) && player.explored.includes(bank.id)));
 }
@@ -880,7 +965,7 @@ function buildRestriction(s: GameState, tileId: number, id: BuildingId): string 
   const cost = BUILDINGS[id]?.cost;
   if (cost === undefined || !canPlaceBuilding(s, s.tiles[tileId], id, p))
     return "不符合建筑地形、相邻建筑、科技或任务要求。";
-  return cashRestriction(s, p, cost);
+  return cashRestriction(s, p, getBuildingCost(s,p.id,id));
 }
 
 export const canBuild = (s: GameState, tileId: number, id: BuildingId): boolean =>
@@ -995,7 +1080,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         !u.attacked &&
         target &&
         target.owner !== u.owner &&
-        !isAtPeace(s, u.owner, target.owner) &&
+        !hostilitiesBlocked(s, u.owner, target.owner) &&
         distance(u, target) <= 1 &&
         isUnitVisible(s, target, u.owner)
         ? null
@@ -1009,7 +1094,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         c &&
         c.owner !== null &&
         c.owner !== p.id &&
-        !isAtPeace(s, p.id, c.owner) &&
+        !hostilitiesBlocked(s, p.id, c.owner) &&
         distance(c, u) <= 1 &&
         c.infiltratedRound === null &&
         (!unitAt(s, c) || unitAt(s, c)!.owner === c.owner)
@@ -1036,7 +1121,7 @@ export function validateAction(s: GameState, a: Action): string | null {
         c.owner === p.id ||
         skill(u, "water") ||
         (skill(u, "infiltrate") && c.owner !== null) ||
-        (c.owner !== null && isAtPeace(s, p.id, c.owner))
+        (c.owner !== null && hostilitiesBlocked(s, p.id, c.owner))
       )
         return "这里没有可占领的城市。";
       return !u.moved &&
@@ -1048,6 +1133,20 @@ export function validateAction(s: GameState, a: Action): string | null {
     }
   }
   switch (a.type) {
+    case "TIDE_INSULATE": {
+      const row = s.tides?.players[p.id];
+      if (!row || p.civilization !== "determia") return "仅狄忒弥亚的计算核心可隔潮。";
+      if (row.isolated && s.round-row.isolated<3) return "计算核心正在校准，三轮内只能隔潮一次。";
+      if (row.negativeUsed || row.positiveUsed) return "请在首次潮汐修正生效前隔潮。";
+      return worldTide(s).phase === "cradle" ? "温床期间无需隔潮。" : null;
+    }
+    case "TIDE_FORECAST": {
+      const row = s.tides?.players[p.id];
+      if (!row || p.civilization !== "rina" || !tidePhases.includes(a.phase)) return "仅铃亚可以提交有效潮相预报。";
+      if (s.options.mode==="score" && s.round+2>s.options.maxRounds) return "已超出对局期限。";
+      if (row.forecasts.some(f=>f.round>s.round)) return "已有预报封存，兑现后可再次听潮。";
+      return cashRestriction(s,p,tideForecast.stake);
+    }
     case "STORY_CHOICE":
       return validateCampaignChoice(s, a.choiceId, getSpendableStars(s, p.id));
     case "TRAIN": {
@@ -1074,15 +1173,10 @@ export function validateAction(s: GameState, a: Action): string | null {
       return city && canCancelTraining(s, city) ? null : "此城市没有可取消的训练计划。";
     }
     case "RESEARCH": {
-      const t = TECHNOLOGIES.find((t) => t.id === a.techId);
+      const t = TECH_BY_ID.get(a.techId);
       if (!t || hasTech(p, t.id)) return "科技不存在或已研究。";
-      const connected =
-        t.tier === 1 ||
-        t.prerequisites.some((id) => hasTech(p, id)) ||
-        TECHNOLOGIES.some(
-          (child) => child.prerequisites.includes(t.id) && hasTech(p, child.id),
-        );
-      return connected ? cashRestriction(s, p, getTechCost(s, p.id, t.id)) : "缺少相邻前置科技。";
+      return isResearchConnected(p, t)
+        ? cashRestriction(s, p, getTechCost(s, p.id, t.id)) : "缺少前置科技。";
     }
     case "BUILD":
       return buildRestriction(s, a.tileId, a.building);
@@ -1268,6 +1362,7 @@ function removeBuilding(tile: Tile): void {
   }
   tile.building = null;
   delete tile.bridgeAxis;
+  delete tile.bridgeDevelopment;
   delete tile.builtTurn;
   delete tile.buildingLevel;
   delete tile.loggingTurns;
@@ -1288,15 +1383,15 @@ function nextTurn(s: GameState): void {
   do {
     next = (next + 1) % s.players.length;
     if (next === 0) {
-      s.round++;
-      if (s.options.mode === "score" && s.round > s.options.maxRounds) {
-        s.round = s.options.maxRounds;
+      if (s.options.mode === "score" && s.round >= s.options.maxRounds) {
         s.status = "finished";
         s.winner = [...s.players].sort(
           (a, b) => getScore(s, b.id) - getScore(s, a.id) || a.id - b.id,
         )[0].id;
         return;
       }
+      closeTideRound(s);
+      s.round++;
       // Close the previous round using its survey, before new troops arrive.
       advanceRelations(s);
     }
@@ -1345,8 +1440,14 @@ function exhaust(u: Unit): void {
 function canRecover(u: Unit): boolean {
   return !u.upkeep && !u.navalTraining && !u.moved && !u.attacked && u.hp < u.maxHp;
 }
+export function getRecoveryAmount(s:GameState,u:Unit) {
+  const base = tileAt(s,u).owner === u.owner ? 4 + tideAdjustment(s,u.owner,"recover") : 2;
+  return Math.min(u.maxHp-u.hp,base);
+}
 function recover(s: GameState, u: Unit): void {
-  u.hp = Math.min(u.maxHp, u.hp + (tileAt(s, u).owner === u.owner ? 4 : 2));
+  const amount = getRecoveryAmount(s,u);
+  useTide(s,u.owner,amount-Math.min(u.maxHp-u.hp,tileAt(s,u).owner===u.owner ? 4 : 2),true);
+  u.hp += amount;
   exhaust(u);
 }
 function recruitmentSequence(unit: Unit): number {
@@ -1531,7 +1632,7 @@ function stompAfterMove(s: GameState, u: Unit, previousType: UnitType): void {
     if (
       target.hp <= 0 ||
       target.owner === u.owner ||
-      isAtPeace(s, u.owner, target.owner) ||
+      hostilitiesBlocked(s, u.owner, target.owner) ||
       distance(u, target) > 1
     )
       continue;
@@ -1598,9 +1699,20 @@ function copyForAction(source: GameState): GameState {
       if (u.navalTraining) unit.navalTraining = { ...u.navalTraining };
       return unit;
     }),
-    players: players.map(({ explored, visible, ...player }) => ({
-      ...structuredClone(player), explored: explored.slice(), visible: visible.slice(),
-    })),
+    players: players.map(p => {
+      const player = {
+        ...p, stats: { ...p.stats }, technologies: p.technologies.slice(),
+        explored: p.explored.slice(), visible: p.visible.slice(), peaceWith: p.peaceWith.slice(),
+        peaceOffers: p.peaceOffers.slice(), embassies: p.embassies.slice(),
+        metPlayers: p.metPlayers.slice(), builtMonuments: p.builtMonuments.slice(),
+      };
+      if (p.unlockedMonuments) player.unlockedMonuments = p.unlockedMonuments.slice();
+      if (p.relations) {
+        player.relations = {};
+        for (const id in p.relations) player.relations[id] = { ...p.relations[id] };
+      }
+      return player;
+    }),
   };
 }
 
@@ -1638,6 +1750,13 @@ export function applyAction(source: GameState, a: Action): ActionResult {
   const populationGains: PopulationGain[] = [];
   const award = populationAward(s, populationGains);
   switch (a.type) {
+    case "TIDE_INSULATE":
+      s.tides!.players[p.id].isolated = s.round;
+      return {state:s,ok:true};
+    case "TIDE_FORECAST":
+      p.resources -= tideForecast.stake;
+      s.tides!.players[p.id].forecasts.push({round:s.round+2,phase:a.phase});
+      return {state:s,ok:true};
     case "STORY_CHOICE":
       applyCampaignChoice(s, a.choiceId);
       break;
@@ -1651,6 +1770,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       break;
     }
     case "ATTACK": {
+      if (s.tides) s.tides.clashes = (s.tides.clashes ?? 0) + 1;
       const target = s.units.find((t) => t.id === a.targetId)!,
         result = combat(
           source,
@@ -1672,7 +1792,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
           (t) =>
             t.id !== target.id &&
             t.owner !== p.id &&
-            !isAtPeace(s, p.id, t.owner) &&
+            !hostilitiesBlocked(s, p.id, t.owner) &&
             distance(t, target) <= 1,
         )) {
           const original = source.units.find((t) => t.id === secondary.id)!;
@@ -1769,6 +1889,10 @@ export function applyAction(source: GameState, a: Action): ActionResult {
             .filter((t) => isProcessor(t.building))
             .map((t) => [t.id, buildingPopulation(s, t)]),
         );
+      if (s.tides && c.capitalOf !== null && !(c.capitalOf in s.tides.taken))
+        s.tides.taken[c.capitalOf] = old;
+      if (s.tides && s.options.scenario === "fair" && old === null && c.capitalOf === null)
+        s.tides.pending |= 1 << 14;
       if (old !== null) {
         recordHostility(s, p.id, old, true);
         const linkPopulation = cityRates(s.players[old]).connectionDevelopment;
@@ -1826,11 +1950,13 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     case "TRAIN": {
       const c = s.cities.find((c) => c.id === a.cityId)!,
         rounds = getTrainingRounds(s, c, a.unitType);
-      p.resources -= getTrainingOrderCost(s, c, a.unitType);
+      const paidStars = orderPrice(s,p.id,a.unitType,"train",c.training);
+      p.resources -= getTrainingOrderCost(s,c,a.unitType);
+      if (!c.training) useTide(s,p.id,paidStars-UNITS[a.unitType].cost);
       if (rounds > 0) {
         c.training = {
           unitType: a.unitType, readyRound: s.round + rounds, orderedRound: s.round,
-          paidStars: getTrainingCost(s, p.id, a.unitType),
+          paidStars,
         };
       } else {
         delete c.training;
@@ -1841,17 +1967,20 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     case "CANCEL_TRAINING": {
       const city = s.cities.find((c) => c.id === a.cityId)!;
       p.resources += getTrainingRefund(s, city);
+      releaseTideOrder(s, p.id, city.training!);
       delete city.training;
       break;
     }
     case "UPGRADE_NAVAL": {
       const ship = u!;
       const rounds = getUnitTrainingRounds(s, a.unitType);
-      p.resources -= getNavalUpgradeOrderCost(s, ship, a.unitType);
+      const paidStars = orderPrice(s,p.id,a.unitType,"naval",ship.navalTraining);
+      p.resources -= getNavalUpgradeOrderCost(s,ship,a.unitType);
+      if (!ship.navalTraining) useTide(s,p.id,paidStars-UNITS[a.unitType].cost);
       if (rounds > 0) {
         ship.navalTraining = {
           unitType: a.unitType, readyRound: s.round + rounds, orderedRound: s.round,
-          paidStars: UNITS[a.unitType].cost,
+          paidStars,
         };
       } else {
         delete ship.navalTraining;
@@ -1863,6 +1992,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     }
     case "CANCEL_NAVAL_UPGRADE":
       p.resources += getNavalUpgradeRefund(s, u!);
+      releaseTideOrder(s, p.id, u!.navalTraining!);
       delete u!.navalTraining;
       break;
     case "EXAMINE": {
@@ -1870,15 +2000,8 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       t.ruin = false;
       exhaust(u!);
       u!.hidden = false;
-      const available = TECHNOLOGIES.filter(
-        (d) =>
-          !hasTech(p, d.id) &&
-          (d.tier === 1 ||
-            d.prerequisites.some((id) => hasTech(p, id)) ||
-            TECHNOLOGIES.some(
-              (child) =>
-                child.prerequisites.includes(d.id) && hasTech(p, child.id),
-            )),
+      const available = ACTIVE_TECHNOLOGIES.filter(
+        tech => !hasTech(p, tech.id) && isResearchConnected(p, tech),
       );
       const capital =
         s.cities.find((c) => c.owner === p.id && c.capitalOf === p.id) ??
@@ -1965,16 +2088,23 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       });
       break;
     }
-    case "RESEARCH":
-      p.resources -= getTechCost(s, p.id, a.techId);
+    case "RESEARCH": {
+      const tech = TECH_BY_ID.get(a.techId)!;
+      const price = getTechCost(s,p.id,a.techId);
+      p.resources -= price;
+      if (s.tides && !tech.inactive) {
+        useTide(s,p.id,price-baseTechCost(s,p.id,a.techId));
+        s.tides.researchers = (s.tides.researchers ?? 0) | (1 << p.id);
+      }
       p.technologies.push(a.techId);
       if (a.techId === "meditation") p.lastAttackRound = s.round;
       event(s, {
         type: "research",
         player: p.id,
-        message: `研究完成：${TECHNOLOGIES.find((t) => t.id === a.techId)!.name}。`,
+        message: `研究完成：${tech.name}${tech.inactive ? "（暂不生效）" : ""}。`,
       });
       break;
+    }
     case "HARVEST": {
       const t = s.tiles[a.tileId];
       if (t.resource === "starfish") {
@@ -1993,9 +2123,15 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         affected = area(s, t, 1),
         before = new Map(affected.map((t) => [t.id, buildingPopulation(s, t)]));
       if (a.type === "BUILD") {
-        p.resources -= BUILDINGS[a.building].cost;
+        const price = getBuildingCost(s,p.id,a.building);
+        p.resources -= price;
+        useTide(s,p.id,price-BUILDINGS[a.building].cost);
+        if (s.tides && BUILDINGS[a.building].monument) s.tides.pending |= 2;
         t.building = a.building;
-        if (a.building === "bridge") t.bridgeAxis = bridgeConstructionAxis(s, t, p);
+        if (a.building === "bridge") {
+          t.bridgeAxis = bridgeConstructionAxis(s, t, p);
+          t.bridgeDevelopment = true;
+        }
         if (a.building === "lumberHut") t.loggingTurns = 0;
         t.builtTurn = s.round;
         t.resource = null;
@@ -2094,6 +2230,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
         const partner = remember(s, target.id, p.id);
         resetTreatyPermissions(s, p.id, target.id);
         memory.signedOn = partner.signedOn = s.round;
+        recordTidePact(s,target.id,"peace");
         p.peaceWith.push(target.id);
         target.peaceWith.push(p.id);
         p.peaceOffers = p.peaceOffers.filter((id) => id !== target.id);
@@ -2113,12 +2250,13 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     }
     case "BREAK_PEACE": {
       const target = s.players[a.targetPlayer];
+      recordTidePact(s,target.id,"rupture");
       remember(s, p.id, target.id).brokeOn = s.round;
       remember(s, target.id, p.id);
       resetTreatyPermissions(s, p.id, target.id);
       p.peaceWith = p.peaceWith.filter((id) => id !== target.id);
       target.peaceWith = target.peaceWith.filter((id) => id !== p.id);
-      diplomaticMessage(s, target.id, `${p.name}解除了和约。`);
+      diplomaticMessage(s, target.id, `${p.name}解除了和约。双方暂时停火，直到对方下回合先行。`);
       s.units = s.units.filter(
         (u) => u.owner !== p.id || tileAt(s, u).owner !== target.id,
       );
@@ -2127,6 +2265,7 @@ export function applyAction(source: GameState, a: Action): ActionResult {
     }
     case "EMBASSY":
       p.resources -= getEmbassyCost(s, p.id);
+      recordTidePact(s,a.targetPlayer,"embassy");
       p.embassies.push(a.targetPlayer);
       remember(s, p.id, a.targetPlayer).embassyOn = s.round;
       diplomaticMessage(s, a.targetPlayer, `${p.name}在我国首都设立大使馆。`);
@@ -2267,7 +2406,7 @@ export function getAvailableActions(
   for (const t of TECHNOLOGIES) offer({ type: "RESEARCH", techId: t.id });
   const spendable = getSpendableStars(s, id);
   const buildable = Object.values(BUILDINGS).filter(
-    (b) => (!b.tech || hasTech(p, b.tech)) && b.cost <= spendable,
+    (b) => (!b.tech || hasTech(p, b.tech)) && getBuildingCost(s,id,b.id) <= spendable,
   );
   for (const tileId of p.visible) {
     const t = s.tiles[tileId];
@@ -2290,6 +2429,8 @@ export function getAvailableActions(
       offer({ type: "SET_PASSAGE", targetPlayer, enabled: !grantsPassage(s, id, targetPlayer) });
     }
   }
+  if (s.tides && p.civilization === "determia") offer({type:"TIDE_INSULATE"});
+  if (s.tides && p.civilization === "rina") for (const phase of tidePhases) offer({type:"TIDE_FORECAST",phase});
   offer({ type: "END_TURN" });
   return actions;
 }

@@ -89,7 +89,14 @@ export function useUnitShadow(batch: Batch, index: number, pose: RefObject<Group
     transform.makeRotationY(paired ? -Math.PI/4 : model.rotation.y)
       .scale(scale.set(width*spread,density,depth*spread))
       .setPosition(root.x+x,root.y-.035,root.z+z);
-    mesh.setMatrixAt(index,transform);
-    if (index === 0) mesh.instanceMatrix.needsUpdate = true;
+    // Compare at GPU precision, against the destination slot. A viewport
+    // change can give a stationary unit a different slot in the batch.
+    const buffer = mesh.instanceMatrix;
+    for (let i = 0; i < 16; i++) {
+      if (buffer.array[index*16+i] === Math.fround(transform.elements[i])) continue;
+      mesh.setMatrixAt(index,transform);
+      buffer.needsUpdate = true;
+      break;
+    }
   });
 }

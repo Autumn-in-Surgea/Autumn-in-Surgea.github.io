@@ -7,7 +7,8 @@ import { citySculpture } from "../../src/nations/_shared/danubian/cities";
 import { cityPlan, districts } from "../../src/nations/_shared/danubian/cityPlan";
 import { civicLandmark } from "../../src/nations/determia/landmark";
 import { nation as determia } from "../../src/nations/determia";
-import { cityRoofHeight } from "../../src/scene/buildingVisualTier";
+import { BOARD_FACILITY_SCALE, cityRoofHeight } from "../../src/scene/buildingVisualTier";
+import { mapCameraOffset } from "../../src/scene/boardView";
 import { Miniature, miniatureMaterial } from "../../src/scene/miniature";
 
 function fingerprint(geometry: BufferGeometry, attribute: string) {
@@ -21,7 +22,51 @@ function fingerprint(geometry: BufferGeometry, attribute: string) {
 const seeds = Array.from({ length: 64 }, (_, i) => i);
 const allDistricts = districts.map(d => seeds.find(seed => cityPlan(seed, 5).district === d)!);
 
+// Rasterize the front-facing triangles as a solid silhouette. This ignores
+// changes to paint, window ornament, vertex order and internal seams.
+function silhouette(geometry: BufferGeometry, camera: OrthographicCamera) {
+  const p = geometry.getAttribute("position");
+  const index = geometry.index!.array;
+  const pixels = new Set<number>();
+  const points = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i)
+    .applyMatrix4(camera.matrixWorldInverse).multiplyScalar(64 * BOARD_FACILITY_SCALE));
+  for (let i = 0; i < index.length; i += 3) {
+    const a = points[index[i]], b = points[index[i + 1]], c = points[index[i + 2]];
+    const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (area <= 0) continue;
+    for (let y = Math.ceil(Math.min(a.y, b.y, c.y)); y <= Math.max(a.y, b.y, c.y); y++) {
+      for (let x = Math.ceil(Math.min(a.x, b.x, c.x)); x <= Math.max(a.x, b.x, c.x); x++) {
+        const u = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+        const v = (x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x);
+        if (u >= 0 && v >= 0 && u + v <= area) pixels.add(y * 128 + x);
+      }
+    }
+  }
+  return pixels;
+}
+
 describe("national skylines", () => {
+  it.each(NATIONS)("distinguishes all three $name landmarks at each level by outline alone", ({ id, color }) => {
+    const camera = new OrthographicCamera();
+    camera.position.copy(mapCameraOffset);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    for (let level = 1; level <= 8; level++) {
+      const masks = ([0, 1, 2] as const).map(skyline => {
+        const tower = citySculpture(id, color, level, false, false, 0, true,
+          { district: "square", skyline, companions: () => {} });
+        const mask = silhouette(tower, camera);
+        tower.dispose();
+        return mask;
+      });
+      for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+        const overlap = [...masks[a]].filter(pixel => masks[b].has(pixel)).length;
+        const union = masks[a].size + masks[b].size - overlap;
+        expect(overlap / union, `level ${level}, designs ${a} and ${b}`).toBeLessThan(.91);
+      }
+    }
+  });
+
   it("holds all five street types through upgrades and preserves the old building of a heritage district", () => {
     const choices = new Set<string>();
     for (const seed of seeds) {
@@ -51,7 +96,7 @@ describe("national skylines", () => {
     const probes = [
       ["imperia", 3, -.35377, .06516, -.10906], // top step and landing
       ["imperia", 4, -.37839, .31082, -.09409], // curved corner and side wing
-      ["imperia", 6, .04730, 1.32831, -.16041], // stone pier and gold trim
+      ["imperia", 6, .05215, 1.15701, -.18070], // stone pier and gold trim
       ["determia", 1, -.23569, .16324, .09748], // canopy and columns
       ["determia", 6, .36199, .87116, -.02690], // reading room and lift glazing
       ["rina", 1, -.20106, .06360, -.17178], // octagonal foundation and rim
@@ -76,6 +121,20 @@ describe("national skylines", () => {
       geometry.computeBoundingBox();
       expect(geometry.boundingBox!.max.y).toBeCloseTo(cityRoofHeight(level), 4);
       geometry.dispose();
+    }
+  });
+
+  it.each(NATIONS)("keeps the $name landmark and capital flag fixed when walls are built", ({ id, color }) => {
+    for (let level = 1; level <= 8; level++) for (const simple of [false, true]) {
+      const seed = allDistricts[level % allDistricts.length];
+      const open = citySculpture(id, color, level, true, false, seed, simple, { companions: () => {} });
+      const walled = citySculpture(id, color, level, true, true, seed, simple, { companions: () => {} });
+      const before = open.getAttribute("position").array;
+      const after = walled.getAttribute("position").array;
+      expect(after.length).toBeGreaterThan(before.length);
+      expect(before.every((value, i) => value === after[i]), `level ${level}, simple=${simple}`).toBe(true);
+      open.dispose();
+      walled.dispose();
     }
   });
 

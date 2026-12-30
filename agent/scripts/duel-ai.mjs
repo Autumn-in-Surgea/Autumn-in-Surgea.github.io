@@ -1,9 +1,10 @@
-/** node agent/scripts/duel-ai.mjs [baseline git revision|self] [score|conquest] [--world] [--quick] [--keep-going]
+/** node agent/scripts/duel-ai.mjs [baseline git revision|self] [score|conquest] [--world|--frontier] [--quick] [--keep-going]
  * Without a revision, pair normal against easy. With a revision, only load
  * its AI directory. Both sides play the current engine with current prices.
  * "self" collects recruitment data for normal against normal on each map.
  * --world compares five-seat self-play on identical maps. Conquest measures
  * the opening only, while score includes the full diplomatic campaign.
+ * --frontier compares unguarded cities at the end of each player's turn.
  * --keep-going records crashes in an old duelling planner separately. It
  * never catches errors in the current planner or treats a crash as a win.
  */
@@ -78,9 +79,55 @@ function worldSample(game, planner, revision) {
   console.log(JSON.stringify({ revision, mode, quickMode, games, round10Totals: opening, orders }));
 }
 
+// Compare both planners with the same observer and movement rules. A city
+// already occupied by the enemy is under siege, not an empty post.
+function frontierSample(game, observer, planner, revision) {
+  const stats = { immediate: 0, immediateEmpty: 0, nearby: 0, nearbyEmpty: 0, front: 0, frontEmpty: 0,
+    turns: 0, unpaid: 0, truncated: 0, unfinished: 0 };
+  for (let i = 0; i < 4; i++) {
+    let s = game.createGame({ ...structuredClone(game.DEFAULT_OPTIONS), seed: "coast-" + i,
+      scenario: "fair", mode, mapType: maps[i], size: 24, aiCount: 3, difficulty: "normal", quickMode });
+    for (const p of s.players) p.isAI = true;
+    while (s.status === "playing" && s.round <= 40) {
+      const seat = s.currentPlayer;
+      let last = s;
+      const turn = planner.runAiTurnDetailed(s, undefined, (_, after, order) => {
+        if (order.type !== "END_TURN") last = after;
+      });
+      s = turn.state;
+      stats.turns++;
+      stats.truncated += Number(turn.diagnostics.truncated);
+      stats.unpaid += s.units.filter(u => u.owner === seat && u.upkeep).length;
+      if (last.status !== "playing" || last.currentPlayer !== seat) continue;
+      const k = observer.observe(last);
+      const { canOccupy } = observer.buildThreatMap(last, k, false);
+      const rivals = k.cities.filter(c => c.owner !== null && c.owner !== seat &&
+        !last.players[seat].peaceWith.includes(c.owner));
+      for (const city of k.ownCities) {
+        const id = city.y * last.options.size + city.x, guard = k.occupants.get(id);
+        if (guard && guard.owner !== seat) continue;
+        const nearby = k.enemies.some(e => e.upkeep !== "suspended" && game.distance(city, e) <= 3 &&
+          !game.UNITS[e.type].skills.some(skill => skill === "infiltrate" || skill === "navalOnly"));
+        const front = rivals.some(c => game.distance(city, c) <= 5);
+        if (canOccupy.has(id)) { stats.immediate++; if (!guard) stats.immediateEmpty++; }
+        if (nearby) { stats.nearby++; if (!guard) stats.nearbyEmpty++; }
+        if (front) { stats.front++; if (!guard) stats.frontEmpty++; }
+      }
+    }
+    stats.unfinished += Number(s.status !== "finished");
+  }
+  console.log(JSON.stringify({ revision, mode, quickMode, ...stats }));
+}
+
 async function benchmark() {
   const game = await server.ssrLoadModule("/src/game/index.ts");
   const opponent = ref ? await server.ssrLoadModule("/src/game/baseline-ai/ai.ts") : game;
+  if (process.argv.includes("--frontier")) {
+    const observer = await server.ssrLoadModule("/src/game/ai/knowledge.ts");
+    if (ref) frontierSample(game, observer, opponent, ref);
+    frontierSample(game, observer, game, "current");
+    return;
+  }
   if (process.argv.includes("--world")) {
     if (ref) worldSample(game, opponent, ref);
     worldSample(game, game, "current");

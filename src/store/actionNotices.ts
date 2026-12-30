@@ -20,7 +20,7 @@ export function actionNotices(before: GameState, next: GameState, action: Action
       const message = {
         PEACE: self.peaceOffers.includes(other.id) ? `与${name}缔结和约。` : `已向${name}提议和平。`,
         DECLINE_PEACE: `已婉拒${name}的和平提议。`,
-        BREAK_PEACE: `与${name}的和约已解除。`,
+        BREAK_PEACE: `与${name}的和约已解除。双方暂时停火，下回合我方先攻。`,
         EMBASSY: `已在${name}首都设立大使馆。`,
       }[action.type];
       notices.push(diplomaticNotice(other, message));

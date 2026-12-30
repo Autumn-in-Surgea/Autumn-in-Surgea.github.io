@@ -67,7 +67,7 @@ function purchase(state: GameState) {
 }
 
 describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
-  const nations = ["imperia", "ida", "rina"] as const;
+  const nations = ["imperia", "determia", "nosta", "ida", "rina"] as const;
   it.each(nations)("uses the new %s slot for a second explorer while retaining net income", civilization => {
     const game = newGame({ civilization, difficulty, quickMode: false, mapType: "continents" });
     const capital = game.cities.find(c => c.capitalOf === 0)!;
@@ -76,11 +76,34 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     expect(getPendingUpkeep(expansion.state, 0)).toBe(0);
     expect(getActiveUpkeep(expansion.state, 0)).toBe(1);
     expect(getDeferredUpkeep(expansion.state, 0)).toBe(1);
-    expect(getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0) - getDeferredUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0)).toBe(1);
+    // In a national fair opening Ida adds three inspiration stars during 温床.
+    const net = getIncome(expansion.state, 0) - getActiveUpkeep(expansion.state, 0)
+      - getDeferredUpkeep(expansion.state, 0) - getPendingUpkeep(expansion.state, 0);
+    expect(net).toBe(civilization === "ida" ? 4 : 1);
   });
 
-  it.each(nations)("harvests the %s pair when the garrison stays in the capital", civilization => {
+  it.each(nations)("develops the %s capital from a techless start within three peaceful rounds", civilization => {
+    let s = newGame({ civilization, difficulty, quickMode: false, mapType: "continents" });
+    expect(s.players[0].technologies).toEqual([]);
+    const orders = [];
+    for (let round = 1; round <= 3 && s.cities[0].level === 1; round++) {
+      const guard = s.units.find(u => u.owner === 0)!;
+      guard.moved = guard.attacked = true;
+      const result = runAiTurnDetailed(s);
+      orders.push(...result.actions);
+      expect(result.diagnostics.truncated).toBe(false);
+      s = applyAction(result.state, { type: "END_TURN" }).state;
+      expect(s.units.every(u => !u.upkeep)).toBe(true);
+    }
+    expect(orders.find(a => a.type === "RESEARCH")).toMatchObject({ techId: "organization" });
+    expect(orders.filter(a => a.type === "HARVEST")).toHaveLength(2);
+    expect(s.cities[0]).toMatchObject({ level: 2, incomeBonus: 1 });
+  });
+
+  it.each(nations)("spends four available stars on a harvest pair after %s learns organization", civilization => {
     const game = newGame({ civilization, difficulty, quickMode: false, mapType: "continents" });
+    game.players[0].technologies = ["organization"];
+    game.players[0].resources = 5;
     const guard = game.units.find(u => u.owner === 0)!;
     guard.moved = guard.attacked = true;
     const opening = runAiTurnDetailed(game);
@@ -92,7 +115,7 @@ describe.each(["normal", "hard"] as const)("%s opening economy", difficulty => {
     expect(opening.state.units.every(u => !u.upkeep)).toBe(true);
 
     const next = applyAction(opening.state, { type: "END_TURN" }).state;
-    expect(getMaintenanceBudget(next, observe(next))).toMatchObject({ recurringRoom: 4 });
+    expect(getMaintenanceBudget(next, observe(next))).toMatchObject({ recurringRoom: civilization === "ida" ? 7 : 4 });
   });
 
   it("preserves net income while saving for two harvests behind a technology", () => {
@@ -258,6 +281,23 @@ describe("production and local objectives", () => {
     expect(action.type).toBe("ROAD");
     expect(after.cities.find(c => c.id === city.id)).toMatchObject({ level: 2, connected: true });
     expect(after.cities[0].level).toBe(2);
+  });
+
+  it("researches roads for a bridge that can upgrade a city only when both banks are known", () => {
+    const game = surveyed(["riding"], 11);
+    game.options.quickMode = true;
+    game.cities[0].population = 1;
+    game.tiles[14].terrain = "shallow";
+    addUnit(game, 0, "warrior", 1, 1);
+    const hidden = structuredClone(game);
+    const player = hidden.players[0];
+    player.visible = player.explored = player.explored.filter(id => ![2, 3, 15, 27].includes(id));
+    expect(chooseAiAction(hidden)).not.toEqual({ type: "RESEARCH", techId: "roads" });
+    const research = purchase(game);
+    expect(research.action).toEqual({ type: "RESEARCH", techId: "roads" });
+    const bridge = purchase(research.state);
+    expect(bridge.action).toEqual({ type: "BUILD", building: "bridge", tileId: 14 });
+    expect(bridge.state.cities[0].level).toBe(2);
   });
 
   it("refuses to start a road that can reach the capital only through unknown ground", () => {

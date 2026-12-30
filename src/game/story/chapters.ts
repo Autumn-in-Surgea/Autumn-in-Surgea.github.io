@@ -120,9 +120,9 @@ export const CAMPAIGNS: Record<NationId, Chronicle> = {
   },
   ida: {
     title: "群岛的最后一轨",
-    advice: "趁奇数轮的盈余备船，给下一轮的驻军留足军费。",
+    advice: "趁密林或高山的盈余备船，为旷野和故园的驻军留足军费。",
     intro: "渡轮的汽笛与岛上的风雨编成了合奏。唱片传到春州，绯川保存原谱的工坊却要关门了。",
-    trait: "灵感浪潮 · 奇数回合 +3 星，偶数回合 −1 星。",
+    trait: "灵感浪潮 · 激情 +8 星，麻木 −4 星，温床 +3 星。",
     lead: "mira",
     partner: "imperia",
     opening: "米拉带回最后一卷打孔纸带。它还能再演奏一次，也可以拆开卷轴，让各岛乐手照着复制。",

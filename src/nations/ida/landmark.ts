@@ -70,9 +70,9 @@ function loggia(lot: Lot, y: number, stage: number) {
 // tiled dome, later surrounded by a group of bells overlooking the harbour.
 export function arcades(lot: Lot, stage: number) {
   const { roof, stone, glass, trim, dark } = lot.p;
-  const terrace = [.35, .43, .54, .42, .58, .67][stage - 1];
+  const terrace = [.294, .58, .466, .529, .58, .67][stage - 1];
   const top = stage <= 3 ? .988 : .879;
-  const diameter = [.961, .73, .88, .76, .76, .76][stage - 1];
+  const diameter = [.85, .656, .928, .874, .76, .76][stage - 1];
   loggia(lot, terrace, stage);
   if (stage === 2 || stage >= 4) {
     const gallery = lot.wing(.322, -.308, .34, .389);
@@ -89,11 +89,18 @@ export function arcades(lot: Lot, stage: number) {
   lot.course(porcelain, drum, drum + .016, diameter, diameter, 0, 0, "drum");
   ribbedDome(lot, roof, drum + .016, top - drum - .043, diameter);
   lot.course(gilt, top - .064, stage < 4 ? 1 : top + .017, .087, .091, 0, 0, "gem");
-  if (stage === 2) {
-    bellTower(lot.wing(-.355, .345, .303, .314), stage, .854);
+  if (stage === 1) {
+    // The little entrance domes rest on the corners of the arcade.
+    for (const u of [-.361,.361]) {
+      const porch = lot.wing(u,u,.247,.258);
+      porch.course(stone, .268, .412, .973, .973, 0, 0, "octagon");
+      porch.dome(roof, .408, .116, 1.041);
+    }
+  } else if (stage === 2) {
+    bellTower(lot.wing(-.33, .316, .362, .377), stage, .954);
   } else if (stage === 3) {
     for (const x of [-.343, .343]) {
-      const turret = lot.wing(x, .355, .343, .345);
+      const turret = lot.wing(x, x, .321, .325);
       turret.course(porcelain, 0, .516, .949, .949, 0, 0, "octagon");
       clerestory(turret, .276, .502, .938, stone);
       lantern(turret, .5, .606, .961, stone, glass);
@@ -102,7 +109,7 @@ export function arcades(lot: Lot, stage: number) {
       turret.course(gilt, .749, .794, .167, .169, 0, 0, "gem");
     }
   } else if (stage >= 4) {
-    for (const x of stage === 4 ? [-.35] : [-.35, .35]) {
+    for (const x of stage === 4 ? [.35] : [-.35, .35]) {
       // The seaward bell rises clear of the dome on the new fifth-tier street.
       const peak = stage === 5 && x > 0 ? 1.044 : 1;
       bellTower(lot.wing(x, .355, .291, .293), stage, peak);

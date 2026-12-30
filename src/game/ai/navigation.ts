@@ -5,8 +5,9 @@ import { grantsPassage } from "../rules/relations";
 import { roadTile } from "../rules/movement";
 import { cityBaseTax } from "../rules/cityEconomy";
 import type { City, GameState, Tile, Unit } from "../types";
-import { expanding, frontierTiles, observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
+import { expanding, frontierTiles, observableTownIncome, type Knowledge } from "./knowledge";
 import { AI_PROFILES } from "./profiles";
+import { isFirstStrike } from "./treatyStrategy";
 
 /** A binary heap keeps map-wide navigation O(V log V), including 64² boards. */
 class MinHeap {
@@ -29,44 +30,6 @@ class MinHeap {
     }
     a[i] = last; return top;
   }
-}
-
-export function defensiveOrders(s: GameState, k: Knowledge, threats: ThreatMap): Map<string, City> {
-  const orders = new Map<string, City>();
-  if (s.options.difficulty === "easy") return orders;
-  const scouting = expanding(s, k);
-  const urgency = (city: City) => (threats.cityPressure.get(city.id) ?? 0) + (city.capitalOf === k.player ? 5 : 0);
-  const endangered = k.ownCities.filter(c => {
-    const id = c.y * s.options.size + c.x;
-    return threats.canOccupy.has(id) || (threats.cityPressure.has(c.id) &&
-      (!scouting || threats.byTile.has(id) || k.enemies.some(e => distance(c, e) <= 2)));
-  }).sort((a, b) => urgency(b) - urgency(a));
-  for (const city of endangered) {
-    // A unit cannot be delivered through a garrison. Keep the centre free
-    // unless a visible opponent could step in before the reinforcement.
-    if (reserveForDelivery(s,k,city)) continue;
-    const candidates = k.own.filter((u) => !u.upkeep && !orders.has(u.id) && !UNITS[u.type].skills.includes("water") &&
-      UNITS[u.type].defense >= 1 && !UNITS[u.type].skills.includes("infiltrate") &&
-      // A unit already besieging an enemy settlement must keep its capture.
-      !k.cities.some((c) => c.owner !== k.player && distance(c, u) === 0) && distance(u, city) <= 7)
-      .sort((a, b) =>
-        (distance(a, city) * 4 - UNITS[a.type].defense - a.hp / 10) -
-        (distance(b, city) * 4 - UNITS[b.type].defense - b.hp / 10));
-    const count = (threats.cityPressure.get(city.id) ?? 0) >= 10 ? 2 : 1;
-    for (const u of candidates.slice(0, count)) orders.set(u.id, city);
-  }
-  return orders;
-}
-
-export function reserveForDelivery(s: GameState, k: Knowledge, city: City): boolean {
-  if (!city.training || city.training.readyRound > s.round + 1) return false;
-  return !k.enemies.some(e => {
-    if (e.upkeep === "suspended" || UNITS[e.type].skills.includes("infiltrate") ||
-        UNITS[e.type].skills.includes("navalOnly")) return false;
-    const from = s.tiles[e.y * s.options.size + e.x];
-    const speed = UNITS[e.type].movement;
-    return distance(e, city) <= (from.road || from.cityId || from.building === "bridge" ? speed * 2 : speed);
-  });
 }
 
 /** Navigation includes a future embark/disembark leg. Ground soldiers can
@@ -154,7 +117,10 @@ export function navigationField(s: GameState, k: Knowledge, u: Unit, guard?: Cit
       } else {
         const id = c.y * s.options.size + c.x;
         const rival = c.owner !== null;
-        let cost = rival ? 2 : 0;
+        // The first offensive turn is a short window. An open target should
+        // compete with a nearby village even during the exploration phase.
+        const opening = isFirstStrike(k, c.owner) && k.visible.has(id) && !k.occupants.has(id);
+        let cost = opening ? -2 : rival ? 2 : 0;
         if (scouting && !rival && !k.occupants.has(id)) {
           // Let the nearer explorer finish the trip. A reserved village
           // remains a fallback if every other route ends at a barrier.

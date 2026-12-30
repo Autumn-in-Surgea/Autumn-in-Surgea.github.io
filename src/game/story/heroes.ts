@@ -1,4 +1,4 @@
-import { UNITS } from "../data/config";
+import { countActiveTechnologies, UNITS } from "../data/config";
 import { distance } from "../map/generate";
 import { isUnitVisible } from "../rules/unitVisibility";
 import type { NationId } from "../../nations/types";
@@ -55,7 +55,7 @@ export const HEROES = {
   },
   mira: {
     name: "米拉", nation: "ida", role: "群岛音乐创作者 · 程序员", city: "绯川", type: "warrior",
-    skill: "群岛合奏", description: "每掌握 3 项科技，每回合多收 1 星，最多 4 星。海外有效。",
+    skill: "群岛合奏", description: "每掌握 3 项有效科技，每回合多收 1 星，最多 4 星。海外有效。",
   },
   mio: {
     name: "朝雾澪", nation: "rina", role: "千华大学测绘与导航学生", city: "千华", type: "warrior",
@@ -114,7 +114,7 @@ function heroYield(s: GameState, u: Unit): number {
       const city = s.cities.find(c => c.owner === u.owner && c.territory.includes(id));
       return city ? (city.level >= 3 ? 2 : 1) : 0;
     }
-    case "mira": return Math.min(4, Math.floor(s.players[u.owner].technologies.length / 3));
+    case "mira": return Math.min(4, Math.floor(countActiveTechnologies(s.players[u.owner].technologies) / 3));
     default: return 0;
   }
 }

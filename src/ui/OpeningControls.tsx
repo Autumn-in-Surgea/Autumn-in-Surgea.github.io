@@ -1,6 +1,6 @@
 import type { CSSProperties, KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getUnitUpkeep, TECHNOLOGIES, UNITS } from "../game";
+import { getUnitUpkeep, nationalStart, TECHNOLOGIES, UNITS } from "../game";
 import type { GameOptions } from "../game/types";
 import type { NationPack } from "../nations/registry";
 import { AnimatedNumber, useNumberMotion } from "./AnimatedNumber";
@@ -66,11 +66,20 @@ export function StepRow<T extends Setting>({label, value, values, render, select
   );
 }
 
-// The five cutouts use the board meshes, starting units and national terrain.
+// The five cutouts use the board meshes and national terrain.
 const frames = { imperia: 0, determia: 1, nosta: 2, ida: 3, rina: 4 };
+const tideTraits = {
+  imperia: "颁历 · 三轮一期，顺势增收",
+  determia: "隔潮 · 可免本轮增减益",
+  nosta: "留时 · 沿用上轮潮相",
+  ida: "放大 · 激情增收，麻木减收",
+  rina: "听潮 · 预报两轮后的潮相",
+};
+
 export function OpeningNation({ nation, options }: { nation: NationPack; options: GameOptions }) {
-  const { unit, stars, cityLevel, technologies } = nation.opening;
+  const { unit, stars, cityLevel, technologies } = nationalStart(nation, options).opening;
   const reserve = getUnitUpkeep({ options }, { type: unit });
+  const fair = options.scenario === "fair";
   return (
     <section className="nation-intro" aria-label="开局配置" style={{ "--civ": nation.color } as CSSProperties}>
       <div className="opening-scene">
@@ -80,7 +89,7 @@ export function OpeningNation({ nation, options }: { nation: NationPack; options
         <div className="opening-title">
           <span lang="en">{nation.english}</span>
           <h3>{nation.name}</h3>
-          <p>{nation.notices.firstContact.message}</p>
+          <p>{fair ? tideTraits[nation.id] : nation.notices.firstContact.message}</p>
         </div>
       </div>
       <dl className="nation-opening">
@@ -90,7 +99,8 @@ export function OpeningNation({ nation, options }: { nation: NationPack; options
         </div>
         <div><dt><Cap size={21} />单位</dt><dd>{UNITS[unit].name}</dd></div>
         <div><dt><Citadel size={21} />首都</dt><dd>{nation.capital} · <AnimatedNumber value={cityLevel} /> 级</dd></div>
-        <div><dt><ResourceIcon size={17} />国库</dt><dd><AnimatedNumber value={stars} /> 星
+        <div><dt><ResourceIcon size={17} />国库</dt><dd>
+          {fair && !reserve && "可用 "}<AnimatedNumber value={stars} /> 星
           {reserve > 0 && <span className="opening-spendable">可用 {Math.max(0, stars - reserve)}</span>}
         </dd></div>
       </dl>

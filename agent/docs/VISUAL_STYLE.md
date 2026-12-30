@@ -2,6 +2,12 @@
 
 2026-12-18 更新。游戏设定见本地 `设定/` 中的世界观原稿，开局和玩法见[接手指南](HANDOFF.md)。本次改造使用原创模型，视觉细节和动作不参与规则计算。
 
+## 世界潮汐
+
+[新公平局和故事局](WORLD_TIDES.md)中，光效叠在棋盘之上，保留国界、选格、城牌、血量和操作界面的原色。旷野用横向风痕与草絮，故园用银杏和枫叶，密林用枝叶投影和萤火，高山用薄雾与雪晶，温床用呼吸光和萌发的光点。Ⅱ 级增强表现，变相或切换强度时用 1.26 秒横扫过境。减少动画时保留静态色调，关掉「潮汐」滤镜时移除整个光效层。
+
+面板打开和切到后台时暂停画面时钟。桌面常态最多 24 帧每秒，小屏 20 帧，过境 30 帧。验收时检查同机位五相、跨相过境、同相升至 Ⅱ 级、暂停恢复、浅色与深色界面及窄屏圆盘。
+
 ## 画面层次
 
 - 首页保留[日间港城插画](HARBOUR_ART.md)。横屏在左侧排标题和操作，竖屏上方留给城楼，下方留给操作。主菜单中文题字右上角、关于页和安装包共用[原版人物 Logo](../../src/ui/AutumnMark.tsx)。保留原有题字和英文副标题排版。卷宗、工具等入口以[珐琅小物](../../src/ui/HarbourArt.tsx)区分。
@@ -60,7 +66,7 @@
 
 | 国家 | 主色 | 地貌与城市 | 兵人辨识点与特色造型 |
 | --- | --- | --- | --- |
-| 帝国 | 靛紫 `#6442dc` | 秋叶、深松，辽构正厅过渡到近代商埠 | 金边翼帽、深紫发，盔侧有金翼红珠徽 |
+| 帝国 | 靛紫 `#6442dc` | 秋叶、深松，辽宋木构过渡到近代商埠 | 金边翼帽、深紫发，盔侧有金翼红珠徽 |
 | 狄忒弥亚 | 钴蓝 `#148aec` | 冷杉、冰峰，混凝土钟楼和架空长廊 | 银发、铜章大檐帽，工兵护板带立方体徽，舰员戴白顶水手帽 |
 | 诺斯塔 | 明黄 `#ffe316` | 金叶草甸，木构会馆、山墙和球顶 | 毛皮帽、栗发，翼骑兵乘白马 |
 | 艾达 | 绯红 `#f93654` | 棕榈、砂岩，浅色拱廊、圆顶和双塔 | 羽饰软帽、红发，猎兵带飘带 |
@@ -97,18 +103,20 @@
 
 | 等级 | 近景应读出的建筑结构 |
 | --- | --- |
-| 1 | 辽构。[奉国寺大殿](https://whly.ln.gov.cn/whly/wlzt/lnww/zdwwbhdw/ACD2713E45A94C4F83CC43CF61F34AED/index.shtml)取横向深檐和斗栱，[独乐寺观音阁](https://www.tj.gov.cn/beta/sq/yztj/jqjs/202610/t20261009_7397221.html)取双层外廊和挑出的平座，[应县木塔](https://www.nydi.gov.cn/sitesources/nysjwjw/page_pc/xcjd/s/article97f14dcf046340b59edfb8349905d693.html)取八角轮廓，层檐在棋盘上缩为三层。 |
-| 2 | 青岛街景。原款是街角旅馆，红瓦、老虎窗和转角塔楼保留，[胶澳总督官邸](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202111/t20211126_3877126.shtml)可对照其石墙与坡屋面。另两款取[胶澳总督府](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202112/t20211201_3895714.shtml)的拱门长廊和[青岛天主教堂](https://www.qingdao.gov.cn/yfqd/qdwl/cjfw/wyqtsjd/202009/t20200910_521996.shtml)的双塔、花窗。 |
-| 3 | 汉口商埠。原款结合[江汉关](https://wlj.wuhan.gov.cn/zwgk_27/zwdt/xydt/202305/t20230518_2202491.shtml)一带的商埠立面和银行穹顶。另两款取[汉口水塔](https://fgw.wuhan.gov.cn/xwzx/fgyw/202001/t20200116_863592.html)的红砖八角塔身和[大智门火车站](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202301/P020240129741540350213.pdf#page=54)的四角塔堡、半圆大窗。 |
-| 4 | 近代公建。[长春伪满综合法衙旧址](https://www.fx361.com/page/2022/0111/14403925.shtml)取砖石转角与中式重檐，[武大老图书馆](https://news.whu.edu.cn/info/1017/46877.htm)取八角重檐与塔状烟囱，[南京国民政府外交部旧址](https://dsb.nanjing.gov.cn/yzyj/201311/t20131114_2083937.html)取平顶、突出主楼与双翼门廊。 |
-| 5 | 沪津街坊。保留[外滩海关大楼](https://touch.shio.gov.cn/jsp/zfxw_detail.jsp?id=20250929181837586)的高钟塔。原先用于街坊的[天津疙瘩楼](https://www.visitbeijing.com.cn/article/4NCQcCLNmbr)独立成款，突出坡顶、砖墙和挑阳台。第三款取[外滩汇丰银行大楼](https://m.thepaper.cn/newsDetail_forward_16367281)的大穹顶与跨层柱廊。 |
-| 6 | 海派高楼。[和平饭店](https://www.shanghai.gov.cn/nw5827/20200905/0001-5827_632318.html)取铜皮金字塔顶，[上海国际饭店](https://www.supdri.com/artmap/details.html?id=619&type=1101)取竖向窗带、逐层收进的楼冠，[外滩中国银行大楼](https://www.shanghaimuseum.net/mu/frontend/pg/article/id/I00000700)取石质斗栱和中式琉璃瓦顶。 |
-| 7 | 早期曼哈顿石材商厦。原款以[伍尔沃斯大厦](https://www.skyscraper.org/tallest-towers/woolworth-building/)为参照，保留四角尖塔与铜帽。另两款取材于[大都会人寿大厦](https://hdc.org/buildings/metropolitan-life-insurance-company-tower/)的大钟、退进拱廊和锥顶，以及[公园街大厦](https://www.skyscraper.org/tallest-towers/park-row-building/)的双铜穹顶和横向腰线。 |
-| 8 | 纽约装饰艺术高楼。原款保留[克莱斯勒大厦](https://old.skyscraper.org/EXHIBITIONS/TEN_TOPS/chrysler.php)式放射钢冠。另两款取材于[帝国大厦](https://www.skyscraper.org/ten-tops/featured-buildings/)的观景台、翼板与系留桅杆，以及[洛克菲勒中心主楼](https://old.skyscraper.org/EXHIBITIONS/FAVORITES/fav_rca.htm)的板式楼身、单侧退台与平顶。 |
+| 1 | 辽宋木构。[奉国寺大殿](https://whly.ln.gov.cn/whly/wlzt/lnww/zdwwbhdw/ACD2713E45A94C4F83CC43CF61F34AED/index.shtml)取横向深檐和斗栱，[独乐寺观音阁](https://www.tj.gov.cn/beta/sq/yztj/jqjs/202610/t20261009_7397221.html)将双层阁楼偏向一侧，敞廊伸向前庭。[隆兴寺摩尼殿](https://www.zd.gov.cn/columns/761f6ac4-e450-48fb-a470-10c5ea7c2b3d/202005/07/babbb7f2-485c-4d17-98c0-af36e64c5251.html)四面抱厦向外伸展，金色屋脊勾出十字形重檐。 |
+| 2 | 青岛街景。原款是街角旅馆，红瓦、老虎窗和转角塔楼保留，[胶澳总督官邸](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202111/t20211126_3877126.shtml)可对照其石墙与坡屋面。另两款取[胶澳总督府](https://www.qingdao.gov.cn/lslm/zt/whyc/wwzl/202112/t20211201_3895714.shtml)的折角双翼与拱门长廊和[青岛天主教堂](https://www.qingdao.gov.cn/yfqd/qdwl/cjfw/wyqtsjd/202009/t20200910_521996.shtml)的临街双塔与花窗。两座尖塔之间留出明显的空隙。 |
+| 3 | 汉口商埠。原款结合[江汉关](https://wlj.wuhan.gov.cn/zwgk_27/zwdt/xydt/202305/t20230518_2202491.shtml)一带的商埠立面和银行穹顶。[汉口巴公房子](https://3g.wuhan.gov.cn/sy/whyw/202205/t20220525_1976737.shtml)沿街围出三角形天井，红砖墙在街角收拢，阳台绕过圆角。[大智门火车站](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202301/P020240129741540350213.pdf#page=54)让半圆大窗与拱顶高于两侧塔楼，雨棚伸向街边。 |
+| 4 | 近代公建。[长春伪满综合法衙旧址](https://www.fx361.com/page/2022/0111/14403925.shtml)取砖石转角与中式重檐，[武大老图书馆](https://news.whu.edu.cn/info/1017/46877.htm)取八角重檐与塔状烟囱，[南京国民政府外交部旧址](https://dsb.nanjing.gov.cn/yzyj/201311/t20131114_2083937.html)用低矮的双翼门廊衬出高主楼挑出的平顶。 |
+| 5 | 沪津街坊。[外滩海关大楼](https://touch.shio.gov.cn/jsp/zfxw_detail.jsp?id=20250929181837586)的细钟塔从宽台基上升起。[天津疙瘩楼](https://www.visitbeijing.com.cn/article/4NCQcCLNmbr)的高山墙和低折坡屋顶分列街角，砖墙外伸出阳台。第三款取[外滩汇丰银行大楼](https://m.thepaper.cn/newsDetail_forward_16367281)的大穹顶与跨层柱廊。 |
+| 6 | 沪津商厦。[和平饭店](https://www.shanghai.gov.cn/nw5827/20200905/0001-5827_632318.html)取陡峭的铜皮金字塔顶。[天津劝业场](https://rwtj.tjl.tj.cn/pic/view/type2/96.html)沿街铺开拱廊和玻璃采光顶，穹顶和竖匾集中在圆弧转角。[天津渤海大楼](https://rwtj.tjl.tj.cn/pic/view/type2/97.html)用斜切街角连起两侧红褐色砖墙，三道浅色腰线上方是跨层竖窗和内收的平顶。 |
+| 7 | 早期曼哈顿石材商厦。原款以[伍尔沃斯大厦](https://www.skyscraper.org/tallest-towers/woolworth-building/)为参照，四角尖塔与中间的铜帽分别立起。另两款取材于[大都会人寿大厦](https://hdc.org/buildings/metropolitan-life-insurance-company-tower/)的细长塔身、大钟和锥顶，以及[公园街大厦](https://www.skyscraper.org/tallest-towers/park-row-building/)的一对铜穹塔。两塔从低平台上左右分开，缩远后仍有空隙。 |
+| 8 | 纽约装饰艺术高楼。原款保留[克莱斯勒大厦](https://old.skyscraper.org/EXHIBITIONS/TEN_TOPS/chrysler.php)式放射钢冠，四层拱扇逐级收窄。另两款取材于[帝国大厦](https://www.skyscraper.org/ten-tops/featured-buildings/)的窄楼身、观景台与高挑的系留桅杆，以及[洛克菲勒中心主楼](https://old.skyscraper.org/EXHIBITIONS/FAVORITES/fav_rca.htm)的宽板式楼身、单侧退台与平顶。 |
 
 [一至六级](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=landmarks)和[七、八级](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=skyline)图集按行固定城址和配楼，横向对照每级三款。五国在楼身和顶饰上保留各自的构件与配色。正式对局按城址种子与外观等级单独抽取主楼，不消耗街区布局或对局的随机数。五级起三种楼型均可搭配五种街区。新旧街巷里保留的早期地标沿用同一城址当年的楼型。七级到八级可出现九种升阶组合，九级起沿用八级楼型。用[连续五处城址](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=late&nation=imperia&x=27&y=12)核对长高后的轮廓、街区朝向与国别特征。
 
-五级和六级主楼模型高度分别约为 1.23 和 1.56 格，按棋盘比例显示约为 1.13 和 1.44 格。沿街建筑增设店面和办公层，保留前排低屋、原有屋顶与地标比例。七、八级主楼分别为 1.69、1.83 格。城市升级、训练和发展度落点随天际线变化，驻军提示始终固定在单位头顶。
+[主楼高度](../../src/scene/buildingVisualTier.ts)由城级决定。一至八级的基准高度依次为 0.53、0.617、0.716、0.861、1.23、1.56、1.69、1.83 格，棋盘统一乘 0.92，个别顶饰和首都旗可略高。筑墙沿用无墙时主楼和首都旗的位置与比例，城墙单独适配地格，临墙配楼在外沿给角楼和城门留出空隙。升级、训练标记和发展度落点跟随主楼，筑墙前后位置相同。驻军提示仍固定在单位头顶。
+
+[主楼轮廓回归](../tests/national-cities.test.ts)用棋盘视角投影五国一至八级的三款远景主楼，去掉配色、配楼、首都旗与城墙，在同一城址逐对比较实心轮廓。每格取样 64 像素，检查同级三款的区别能否在缩小时保留。
 
 [五国高阶街区](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=study&level=8)使用实机模型。A 仪典广场把主楼后移，打开前庭。B 双塔商埠用架空连廊连接两塔。C 新旧街巷保留一座早期地标。D 花园会馆以玻璃穹顶和林荫庭院围合街角。E 中央车站以双跨站棚和阶梯街坊衬托后排高楼。[连续五座城址](http://127.0.0.1:5173/agent/scripts/city-atlas.html?sheet=late&nation=imperia&x=3)可对比随机分配及逐级变化。
 
@@ -163,7 +171,7 @@
 兵人和故事人物图集可以切换常态、闭眼与阵亡表情。致命一击命中时，血量归零，兵人的双眼和嘴同步换成 `>_<`，约 0.15 秒后开始倾倒。反击致死以反击的命中点为准。明瑾和折葉平时交替眨眼，击溃时同步换脸。没有露出乘员的舰艇在血量位置显示同样的符号。普通受伤、走出视野或切换存档不会触发阵亡表情。启用「减少动画」时直接显示结算状态。
 
 - 点回合栏重置取景，点顶部单位数或按 N 选择下一个待行动单位。星星明细沿用原有预算规则。点击驻军后可直接查看城市，同格轮换保留。手机将特性、晋升和攻防数据分行，长内容可横滑。
-- 科技树支持滚轮、双指、拖动和全图查看。节点仅展示简介、费用、人物减免和研究条件。重复点按节点不会消费，须按底栏右侧的「研究」确认。攻击与换位仍保留预览和二次确认。领地提示、可操作标记都服从原有视野判定。
+- 科技树支持滚轮、双指、拖动和全图查看。选中节点高亮前置路径，跨学部节点同时高亮两条路径。暂停图标与「暂不生效」标签在研究后保留。重复点按节点不会消费，须按详情面板的「研究」确认。攻击与换位仍保留预览和二次确认。领地提示、可操作标记都服从原有视野判定。
 - 开启地图城市数据后，己方城名旁用星形图标显示税收，下面的分段条用金色显示发展度。每格能容纳一个人口圆点，空格也可驻属部队。城牌、选城底栏和故事辖区共用 `cityMeter.ts` 计算槽位。13～24 格排成两行，更高的导入等级保留精确人数和上限，城牌将发展度按比例压缩。城市升级双箭头与训练头盔对准城楼，伐木斧头对准伐木场。晋升奖章、占领旗帜、探索罗盘、采集海星和改装扳手都固定在执行单位头顶。驻军与城楼分别定位，同一单位有多个操作时在头顶居中并排。允许轻微遮挡，取消浮动及自动避让。其他资源沿用描边。所有提示点不加文字，同一缩放档外径一致，常规 30 像素、远景 20 像素。进度弧画在圆内。存在待选奖励时，结束回合按钮显示「选择奖励」，Enter 仍按原规则定位城市。
 - 选中时棋子短促压下、回弹，移动按合法路径插值，落地与血量变化各有独立反馈。水面保留静态浪花。按钮与面板使用短过渡，系统偏好和游戏的「减少动画」都要生效。
 

@@ -1,3 +1,4 @@
+import { closeTideRound } from "../../src/game/rules/tides";
 import { createGame, DEFAULT_OPTIONS, TECHNOLOGIES, UNITS } from "../../src/game";
 import type {
   GameOptions,
@@ -159,4 +160,12 @@ export function addCity(
     });
   }
   return city;
+}
+
+/** Skip player actions while preserving the calendar of a story fixture. */
+export function advanceCalendar(s: GameState, round: number) {
+  while (s.round < round) {
+    closeTideRound(s);
+    s.round++;
+  }
 }

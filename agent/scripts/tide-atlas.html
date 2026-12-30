@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>西陆秋色 · 世界潮汐推演</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face {font-family:Han;src:url("../../src/assets/fonts/source-han-serif-sc.woff2");font-weight:400 700}
+    :root {
+      --menu-ink:#faf2dc; --menu-muted:#bdd3c9; --menu-brass:#ffd78f; --menu-edge:#50615a;
+      --menu-field:#122f30; --menu-panel:#305c57; --menu-hover:#284a49; --motion-ease:cubic-bezier(.25,.72,.14,1);
+      background:#112e2c;color:var(--menu-ink);font:15px/1.5 Han,serif
+    }
+    * { box-sizing:border-box }
+    body, h1, p {margin:0}
+    .app {height:100dvh; display:grid; grid-template-columns:1fr clamp(375px,34vw,465px)}
+    main,.game-scene {position:relative;min-width:0;min-height:0;overflow:hidden}
+    main header {position:absolute;top:20px;left:20px;display:flex;align-items:center;gap:.85em;
+      padding:.65em 1em;background:#0e3131ef;border:1px solid #ffdd949c;border-radius:8px;pointer-events:none}
+    h1 {font-size:22px;letter-spacing:.14em}
+    aside {padding:15px 20px 22px;overflow:auto;border-left:2px solid #bda270}
+    section {border-top:1px solid var(--menu-edge);margin-top:12px;padding-top:11px}
+    nav, .choices {display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+    button {font:inherit;font-weight:600;background:#183b38;border:1px solid #57726b;color:inherit;
+      border-radius:6px;min-height:38px;padding:5px 2px;cursor:pointer}
+    button:disabled {opacity:.5;cursor:auto}
+    button:hover:not(:disabled){border-color:var(--menu-brass)}
+    .app .tide-panel button[aria-pressed=true]:enabled,.app .tide-panel .start {background:#ffdb98;color:#173831}
+    h2 {display:flex;justify-content:space-between;align-items:center;font-size:16px;margin:0 0 9px;gap:6px}
+    h2 span, .sub {font-size:13px;font-weight:400;color:var(--menu-muted)}
+    h2 button {padding:0 .75em;min-height:32px;font-size:14px}
+    .choices {grid-template-columns:1fr 1fr}
+    table {width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+    th {color:var(--menu-muted);font-weight:400}
+    td, th {padding:3px 0}
+    td:nth-child(3) {color:#9ee3c3}
+    td:last-child {color:#ffbc9d}
+    .app .tide-dial > svg {width:min(100%,clamp(275px,40dvh,410px))}
+    #status {color:var(--menu-brass);font-weight:700;font-size:18px}
+    #status .tide-seal {width:31px;height:31px}
+    .sub {margin-top:8px}
+    @media(max-width:760px) {
+      .app {height:auto;display:block}
+      main {height:38dvh;position:sticky;top:0;z-index:2}
+      main header {left:9px;top:9px;padding:6px 12px}
+      h1, #status {font-size:16px}
+      aside {padding:12px;border-left:none;border-top:2px solid #bda270}
+      table {font-size:13px}
+    }
+  </style>
+  <div id="root"></div>
+  <script type="module" src="./tide-atlas.tsx"></script>
+</html>

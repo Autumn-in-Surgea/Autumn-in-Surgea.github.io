@@ -22,6 +22,10 @@ const server = await createServer({
 try {
   const { createGame, DEFAULT_OPTIONS, runAiTurnDetailed } = await server.ssrLoadModule("/src/game/index.ts");
   const { passed } = await server.ssrLoadModule("/src/game/story/campaign.ts");
+  const { worldTide, tidePhases } = await server.ssrLoadModule("/src/game/rules/tides.ts");
+  const histogram = () => Object.fromEntries(tidePhases.map(phase => [phase, 0]));
+  const phases = histogram(), entries = histogram();
+  let strongRounds = 0;
   let rounds = 0, actions = 0, truncated = 0;
   for (let i = start; i < start + count; i++) {
     const civilization = nations[i % nations.length], seed = "campaign-qa-" + i;
@@ -29,8 +33,21 @@ try {
       ...structuredClone(DEFAULT_OPTIONS), civilization, seed, scenario: "story", aiCount: 4,
       difficulty: "normal", mode: "score", maxRounds: 30, quickMode: false,
     });
-    let turns = 0;
+    let turns = 0, lastRound = 0, previous, strong = 0;
+    const tides = histogram();
     while (game.status === "playing") {
+      if (game.round !== lastRound) {
+        const tide = worldTide(game);
+        phases[tide.phase]++;
+        tides[tide.phase]++;
+        if (previous && previous !== tide.phase) entries[tide.phase]++;
+        if (tide.strong) {
+          strong++;
+          strongRounds++;
+        }
+        previous = tide.phase;
+        lastRound = game.round;
+      }
       const result = runAiTurnDetailed(game);
       game = result.state;
       actions += result.actions.length;
@@ -47,9 +64,9 @@ try {
       if (ok) votes[chapter].passed++;
       return ok;
     });
-    console.log(JSON.stringify({ seed, civilization, winner, round: game.round, turns, decisions }));
+    console.log(JSON.stringify({ seed, civilization, winner, round: game.round, turns, decisions, tides, strong }));
   }
-  console.log(JSON.stringify({ count, start, rounds, actions, truncated, wins, votes }));
+  console.log(JSON.stringify({ count, start, rounds, actions, truncated, wins, votes, phases, entries, strongRounds }));
 } finally {
   await server.close();
 }

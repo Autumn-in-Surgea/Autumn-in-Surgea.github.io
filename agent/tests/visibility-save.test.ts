@@ -19,6 +19,7 @@ import type {
 } from "../../src/game/types";
 import {
   deserializeGame,
+  deserializeSave,
   MAX_SAVE_BYTES,
   readTurnUndo,
   serializeGame,
@@ -93,6 +94,15 @@ describe("independent fog, stealth and resource discovery", () => {
 });
 
 describe("version-two snapshot validation", () => {
+  it("提示与棋局一起恢复，损坏的撤销不影响当前对局，已用撤销继续锁定", () => {
+    const game = newGame();
+    const notices = [{ title: "探索遗迹", message: "已发现一处遗迹。" }];
+    const file = JSON.parse(serializeGame(game, notices, undefined, game));
+    file.undo.tiles = [{ ...game.tiles[0], terrain: "invalid" }];
+    expect(deserializeSave(JSON.stringify(file))).toEqual({ game, pendingNotices: notices, undo: null });
+    expect(deserializeSave(serializeGame(game, notices, undefined, "spent")).undo).toBe("spent");
+  });
+
   it("旧伐木屋从零开始，伐木进度在无主、读档与撤销时各自保留", () => {
     const game = battlefield();
     game.round = 17;
@@ -517,7 +527,9 @@ describe("version-two snapshot validation", () => {
     expect(() => deserializeGame(" ".repeat(MAX_SAVE_BYTES + 1))).toThrow(
       /文件大小/,
     );
-    expect(() => deserializeGame("秋".repeat(2_700_000))).toThrow(/文件大小/);
+    const text = "秋".repeat(Math.floor(MAX_SAVE_BYTES / 3));
+    expect(() => deserializeGame(text)).toThrow(/JSON/);
+    expect(() => deserializeGame(text + "秋")).toThrow(/文件大小/);
   });
   it("round-trips a 64 by 64 eleven-faction game without the old size or civilization restrictions", () => {
     const game = newGame({ size: 64, aiCount: 10 });

@@ -56,44 +56,96 @@ function sightingRing(lot: Lot, low: number) {
   lot.course(lot.p.accent, low+.47*radius, 1-.47*radius, radius, radius, 0,0,"gem");
 }
 
-// Hankou's brick water tower. The lookout overhangs the narrower shaft,
-// which keeps the paired lancets legible between the pale belt courses.
-function waterTower(lot: Lot) {
-  const { country, stone, dark, trim, roof } = lot.p;
-  const wall = country === "imperia" ? brick : country === "nosta" ? trim : stone;
-  lot.course(dark, 0,.055,.904,.904,0,0,"octagon");
-  lot.course(stone,.054,.108,.856,.856,0,0,"octagon");
-  lot.course(wall,.107,.605,.647,.647,0,0,"octagon");
-  for (const y of [.113,.277,.441]) {
-    drumWindows(lot,.647,y,y+.142,2);
-    lot.course(porcelain,y+.141,y+.161,.686,.686,0,0,"octagon");
-  }
-  lot.course(dark,.598,.632,.717,.717,0,0,"octagon");
-  lot.course(roof,.631,.667,.815,.815,0,0,"octagon");
-  lot.course(stone,.666,.767,.747,.747,0,0,"octagon");
-  drumWindows(lot,.747,.671,.762,3);
-  lot.course(roof,.765,.804,.834,.834,0,0,"octagon");
-  if (country === "imperia") {
-    lot.course(dark,.801,.819,.742,.742,0,0,"octagon");
-    for (let i=0; i<8; i++) {
-      const a = i * Math.PI / 4;
-      lot.course(stone,.794,.851,.078,.078,.354*Math.cos(a),.354*Math.sin(a));
+// The two street fronts of Bagong House meet at a rounded prow. Carry the
+// same cornice and tiled roof around the bend, with a triangular light well.
+function bagongHouse(lot: Lot) {
+  const { country, stone, roof, dark, glass, trim } = lot.p;
+  const masonry = country === "determia" ? stone : country === "nosta" ? trim : brick;
+  const tile = country === "imperia" ? "#8d3e36" : roof;
+  const curve = (i: number, radius: number, y: number): Point => {
+    const a = i * Math.PI / 8;
+    return [-.241 - radius * Math.cos(a), y, .207 + radius * Math.sin(a)];
+  };
+  const outline = (y: number, rim = 0): Point[] => [
+    [-.441-rim, y, -.453-rim],
+    ...Array.from({length:5}, (_,i) => curve(i,.2+rim,y)),
+    [.454+rim, y,.407+rim], [.454+rim,y,.139-rim], [-.159+rim,y,-.453-rim],
+  ];
+  function band(color: string, lower: Point[], upper: Point[]) {
+    for (let i = 0; i < lower.length; i++) {
+      const j = (i+1) % lower.length;
+      lot.face(color, lower[i], lower[j], upper[j], upper[i]);
     }
-    lantern(lot,.817,.926,.344,porcelain,dark);
-    lot.course(roof,.924,.98,.405,.405,0,0,"hip");
-    lot.course(gilt,.968,1,.083,.083,0,0,"gem");
-  } else if (country === "determia") {
-    lot.course(stone,.803,.959,.325,.322);
-    lot.window(dark,true,.163,0,.249,.837,.934);
-    streetClock(lot,.877,.164,.245);
-    lot.course(roof,.958,1,.424,.378);
-  } else if (country === "rina") {
-    lot.course(trim,.802,.85,.653,.653,0,0,"hip");
-    sightingRing(lot,.84);
-  } else {
-    const onion = country === "nosta";
-    ribbedDome(lot,roof,.802,.176,onion ? .523 : .722,onion,gilt);
-    lot.course(gilt,.962,1,.064,.064,0,0,"gem");
+  }
+  band(dark, outline(0), outline(.062));
+  band(masonry, outline(.061), outline(.766));
+  for (const y of [.064, .292, .515, .742]) {
+    const edge = outline(y+.022, .017);
+    band(y === .064 ? stone : porcelain, outline(y,.017), edge);
+    band(stone, edge, outline(y+.022));
+  }
+
+  // Recessed arched shop doors and two rows of brick-framed sash windows.
+  for (const side of [true, false]) {
+    const d = side ? .441 : .407;
+    for (let i = 0; i < 4; i++) {
+      const u = side ? -.369 + i*.164 : -.151 + i*.166;
+      for (const [low, high] of [[.089,.269],[.338,.48],[.565,.708]]) {
+        const arch = country !== "determia" && (low < .1 || country === "ida");
+        lot.window(low < .1 ? dark : glass, side, d, u, arch ? .109 : .097, low, high, arch);
+        if (lot.simple) continue;
+        lot.relief(porcelain,side,d,u,.123,low-.017,low+.003,.021);
+        lot.relief(stone,side,d,u,.11,high-.003,high+.014,.018);
+        lot.relief(dark,side,d,u,.096,high-.051,high-.039,.01);
+      }
+      if (country === "determia" || country === "ida")
+        lot.relief(stone,side,d-.001,u-.071,.027,.06,.755,country === "ida" ? .031 : .046);
+    }
+    if (country === "rina") for (const y of [.289,.512])
+      lot.relief(roof, side, d, side ? -.12 : .1, .635, y, y+.031, .058);
+    if (country === "nosta") for (const y of [.317,.539])
+      lot.relief(stone, side, d, side ? -.12 : .1, .629, y, y+.018, .03);
+  }
+
+  // The open rails run continuously across the four facets of the corner.
+  for (let i = 0; i < 4; i++) {
+    for (const y of [.084,.317,.54]) {
+      lot.face(dark, curve(i,.204,y), curve(i+1,.204,y), curve(i+1,.204,y+.177), curve(i,.204,y+.177));
+      lot.line(porcelain, curve(i,.207,y), curve(i,.207,y+.184), .029);
+    }
+    for (const y of [.29,.513]) {
+      const a = curve(i,.248,y), b = curve(i+1,.248,y);
+      lot.face(stone, curve(i,.248,y-.027), curve(i+1,.248,y-.027), b, a);
+      lot.face(porcelain, a, b, curve(i+1,.193,y), curve(i,.193,y));
+      lot.line(dark, curve(i,.249,y+.071), curve(i+1,.249,y+.071), .014);
+      if (!lot.simple) for (const t of [i, i+.5])
+        lot.line(dark, curve(t,.245,y), curve(t,.245,y+.073), .01);
+    }
+  }
+  for (const y of [.084,.317,.54])
+    lot.line(porcelain,curve(4,.207,y),curve(4,.207,y+.184),.029);
+
+  const inset = (factor: number, y: number) => outline(y).map(([x, , z]): Point =>
+    [(x+.118)*factor-.118, y, (z-.089)*factor+.089]);
+  const rim = outline(.831,.036);
+  band(roof, outline(.76,.036), rim);
+  const ridge = inset(country === "determia" ? .956 : country === "rina" ? .85 : .815, 1);
+  const court = inset(.59,.933);
+  band(tile, rim, ridge);
+  band(country === "determia" ? stone : tile, ridge, court);
+  band(masonry, court, inset(.59,.836));
+  lot.face(dark, ...inset(.59,.836));
+  if (!lot.simple) for (const i of [0,1,5,6,7,8]) {
+    const [x, , z] = ridge[i];
+    lot.line(country === "imperia" ? porcelain : trim, rim[i], [x,.991,z], .014);
+  }
+  if (!lot.simple) for (const side of [true, false]) {
+    const d = side ? .441 : .407;
+    for (const u of side ? [-.242, .044] : [-.055, .245]) {
+      lot.relief(stone, side, d-.044, u, .117, .843, .914, .081);
+      lot.window(dark, side, d+.037, u, .071, .848, .901);
+      lot.relief(roof, side, d-.039, u, .142, .913, .932, .089);
+    }
   }
 }
 
@@ -117,21 +169,48 @@ function fanlight(lot: Lot, side: boolean, depth: number, width: number) {
   lot.relief(porcelain,side,depth,0,width*1.18,.303,.338,.064);
 }
 
-function stationHall(lot: Lot) {
-  const { country, roof, dark, stone, accent } = lot.p;
-  lot.course(stone,0,.082,.939,.853);
-  lot.course(stone,.082,.579,.777,.673);
-  fanlight(lot,false,.337,.423);
-  fanlight(lot,true,.389,.342);
-  lot.steps(false,.36,0,.398,.082,.13);
-  lot.course(porcelain,.578,.611,.825,.728);
-  if (country === "nosta") lot.gable(roof,.609,.797,.871,.773);
-  else lot.course(country === "imperia" ? accent : roof,.61,.766,.869,.751,0,0,"hip");
+function stationHall(plot: Lot) {
+  const lot = plot.wing(.144,.135,.731,.79);
+  // The lower platform canopy runs beside the hall. Keep daylight under
+  // the leading edge of the canopy at both scales.
+  const platform = plot.wing(-.309,.039,.298,.792);
+  platform.course(plot.p.stone, 0, .082, .991, 1);
+  for (const z of [-.439,-.147,.147,.439]) {
+    platform.course(plot.p.dark,.08,.265,.117,.046,-.231,z);
+    if (!platform.simple) for (const x of [-.364,.364])
+      platform.line(plot.p.dark, [-.231,.191,z], [x,.261,z], .079);
+  }
+  platform.course(porcelain,.262,.288,.99,1);
+  platform.course(plot.p.roof,.287,.344,1.02,1.025,0,0,"hip");
+  const { country, roof, dark, stone, accent, glass } = lot.p;
+  lot.course(stone, 0, .082, .971, .851);
+  lot.course(stone, .079, .599, .73, .716);
+  fanlight(lot, false, .359, .508);
+  fanlight(lot, true, .366, .341);
+  lot.steps(false, .36, 0, .433, .082, .133);
+  lot.course(porcelain, .591, .627, .776, .772);
 
-  for (const x of [-.327,.327]) for (const z of [-.274,.274]) {
-    // Vary the shoulder height to leave all four corner caps visible.
-    const top = x*z>0 ? 1 : x>0 ? .765 : .885;
-    const tower = lot.wing(x,z,.246,.261);
+  // A barrel vault running from the fanlight to the platform. A raised
+  // ridge lights the tracks between the four corner turrets.
+  const vault = (i: number, z: number): Point =>
+    [-.368 * Math.cos(i*Math.PI/8), .625 + .176 * Math.sin(i*Math.PI/8), z];
+  const cladding = country === "imperia" ? accent : roof;
+  for (let i = 0; i < 8; i++) {
+    lot.face(cladding, vault(i,.38), vault(i+1,.38), vault(i+1,-.38), vault(i,-.38));
+    if (lot.simple) continue;
+    for (const z of [-.38,-.134,.134,.38]) lot.line(porcelain,vault(i,z),vault(i+1,z),.021);
+  }
+  lot.face(stone, ...Array.from({length:9}, (_,i) => vault(8-i,.38)));
+  lot.window(glass, false, .38, 0, .31, .659, .759, true);
+  lot.course(porcelain,.773,.811,.271,.642);
+  lot.course(glass,.809,.858,.198,.614);
+  lot.course(cladding,.856,.893,.248,.661,0,0,"hip");
+  if (!lot.simple) for (let i = -2; i <= 2; i++)
+    lot.relief(stone, true, .092, .124*i, .027, .809, .858, .036);
+
+  for (const x of [-.363,.363]) for (const z of [-.296,.296]) {
+    const top = x > 0 && z > 0 ? 1 : x*z > 0 ? .809 : .674;
+    const tower = lot.wing(x,z,.21,.214);
     tower.facade(stone,.064,top-.223,.908,.887,2,1,true);
     tower.course(dark,top-.238,top-.211,1);
     tower.course(porcelain,top-.211,top-.125,.883);
@@ -180,28 +259,42 @@ function octagonalRoof(lot: Lot, low: number, top: number, span: number) {
   lot.face(gilt,...Array.from({length:8},(_,i)=>p(i,.114,1)));
 }
 
-// The hilltop library's reading rooms support a two-tier octagonal crown.
-function library(lot: Lot) {
-  const { stone, glass, dark, roof, country } = lot.p;
-  lot.course(stone,0,.064,.963,.906);
-  lot.facade(stone,.062,.442,.813,.772,2,4,true);
-  lot.steps(false,.432,0,.46,.064,.068);
+// The octagonal reading room stands clear of the low stacks. A tall
+// pagoda chimney punctuates the end of the covered entrance walk.
+function library(plot: Lot) {
+  const { stone, glass, dark, roof, country } = plot.p;
+  const lot = plot.wing(-.099,-.113,.844,.867);
+  lot.course(dark,0,.052,1,1,0,0,"octagon");
+  lot.course(stone,.051,.081,1.067,1.067,0,0,"octagon");
+  for (const y of [.079,.239]) {
+    lot.course(stone,y,y+.148,.894,.894,0,0,"octagon");
+    drumWindows(lot,.894,y,y+.147,2);
+    lot.course(porcelain,y+.145,y+.161,.939,.939,0,0,"octagon");
+  }
+  const stacks = plot.wing(.071,.285,.771,.376);
+  stacks.facade(stone,0,.296,.977,.925,2,4,true);
+  stacks.course(porcelain,.29,.324,1);
+  stacks.course(roof,.322,.394,1.059,1.023,0,0,"hip");
+  stacks.steps(false,.46,0,.371,.061,.118);
+  if (!lot.simple) stacks.arcade(false,.521,.852,4,.044,.202,.056);
+
+  const chimney = plot.wing(.336,.304,.164,.163);
+  chimney.course(stone,.315,.612,.84);
   for (const side of [true,false]) {
-    const reach = side ? .467 : .447;
-    if (!lot.simple) lot.arcade(side,reach,.787,4,.065,.269,.045);
-    lot.relief(porcelain,side,reach-.044,0,.921,.265,.289,.065);
+    chimney.window(dark,side,.421,0,.294,.464,.575,true);
+    if (!lot.simple) for (const s of [-1,1])
+      chimney.relief(porcelain,side,.385,s*.379,.144,.363,.59,.099);
   }
-  lot.course(dark,.438,.458,.914,.854);
-  lot.course(roof,.457,.529,.979,.937,0,0,"hip");
-  for (const u of [-.333,.333]) {
-    lot.course(stone,.461,.594,.099,.099,u,u);
-    lot.course(roof,.59,.622,.147,.147,u,u,"hip");
-    lot.course(porcelain,.614,.668,.064,.064,u,u);
-    lot.course(roof,.664,.724,.094,.094,u,u,"spire4");
-  }
-  lot.course(stone,.491,.689,.652,.652,0,0,"octagon");
-  drumWindows(lot,.652,.537,.681,2);
-  octagonalRoof(lot,.679,.795,.812);
+  chimney.course(roof,.592,.646,1.274,1.274,0,0,"hip");
+  chimney.course(porcelain,.641,.719,.641);
+  chimney.course(roof,.715,.763,.977,.977,0,0,"spire4");
+  chimney.course(gilt,.752,.792,.152,.147);
+
+  lot.course(dark,.392,.421,.968,.968,0,0,"octagon");
+  lot.course(stone,.419,.634,.815,.815,0,0,"octagon");
+  drumWindows(lot,.815,.43,.616,3);
+  lot.course(porcelain,.607,.642,.869,.869,0,0,"octagon");
+  octagonalRoof(lot,.631,.791,1.107);
   if (country === "rina") lantern(lot,.762,.844,.381,porcelain,glass);
   else lantern(lot,.762,.864,.441,porcelain,glass);
   if (country === "determia") {
@@ -221,58 +314,52 @@ function library(lot: Lot) {
   }
 }
 
-// Nanjing's foreign office: a four-storey centre projects beyond two lower
-// wings. A recessed entrance and a broad lintel shelter the front steps.
+// Nanjing's foreign office: a high flat-roofed central slab and two
+// low wings enclosing the arrival court. Full-height pale ribs frame
+// the recessed entrance, carrying a single unbroken stone cornice.
 function foreignOffice(lot: Lot) {
   const { stone, dark, roof, glass, country } = lot.p;
   const wall = country === "imperia" ? "#b77d59" : stone;
-  lot.course(stone,0,.074,.954,.908);
+  lot.course(stone,0,.063,.974,.879);
+  const rear = lot.wing(0,-.231,.467,.411);
+  rear.facade(wall,.062,.523,.986,.943,3,3);
+  rear.course(roof,.522,.571,1.031);
   for (const side of [-1,1]) {
-    const wing = lot.wing(side*.34,-.069,.248,.688);
-    wing.facade(wall,.072,.635,.952,.977,3,2,country === "ida");
-    wing.course(porcelain,.632,.665,1.018,.995);
-    if (country === "nosta") wing.gable(roof,.663,.814,1.091,1.068);
+    const wing = lot.wing(side*.349,-.094,.249,.67);
+    wing.facade(wall,.062,.373,.951,.966,2,2,country === "ida");
+    wing.course(porcelain,.371,.397,1.031,1);
+    if (country === "nosta") wing.gable(roof,.394,.535,1.092,1.057);
     else if (country === "ida") {
-      wing.course(roof,.664,.691,1.047,1.056);
-      lot.dome(roof,.687,.12,.258,side*.34,-.083);
-    } else if (country === "rina") wing.course(roof,.664,.785,1.124,1.103,0,0,"hip");
-    else wing.course(roof,.663,.707,1.107,1.069);
+      wing.course(roof,.393,.424,1.057,1.026);
+      wing.dome(roof,.422,.093,.972,0,.211);
+    } else if (country === "rina") wing.course(roof,.394,.487,1.143,1.113,0,0,"hip");
+    else wing.course(roof,.393,.432,1.103,1.042);
   }
-  const center = lot.wing(0,-.012,.452,.758);
-  center.facade(wall,.073,.839,.981,.946,4,3);
-  center.course(porcelain,.833,.864,1.078,1.022);
-  center.course(roof,.863,.91,1.123,1.062);
-  lot.relief(dark,false,.343,0,.327,.074,.37,.012);
-  for (const x of [-.184,-.067,.067,.184]) {
-    lot.course(porcelain,.074,.37,.046,.112,x,.391);
-    if (!lot.simple) lot.course(stone,.317,.374,.071,.124,x,.399);
-  }
-  lot.course(roof,.363,.394,.469,.178,0,.392);
-  lot.steps(false,.367,0,.385,.074,.13);
-  if (!lot.simple) {
-    for (const side of [true,false]) for (let i=-2; i<=2; i++) {
-      const u = .172*i;
-      center.relief(porcelain,side,.464,u,.074,.793,.841,.073);
-      center.relief(gilt,side,.482,u,.103,.819,.842,.066);
+  const center = lot.wing(-.067,.163,.467,.441);
+  center.facade(wall,.062,.867,.999,.997,4,3);
+  center.course(porcelain,.862,.904,1.087,1.082);
+  center.course(roof,.902,.932,1.145,1.127);
+  for (const side of [false,true]) {
+    center.relief(dark,side,.498,0,.699,.064,.426,.022);
+    for (const x of [-.359,-.116,.116,.359]) {
+      center.relief(porcelain,side,.625,x,.085,.063,.417,.083);
+      center.relief(stone,side,.483,x,.071,.447,.883,.093);
+      if (!lot.simple) {
+        center.relief(stone,side,.687,x,.123,.365,.422,.083);
+        center.relief(gilt,side,.531,x,.124,.809,.859,.081);
+      }
     }
-    lot.window(glass,false,.356,0,.132,.115,.282);
-    lot.relief(gilt,false,.476,0,.17,.367,.387,.011);
+    center.relief(roof,side,.498,0,.927,.407,.447,.311);
+    center.window(glass,side,.526,0,.397,.106,.338);
+    center.steps(side,.62,0,.71,.065,.183);
   }
-  if (country === "determia") {
-    lot.course(stone,.909,.975,.28,.307,.064,-.045);
-    lot.course(roof,.974,1,.342,.357,.064,-.045);
-  } else {
-    lot.course(dark,.908,.956,.341,.429);
-    for (const side of [true,false])
-      lot.window(glass,side,side ? .171 : .215,0,.273,.915,.949);
-    if (country === "imperia") {
-      lot.course(gilt,.954,.971,.393,.48);
-      lot.course(roof,.969,1,.379,.464);
-    } else lot.course(roof,.954,1,.381,.475,0,0,"hip");
-  }
+  center.course(dark,.929,.968,.781,.739);
+  center.course(country === "imperia" ? gilt : stone,.965,.985,.844,.814);
+  center.course(roof,.982,1,.823,.793);
+  if (country === "determia") streetClock(center,.607,.612,.347);
 }
 
 export function civicLandmarkVariant(lot: Lot, stage: number, style: 1 | 2) {
-  if (stage === 3) return style === 1 ? waterTower(lot) : stationHall(lot);
+  if (stage === 3) return style === 1 ? bagongHouse(lot) : stationHall(lot);
   return style === 1 ? library(lot) : foreignOffice(lot);
 }

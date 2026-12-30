@@ -1,10 +1,11 @@
 import { distance } from "../map/generate";
 import { canApplyAction, getReachableTiles } from "../rules/engine";
-import { allyConflict, assessRelations, grantsPassage, onlyTreatyPartners, quietRounds, relationValue, roundsSince, sharesVisionWith, type RelationReport } from "../rules/relations";
+import { allyConflict, assessRelations, grantsPassage, isTruce, onlyTreatyPartners, quietRounds, relationValue, roundsSince, sharesVisionWith, type RelationReport } from "../rules/relations";
 import type { Action, Unit } from "../types";
 import type { Knowledge } from "./knowledge";
 import { priorities } from "./trainedPriorities";
 import { navigationField } from "./navigation";
+import { treatyTarget } from "./treatyStrategy";
 
 function underSiege(k: Knowledge, other: number) {
   const n = k.view.options.size;
@@ -18,7 +19,7 @@ function underSiege(k: Knowledge, other: number) {
 function peaceInterest(k: Knowledge, id: number, opinion: RelationReport, replying: boolean) {
   const s = k.view, p = s.players[k.player], q = s.players[id];
   const memory = p.relations?.[id], theirs = q.relations?.[p.id];
-  if (q.eliminated || underSiege(k, id) || quietRounds(s, p.id, id) < 2 ||
+  if (q.eliminated || isTruce(s, p.id, id) || underSiege(k, id) || quietRounds(s, p.id, id) < 2 ||
     roundsSince(s, memory?.brokeOn) < 7 || roundsSince(s, theirs?.brokeOn) < 7) return -Infinity;
 
   const rivals = s.players.filter(r => !r.eliminated && r.id !== p.id);
@@ -97,24 +98,9 @@ export function proposePeace(k: Knowledge): Action | undefined {
 }
 
 export function reconsiderPeace(k: Knowledge): Action | undefined {
-  const s = k.view, p = s.players[k.player];
-  const allies = p.peaceWith.filter(id => !s.players[id].eliminated);
-  if (!allies.length) return;
-  const deadlock = onlyTreatyPartners(s, p);
-  const stationed = (id: number) => k.own.filter(u => s.tiles[u.y * s.options.size + u.x].owner === id);
-  const candidates = allies.filter(id => {
-    const memory = p.relations?.[id];
-    if (roundsSince(s, memory?.signedOn) < 5) return false;
-    if (deadlock) return true;
-    // A hostile realignment may prompt a break, but never abandon an army
-    // inside a partner's territory just to change sides.
-    const value = relationValue(p, id);
-    const dispute = allyConflict(s, p.id, id);
-    return (value < 35 || (value < 60 && dispute === "capture") || (value < 70 && dispute === "annexation")) &&
-      !stationed(id).length;
-  }).sort((a,b) => stationed(a).length - stationed(b).length || relationValue(p, a) - relationValue(p, b) || a - b);
-  if (!candidates.length) return;
-  const id = candidates[0], abroad = stationed(id);
+  const target = treatyTarget(k);
+  if (!target) return;
+  const { id, abroad } = target;
   // In a conquest endgame, bring the army home before ending the truce.
   // Re-evaluate after each legal move so the same exit cannot be used twice.
   const withdraw = withdrawal(k, id, abroad);
@@ -158,9 +144,7 @@ export function passageOrders(k: Knowledge): Action[] {
   if (!p.isAI || !p.peaceWith.length) return orders;
   const allies = p.peaceWith.filter(id => !s.players[id].eliminated);
   const age = (id: number) => roundsSince(s, p.relations?.[id]?.signedOn);
-  const stationed = (id: number) => k.own.filter(u => s.tiles[u.y * s.options.size + u.x].owner === id).length;
-  const rival = onlyTreatyPartners(s, p) ? allies.filter(id => age(id) >= 4)
-    .sort((a,b) => stationed(a) - stationed(b) || relationValue(p,a) - relationValue(p,b) || a-b)[0] : undefined;
+  const rival = onlyTreatyPartners(s, p) ? treatyTarget(k, 4)?.id : undefined;
   for (const id of allies) {
     const open = grantsPassage(s, p.id, id), trust = relationValue(p, id);
     const dispute = allyConflict(s, p.id, id);

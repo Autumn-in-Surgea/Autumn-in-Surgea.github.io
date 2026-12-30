@@ -3,6 +3,8 @@ import { distance, isWater } from "../map/generate";
 import { getMovement, getReachableTiles, getUnitSightTiles, movementCost, previewCombat } from "../rules/engine";
 import { sharesVisionWith } from "../rules/relations";
 import type { City, GameState, Unit } from "../types";
+import { exposesCity } from "./defense";
+import { isFirstStrike } from "./treatyStrategy";
 import { incomingDamage, nearPartner, simulationState, type Knowledge, type ThreatMap } from "./knowledge";
 
 interface Shot {
@@ -49,7 +51,7 @@ export function bestAssault(
     const rescue = tile.cityId && tile.owner === k.player;
     const city = !!tile.cityId && tile.owner === target.owner;
     const urgent = k.ownCities.some(c => distance(c, target) <= 2);
-    const value = (rescue ? 140 : city ? 36 : urgent ? 17 : 0) + def.cost * 2 +
+    const value = (rescue ? 140 : city ? 36 + (isFirstStrike(k, target.owner) ? 32 : 0) : urgent ? 17 : 0) + def.cost * 2 +
       def.attack * 4 + def.range * 2 + (def.skills.includes("convert") ? 14 : 0) + 14;
     return [{ target, adjacent, value, city }];
   }).sort((a,b) => b.value - a.value);
@@ -122,7 +124,7 @@ export function bestAssault(
         const exposed = { ...a, hp: a.hp - retaliation };
         const risk = incomingDamage(s, k, threats, exposed, advances ? index(target) : shot.from, defeated);
         if (guardsTown(a) && (
-          (advances && threats.canOccupy.get(shot.from)?.some(id => id !== target.id)) ||
+          (advances && exposesCity(k, threats, shot.from, target)) ||
           (!kill && (risk >= exposed.hp || retaliation > damage))
         )) continue;
         const loss = retaliation >= a.hp ? 16 + 3 * def.cost :

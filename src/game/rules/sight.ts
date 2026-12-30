@@ -68,7 +68,17 @@ function canSeePastSurvey(s: GameState, unit: Unit) {
   const origin = s.tiles[unit.y * s.options.size + unit.x];
   const reach = skills.includes("water") || skills.includes("creep") ? speed :
     2 * speed - Number(!roadTile(origin));
-  return reach > getUnitVision(s, unit);
+  if (reach <= getUnitVision(s, unit)) return false;
+  // A foot unit on a city or road needs a second road tile to get
+  // beyond its own square of sight. All neighbours are directly visible.
+  if (speed === 1) {
+    const size = s.options.size;
+    for (let y = Math.max(0, unit.y - 1); y <= Math.min(size - 1, unit.y + 1); y++)
+      for (let x = Math.max(0, unit.x - 1); x <= Math.min(size - 1, unit.x + 1); x++)
+        if ((x !== unit.x || y !== unit.y) && roadTile(s.tiles[y * size + x])) return true;
+    return false;
+  }
+  return true;
 }
 
 export function getUnitSightTiles(s: GameState, unit: Unit): number[] {
@@ -84,8 +94,8 @@ export function getUnitSightTiles(s: GameState, unit: Unit): number[] {
 
 /** Intersect the movement search itself with the chart. Filtering only the
  * destination would let unknown roads and terrain disclose a route through fog. */
-export function sightByPlayer(s: GameState, direct = surveyByPlayer(s)): number[][] {
-  const charts = s.players.map(p => knownTerrain(s, p.id, direct[p.id]));
+export function sightByPlayer(s: GameState, direct = surveyByPlayer(s),
+  charts = s.players.map(p => knownTerrain(s, p.id, direct[p.id]))): number[][] {
   const projected = s.players.map(() => new Set<number>());
   const claims: Map<number, Unit>[] = [];
   for (const unit of s.units) {
@@ -97,7 +107,20 @@ export function sightByPlayer(s: GameState, direct = surveyByPlayer(s)): number[
     for (const id of projection.reachable) projected[owner].add(id);
   }
   shareUnitSight(s, projected, projected, charts);
+  // After sharing, merge fixed and moving sight in tile order. Dense maps
+  // can use one scratch byte per tile instead of sorting each country's
+  // union separately. Keep sparse surveys proportional to their own size.
+  let marks: Uint8Array | undefined;
   return projected.map((cells, owner) => {
+    if ((cells.size + direct[owner].size) * 12 >= s.tiles.length) {
+      const seen = marks ??= new Uint8Array(s.tiles.length);
+      const stamp = owner + 1;
+      for (const id of direct[owner]) seen[id] = stamp;
+      for (const id of cells) seen[id] = stamp;
+      const visible: number[] = [];
+      for (let id = 0; id < seen.length; id++) if (seen[id] === stamp) visible.push(id);
+      return visible;
+    }
     for (const id of direct[owner]) cells.add(id);
     return [...cells].sort((a, b) => a - b);
   });

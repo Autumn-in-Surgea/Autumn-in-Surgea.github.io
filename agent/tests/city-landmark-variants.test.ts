@@ -8,6 +8,35 @@ import { cityRoofHeight } from "../../src/scene/buildingVisualTier";
 const styles = [0, 1, 2] as const;
 const sites = Array.from({ length: 64 }, (_, x) => cityLayoutSeed("西陆", { x, y: 7 }));
 
+it.each(NATIONS)("preserves the distinctive $name rooflines at both scales", ({ id, color }) => {
+  for (const simple of [false, true]) {
+    const crown = (level: number, skyline: 1 | 2, fraction = .8) => {
+      const city = citySculpture(id, color, level, false, false, sites[0], simple,
+        { district: "square", skyline, companions: () => {} });
+      const points = city.getAttribute("position");
+      const span: number[] = [];
+      const threshold = fraction * cityRoofHeight(level);
+      for (let i = 0; i < points.count; i++) {
+        if (points.getY(i) < threshold) continue;
+        // Horizontal axis of the fixed board camera, in tile units.
+        span.push((points.getX(i) + points.getZ(i)) * Math.SQRT1_2);
+      }
+      city.dispose();
+      const left = Math.min(...span), right = Math.max(...span), center = (left + right) / 2;
+      return { center, width: right - left, gap: Math.min(...span.map(x => Math.abs(x - center))) * 2 };
+    };
+    // The projecting porches of Mani Hall and the broad Bagong apartments.
+    expect(crown(1, 2, .5).width).toBeGreaterThan(.4);
+    expect(crown(3, 1).width).toBeGreaterThan(.6);
+    const belfries = crown(2, 2);
+    expect(belfries.width).toBeGreaterThan(.3);
+    expect(belfries.gap).toBeGreaterThan(.1);
+    const quanye = crown(6, 1), bohai = crown(6, 2);
+    expect(quanye.center - bohai.center).toBeGreaterThan(.06);
+    expect(bohai.width - quanye.width).toBeGreaterThan(.06);
+  }
+});
+
 describe.each([1, 2, 3, 4, 5, 6])("level %i landmarks", level => {
   it("selects all three designs in play and matches the atlas across owners and zoom levels", () => {
     const samples = sites.map(seed => skylineVariant(seed, level));

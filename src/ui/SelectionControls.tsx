@@ -6,7 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   BUILDINGS, LOGGING_YIELDS, NAVAL_UPGRADES, UNITS, VETERAN_KILLS_REQUIRED,
   canPlaceBuilding, canRemoveRoad, canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
-  loggingHorizon, getMovement, getTerrainDefense,
+  loggingHorizon, getMovement, getTerrainDefense, getBuildingCost, getRecoveryAmount,
   getNavalUpgradeOrderCost, getNavalUpgradeRefund, getTrainingOrderCost, getTrainingRefund,
   getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep, getUnitSightTiles, guerrillaLimit,
   getUpgradeRewards, getVisibleResource, hasTech, isTerritoryResourceHarvestable, isUnitVisible,
@@ -174,7 +174,7 @@ function tileDevelopment(game: GameState, tile: Tile) {
       const logging = building.id === "lumberHut";
       const industryLevel = getIndustryLevel(game, tile, building.id);
       candidates.push({
-        action, label: building.name, cost: building.cost,
+        action, label: building.name, cost: getBuildingCost(game, 0, building.id),
         industryLevel,
         note: logging && resource === "animal" ? building.description + "。建造会移除动物，可先采集。" : building.description,
         secondaryText: logging ? loggingSummary(game) : undefined,
@@ -235,7 +235,10 @@ function unitCommands(game: GameState, unit: Unit, tile: Tile, city?: City | nul
     commands.push({ action: { type: "HARVEST", tileId: tile.id }, label: "采集海星", secondaryText: "+8 星" });
   }
   if (tile.ruin) commands.push({ action: { type: "EXAMINE", unitId }, label: "探索遗迹", art: <TechSeal id="navigation" /> });
-  if (unit.hp < unit.maxHp) commands.push({ action: { type: "HEAL", unitId }, label: "恢复", art: <TechSeal id="philosophy" /> });
+  if (unit.hp < unit.maxHp) commands.push({
+    action: { type: "HEAL", unitId }, label: "恢复", art: <TechSeal id="philosophy" />,
+    secondaryText: game.tides ? `生命 +${getRecoveryAmount(game, unit)}` : undefined,
+  });
   if (skills.includes("heal")) commands.push({ action: { type: "HEAL_OTHERS", unitId }, label: "治疗友军", art: <TechSeal id="philosophy" /> });
   if (!unit.heroId && unit.kills >= VETERAN_KILLS_REQUIRED && !unit.veteran && !skills.includes("static")) {
     commands.push({ action: { type: "PROMOTE", unitId }, label: "晋升老兵", icon: Award });

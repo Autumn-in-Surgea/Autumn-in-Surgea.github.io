@@ -63,7 +63,7 @@ export function getMapBadges(game: GameState, showActions = true): MapBadge[] {
     const top = cityRoofHeight(city.level) * BOARD_FACILITY_SCALE + .13;
     const shift = unit ? occupiedLayout(tile).x : 0;
     const lot = city.level >= 5
-      ? cityLotOffset(cityLayoutSeed(game.options.seed, city), city.level, city.defenseBonus > 0)
+      ? cityLotOffset(cityLayoutSeed(game.options.seed, city), city.level)
       : { x: 0, z: 0 };
     const position: Anchor = [
       city.x - offset + shift + lot.x * BOARD_FACILITY_SCALE, terrainHeight(tile) + top,

@@ -1,13 +1,14 @@
 import { isProcessor, populationNeeded, processorDevelopment } from "../rules/cityEconomy";
-import { BUILDINGS, LOGGING_YIELDS, PROCESSOR_SOURCES, TECHNOLOGIES, UNITS } from "../data/config";
+import { ACTIVE_TECH_BY_ID, ACTIVE_TECHNOLOGIES, BUILDINGS, LOGGING_YIELDS, PROCESSOR_SOURCES, UNITS } from "../data/config";
 import { neighbors } from "../map/generate";
 import {
-  blocksDevelopment, getEmbassyCost, getTechCost, getTrainingCost,
-  getUnitTrainingRounds, getUnitUpkeep, getVisibleResource,
+  blocksDevelopment, bridgeConstructionAxis, getBuildingCost, getEmbassyCost, getNavalUpgradeOrderCost, getTechCost, getTrainingCost,
+  getUnitTrainingRounds, getUnitUpkeep, getVisibleResource, isResearchConnected,
 } from "../rules/engine";
-import type { City, GameState, Tile } from "../types";
+import type { City, GameState, Player, Tile } from "../types";
 import { observableTownIncome, type Knowledge, type ThreatMap } from "./knowledge";
 import { recruitmentOpen } from "./development";
+import { priceSequence } from "./tidePlanning";
 
 interface Project {
   tech: string;
@@ -32,14 +33,11 @@ interface ResearchBudget {
 }
 
 const harvestTech = { fruit: "organization", animal: "hunting", fish: "fishing" } as const;
-const economicBuildings = ["farm", "mine", "granary", "factory"] as const;
-const branches = new Map(TECHNOLOGIES.map((t) => [t.id, [
-  ...t.prerequisites, ...TECHNOLOGIES.filter((other) => other.prerequisites.includes(t.id)).map((other) => other.id),
-]]));
+const economicBuildings = ["farm", "mine", "granary", "factory", "bridge"] as const;
 
-export function loggingProfit(turns: number) {
+export function loggingProfit(turns: number, cost = BUILDINGS.lumberHut.cost) {
   return LOGGING_YIELDS.slice(0, Math.max(0, turns)).reduce<number>((total, income) => total + income, 0)
-    - BUILDINGS.lumberHut.cost;
+    - cost;
 }
 
 /** Existing camps only pay their remaining instalments. Index 0 is today's balance. */
@@ -71,10 +69,13 @@ function growthSites(s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number,
     for (const id of economicBuildings) {
       const b = BUILDINGS[id];
       if (!b.terrain.includes(plot.terrain) || (b.resource && b.resource !== resource)) continue;
+      if (id === "bridge" && !bridgeConstructionAxis(s, plot, s.players[k.player])) continue;
       if (b.unique && city.territory.some((tileId) => s.tiles[tileId].building === id)) continue;
       const population = isProcessor(id) ? processorDevelopment(id,
         adjacent.filter(t => t.building === PROCESSOR_SOURCES[id]).length) : b.population;
       if (!population) continue;
+      // This knapsack spans the entire research horizon. Use normal costs
+      // here instead of granting today's first discount on every future plot.
       const project = { tech: b.tech!, cost: b.cost, population };
       const key = `${city.id}:${id}`;
       if (!b.unique) site.projects.push(project);
@@ -103,23 +104,18 @@ function nextUpgrade(site: Site, techs: ReadonlySet<string>, spendingLimit: numb
   return { cost: costs[required], progress: population };
 }
 
-/** Find the cheapest technology path the rules can actually open. A known
- * child can unlock an unlearned parent, including technologies gained in ruins. */
-function researchPaths(known: ReadonlySet<string>, costs: ReadonlyMap<string, number>) {
-  const paths = new Map<string, { steps: string[]; cost: number }>();
-  const frontier = TECHNOLOGIES.filter((t) =>
-    !known.has(t.id) && (t.tier === 1 || branches.get(t.id)!.some((neighbor) => known.has(neighbor))))
-    .map((t) => ({ steps: [t.id], cost: costs.get(t.id)! }));
-  while (frontier.length) {
-    frontier.sort((a, b) => b.cost - a.cost);
-    const path = frontier.pop()!, technology = path.steps.at(-1)!;
-    if (paths.has(technology)) continue;
-    paths.set(technology, path);
-    for (const next of branches.get(technology)!)
-      if (!known.has(next) && !paths.has(next))
-        frontier.push({ steps: [...path.steps, next], cost: path.cost + costs.get(next)! });
+/** Collect every missing parent before a joint project, counting shared
+ * prerequisites once. The engine also recognizes backtracking from known leaves. */
+export function researchSteps(player: Player, target: string): string[] {
+  const steps = new Set<string>();
+  function visit(id: string): boolean {
+    if (steps.has(id) || player.technologies.includes(id)) return true;
+    const tech = ACTIVE_TECH_BY_ID.get(id);
+    if (!tech || (!isResearchConnected(player, tech) && !tech.prerequisites.every(visit))) return false;
+    steps.add(id);
+    return true;
   }
-  return paths;
+  return visit(target) ? [...steps] : [];
 }
 
 /** Share the same attainable upgrades between research, civic development
@@ -128,7 +124,7 @@ function researchPaths(known: ReadonlySet<string>, costs: ReadonlyMap<string, nu
 export function growthForecast(
   s: GameState, k: Knowledge, cityByTile: ReadonlyMap<number, City>, plots: readonly Tile[], budget: ResearchBudget,
 ) {
-  const known = new Set(s.players[k.player].technologies);
+  const known = new Set(s.players[k.player].technologies.filter(id => ACTIVE_TECH_BY_ID.has(id)));
   const spendingLimit = Math.min(64, Math.max(...budget.fundsByTurn));
   const sites = growthSites(s, k, cityByTile, plots);
   const baseline = sites.map(site => nextUpgrade(site, known, spendingLimit));
@@ -144,9 +140,9 @@ export function estimateResearch(
   const scores = new Map<string, number>();
   const p = s.players[k.player];
   const { known, spendingLimit, sites, baseline } = forecast;
-  const costs = new Map(TECHNOLOGIES.map((tech) => [tech.id, getTechCost(s, p.id, tech.id)]));
-  const paths = researchPaths(known, costs);
-  if (!paths.size) return scores;
+  const costs = new Map(ACTIVE_TECHNOLOGIES.map((tech) => [tech.id, getTechCost(s, p.id, tech.id)]));
+  if (known.size === ACTIVE_TECHNOLOGIES.length) return scores;
+  const at = priceSequence(k.view, p.id, "research");
   const canRecruit = k.ownCities.some(city => recruitmentOpen(s, k, city));
   const needDefense = [...threats.cityPressure.values()].some((value) => value > 3);
   const nearScoreEnd = s.options.mode === "score" && s.options.maxRounds - s.round < 3;
@@ -166,11 +162,16 @@ export function estimateResearch(
   const heavy = k.enemies.some(e => UNITS[e.type].defense >= 3 || e.maxHp >= 30);
   const light = k.enemies.filter(e => e.hp <= 10 && UNITS[e.type].defense < 3).length;
 
-  for (const [target, path] of paths) {
+  for (const { id: target } of ACTIVE_TECHNOLOGIES) {
+    if (known.has(target)) continue;
+    const steps = researchSteps(p, target);
+    if (!steps.length) continue;
+    const path = { steps, cost: steps.reduce((sum, id, index) => sum +
+      (at(index) === k.view ? costs.get(id)! : getTechCost(at(index), p.id, id)), 0) };
     const [first] = path.steps;
     if (nearScoreEnd) {
       if (path.steps.length === 1)
-        scores.set(first, 36 + TECHNOLOGIES.find((tech) => tech.id === first)!.tier * 18);
+        scores.set(first, 36 + ACTIVE_TECH_BY_ID.get(first)!.tier * 18);
       continue;
     }
     const researchDelay = turnsToFund(path.cost);
@@ -198,12 +199,14 @@ export function estimateResearch(
       }
     });
     if (target === "forestry") {
-      let camps = 0;
+      let camps = 0, outlay = 0;
+      const buildAt = priceSequence(k.view, p.id, "build");
       for (const plot of plots) {
         if (plot.terrain !== "forest" || blocksDevelopment(s, p, k.occupants.get(plot.id))) continue;
-        camps++;
-        const funding = turnsToFund(path.cost + camps * BUILDINGS.lumberHut.cost);
-        const profit = loggingProfit(budget.horizon - funding);
+        const cost = getBuildingCost(buildAt(camps++), p.id, "lumberHut");
+        outlay += cost;
+        const funding = turnsToFund(path.cost + outlay);
+        const profit = loggingProfit(budget.horizon - funding, cost);
         if (profit <= 0) break;
         returns.push(profit);
         if (camps === 2) break;
@@ -218,7 +221,7 @@ export function estimateResearch(
         const city = cityByTile.get(plot.id);
         if (plot.terrain !== "plain" || !city || city.territory.some((id) => s.tiles[id].building === "town")) continue;
         const income = observableTownIncome(s, k, plot);
-        const cost = BUILDINGS.town.cost;
+        const cost = getBuildingCost(k.view, p.id, "town");
         const beforePayoff = turnsToFund(path.cost + cost) + 1;
         if (income && beforePayoff < budget.horizon)
           returnStars = Math.max(returnStars, income * (budget.horizon - beforePayoff) - cost);
@@ -231,7 +234,7 @@ export function estimateResearch(
       if (beforePayoff < budget.horizon) returnStars = Math.max(returnStars, income * (budget.horizon - beforePayoff) - cost);
     }
     if (target === "philosophy") {
-      const subsequentPurchases = Math.min(4, Math.max(0, TECHNOLOGIES.length - techs.size));
+      const subsequentPurchases = Math.min(4, Math.max(0, ACTIVE_TECHNOLOGIES.length - techs.size));
       const savings = Math.floor((2 * k.ownCities.length + 4) / 3);
       const futureFunds = budget.fundsByTurn[budget.horizon] - path.cost;
       returnStars = Math.max(returnStars, Math.min(subsequentPurchases, Math.floor(futureFunds / (2 * savings + 1))) * savings);
@@ -244,7 +247,10 @@ export function estimateResearch(
         (!navy && (!canRecruit || !def.trainable))) continue;
       const extra = getUnitUpkeep(s, { type: def.id }) - (navy ? getUnitUpkeep(s, { type: "raft" }) : 0);
       if (s.options.quickMode === false && (extra > net || (!needDefense && extra > net - budget.reserve))) continue;
-      const beforeReady = turnsToFund(path.cost + getTrainingCost(s, p.id, def.id)) + getUnitTrainingRounds(s, def.id);
+      const raft = navy && k.own.find(u => u.type === "raft" && !u.navalTraining);
+      const price = raft && (def.id === "scout" || def.id === "rammer" || def.id === "bomber")
+        ? getNavalUpgradeOrderCost(k.view, raft, def.id) : getTrainingCost(s, p.id, def.id);
+      const beforeReady = turnsToFund(path.cost + price) + getUnitTrainingRounds(s, def.id);
       if (beforeReady >= budget.horizon) continue;
       const role = baseValues[def.tech] ?? 15;
       if (!role) continue;

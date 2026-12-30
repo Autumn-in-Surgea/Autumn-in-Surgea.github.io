@@ -173,6 +173,9 @@ describe("city and improvement exchanges", () => {
     const plan = planStructurePlayback(game, built);
     expect(plan.structures.get(road)).toMatchObject({ road: "rise", scenery: null });
     expect(plan.structures.get(cityTile)).toMatchObject({ road: "replace", scenery: null });
+    const explored = plan.structures.get(road)?.previousExplored;
+    expect(explored).toEqual(new Set(game.players[0].explored));
+    expect(plan.structures.get(cityTile)?.previousExplored).toBe(explored);
     expect(plan.structureDuration).toBeCloseTo(exchangeDuration("replace") / roadPlaybackRate);
   });
 

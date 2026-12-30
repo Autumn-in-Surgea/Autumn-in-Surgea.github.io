@@ -3,7 +3,7 @@ import type { BufferGeometry } from "three";
 import { isWater } from "../game/map/generate";
 import type { Tile } from "../game/types";
 import { hasRoadModel } from "../store/structurePlayback";
-import { roadSurfaceHeight, type BuildingVisualTier } from "./buildingVisualTier";
+import { roadSurfaceHeight, type RoadVisualTier } from "./buildingVisualTier";
 import { Miniature } from "./miniature";
 import { terrainHeight } from "./terrainElevation";
 import { roadOrder, roadOverlay, useIllustrationMaterial } from "./territoryMaterials";
@@ -11,19 +11,20 @@ import { roadOrder, roadOverlay, useIllustrationMaterial } from "./territoryMate
 const directions = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 const flatRoads = new Map<number, BufferGeometry>();
 const seamWidth = .12;
-const roadTints = {
+type RoadFinish = { width: number; shoulder: string; paving: string; seam: string };
+const roadTints: Record<RoadVisualTier, RoadFinish> = {
   1: { width: .108, shoulder: "#ab7951", paving: "#f3bd79", seam: "#d99851" },
   2: { width: .136, shoulder: "#907259", paving: "#ffdfac", seam: "#d1a779" },
-  3: { width: .164, shoulder: "#ac946d", paving: "#edd3a4", seam: "#d6b47e" },
+  3: { width: .16, shoulder: "#ac946d", paving: "#e9d6ae", seam: "#968772" },
+  4: { width: .17, shoulder: "#ebd6ae", paving: "#788184", seam: "#fff1c9" },
 };
-type RoadFinish = typeof roadTints[BuildingVisualTier];
 type Point = [number, number, number];
 interface End {
   position: Point;
   width: number;
 }
 
-function roadStroke(m: Miniature, a: End, b: End, finish: RoadFinish, tier: BuildingVisualTier, simple: boolean) {
+function roadStroke(m: Miniature, a: End, b: End, finish: RoadFinish, tier: RoadVisualTier, simple: boolean) {
   const start = a.position, end = b.position;
   // Bend through the tile's interior with perpendicular joins at tile seams.
   const controlA = start.map((value, axis) => axis === 1 ? 0 : value * 0.43);
@@ -55,7 +56,8 @@ function roadStroke(m: Miniature, a: End, b: End, finish: RoadFinish, tier: Buil
     m.face(color, [edge(t, low, lift), edge(next, low, lift), edge(next, high, lift), edge(t, high, lift)]);
   }
   const segments = simple ? 8 : 12;
-  // All three finishes meet with matching shoulder and carriageway widths.
+  const halfSpan = start[0] === 0 && start[2] === 0;
+  // All finishes meet with matching shoulder and carriageway widths.
   const carriageway = .76;
   for (let i = 0; i < segments; i++) {
     const t = i/segments, next = (i+1)/segments;
@@ -68,19 +70,26 @@ function roadStroke(m: Miniature, a: End, b: End, finish: RoadFinish, tier: Buil
       const footing: Point[] = [[outer[0],.001,outer[2]],[outerNext[0],.001,outerNext[2]],outerNext,outer];
       m.face(finish.shoulder,side < 0 ? footing.reverse() : footing);
     }
-    // Wagon ruts give way to dressed paving, then a pair of inset rails.
+    // Wagon ruts, dressed stone, tram rails, then a marked asphalt avenue.
     const surface = roadSurfaceHeight + .001;
-    if (tier === 2) {
-      if (i%2) strip(t,t+.014,-.72,simple ? .72 : -.026,surface,finish.seam);
+    if (tier === 4) {
+      // Leave junctions clear and drop sub-pixel markings at overview zoom.
+      if (!simple && (halfSpan ? i >= 7 && i <= 9 : i % 4 === 1 || i % 4 === 2))
+        strip(t,next,-.085,.085,surface,finish.seam);
+    } else if (tier === 2) {
+      if (i % 2) {
+        const stagger = simple ? 0 : i % 4 === 1 ? -.36 : .36;
+        const span = simple ? .72 : .36;
+        strip(t,t+.014,stagger-span,stagger+span,surface,finish.seam);
+      }
     } else {
-      const color = tier === 3 ? finish.shoulder : finish.seam;
-      strip(t,next,-.46,-.32,surface,color);
-      strip(t,next,.32,.46,surface,color);
+      strip(t,next,-.46,-.32,surface,finish.seam);
+      strip(t,next,.32,.46,surface,finish.seam);
     }
   }
 }
 
-export function roadGeometry(mask: number, rises: number[], tier: BuildingVisualTier, simple = false) {
+export function roadGeometry(mask: number, rises: number[], tier: RoadVisualTier, simple = false) {
   const m = new Miniature(), finish = roadTints[tier];
   const ends = directions.flatMap(([dx, dz], i): End[] =>
     mask & (1 << i) ? [{ position: [dx / 2, rises[i] || 0, dz / 2], width: seamWidth }] : []);
@@ -104,7 +113,7 @@ export function RoadInlay({ tile, tiles, size, explored, tier, simple = false }:
   tiles: Tile[];
   size: number;
   explored: ReadonlySet<number>;
-  tier: BuildingVisualTier;
+  tier: RoadVisualTier;
   simple?: boolean;
 }) {
   const material = useIllustrationMaterial();
@@ -131,7 +140,8 @@ export function RoadInlay({ tile, tiles, size, explored, tier, simple = false }:
   const geometry = useMemo(() => {
     if (!mask && !tile.road) return null;
     if (sloped) return roadGeometry(mask, slopeKey.split(",").map(Number), tier, simple);
-    const key = 2 * (mask * 3 + tier - 1) + Number(simple);
+    // Keep all eight connection bits independent of the number of paving tiers.
+    const key = (tier << 9) | (mask << 1) | Number(simple);
     let cached = flatRoads.get(key);
     if (!cached) {
       cached = roadGeometry(mask, [], tier, simple);

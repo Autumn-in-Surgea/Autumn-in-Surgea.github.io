@@ -80,22 +80,18 @@ describe("documented regular opening profiles", () => {
 });
 
 describe("real development, transport and support actions", () => {
-  it("grows, clears and burns forests at the current standard prices", () => {
+  it("grows forests and burns them for farmland at the current standard prices", () => {
     let game = battlefield();
     const tileId = at(2, 2);
     game = act(game, { type: "GROW_FOREST", tileId });
     expect(game.tiles[tileId].terrain).toBe("forest");
     expect(game.players[0].resources).toBe(95);
-    game = act(game, { type: "CLEAR_FOREST", tileId });
-    expect(game.tiles[tileId].terrain).toBe("plain");
-    expect(game.players[0].resources).toBe(96);
-    game = act(game, { type: "GROW_FOREST", tileId });
     game = act(game, { type: "BURN_FOREST", tileId });
     expect(game.tiles[tileId]).toMatchObject({
       terrain: "plain",
       resource: "crop",
     });
-    expect(game.players[0].resources).toBe(88);
+    expect(game.players[0].resources).toBe(92);
   });
   it("adds production adjacency population and loses it when the supplier is destroyed", () => {
     let game = battlefield();

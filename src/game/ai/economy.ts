@@ -240,7 +240,7 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
     for (const b of availableBuildings) {
       if (!b.terrain.includes(t.terrain) || (b.resource && b.resource !== resource)) continue;
       if (b.id === "lumberHut") {
-        // Hunt first. A threatened garrison may need the timber immediately.
+        // Hunt first. Keep cash on hand for a threatened garrison.
         const centre = c.y * s.options.size + c.x;
         if (timberProfit <= 0 || (resource === "animal" && p.technologies.includes("hunting")) ||
           threats.canOccupy.has(centre) || isCityUnderSiege(k.view, c, k.occupants.get(centre) ?? null) ||
@@ -304,10 +304,6 @@ export function chooseEconomic(s: GameState, k: Knowledge, threats: ThreatMap, p
         (population > 0 && !b.id.toLowerCase().includes("temple") && upgrades));
       offer({ type: "BUILD", tileId: t.id, building: b.id }, score, b.cost, investment);
     }
-    // Liquidate a small amount of timber only when it unlocks an urgent
-    // defensive purchase; do not alternate planting/clearing for busywork.
-    if (competitive && pressure > 4 && available < 3 && t.terrain === "forest" && !resource)
-      offer({ type: "CLEAR_FOREST", tileId: t.id }, 65);
   }
   const resourceCounts = new Map<Resource, number>();
   for (const t of empty) {

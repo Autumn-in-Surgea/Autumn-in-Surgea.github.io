@@ -90,13 +90,13 @@ describe("探雾和理想可达范围不相互放大", () => {
     tile.owner = 0;
     s.cities[0].territory.push(tileId);
     const actions: Action[] = [
-      {type:"CLEAR_FOREST",tileId}, {type:"BURN_FOREST",tileId}, {type:"ROAD",tileId},
+      {type:"BUILD",building:"lumberHut",tileId}, {type:"BURN_FOREST",tileId}, {type:"ROAD",tileId},
       {type:"GROW_FOREST",tileId},{type:"DESTROY",tileId}, {type:"HARVEST",tileId},
       {type:"BUILD",building:"farm",tileId},
     ];
     for (const a of actions) {
-      tile.terrain = a.type === "BURN_FOREST" || a.type === "CLEAR_FOREST" ? "forest" : "plain";
-      tile.resource = a.type === "BUILD" ? "crop" : a.type === "HARVEST" ? "fruit" : null;
+      tile.terrain = a.type === "BURN_FOREST" || (a.type === "BUILD" && a.building === "lumberHut") ? "forest" : "plain";
+      tile.resource = a.type === "BUILD" && a.building === "farm" ? "crop" : a.type === "HARVEST" ? "fruit" : null;
       tile.building = a.type === "DESTROY" ? "farm" : null;
       updateVisibility(s);
       expect(validateAction(s,a)).not.toBeNull();

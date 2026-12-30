@@ -146,8 +146,7 @@ describe("撤回上一步", () => {
     const original = get().game;
     expect(get().command({ type: "SET_VISION_SHARING", targetPlayer: 1, enabled: true })).toBe(true);
     expect(get().game!.players[1].visible).toContain(52);
-    expect(get().eventNotice?.title).toBe("外交事件");
-    get().acknowledgeEvent();
+    expect(get().eventNotice).toBeNull();
     expect(get().undo()).toBe(true);
     expect(get().game!.players).toEqual(original!.players);
     expect(get().game!.players[1].explored).not.toContain(52);

@@ -8,6 +8,7 @@ import {
 import { observe } from "../../src/game/ai/knowledge";
 import { visionSharingOrders } from "../../src/game/ai/diplomacy";
 import { initializeContacts, remember, sharesVisionWith } from "../../src/game/rules/relations";
+import { actionNotices } from "../../src/store/actionNotices";
 import { deserializeGame, serializeGame } from "../../src/store/save";
 import { DiplomacyRow } from "../../src/ui/DiplomacyPanel";
 import { addUnit, battlefield, newGame } from "./helpers";
@@ -32,7 +33,7 @@ describe("bilateral control of unit sight", () => {
   it("requires a current partner and starts with sharing off, even on earlier saves", () => {
     const s = battlefield();
     expect(canApplyAction(s, share(1))).toBe(false);
-    expect(row(s)).not.toContain("共享视野");
+    expect(row(s)).toMatch(/<button[^>]*disabled[^>]*>开放视野<\/button>/);
     treaty(s, 0, 1);
     const restored = deserializeGame(serializeGame(s));
     expect(sharesVisionWith(restored, 0, 1)).toBe(false);
@@ -131,8 +132,9 @@ describe("bilateral control of unit sight", () => {
     let s = battlefield();
     treaty(s, 0, 1);
     expect(row(s)).toContain("共享视野");
-    expect(row(s, true)).toMatch(/<button[^>]*disabled[^>]*>共享视野/);
+    expect(row(s, true)).toMatch(/<button[^>]*disabled[^>]*>开放视野<\/button>/);
     s = apply(s, share(1));
+    expect(actionNotices(s, apply(s, share(1, false)), share(1, false))).toEqual([]);
     expect(row(s)).toContain("我方已开放部队视野");
     expect(row(s)).toContain("停止共享");
     s = apply({ ...s, currentPlayer: 1 }, share(0));

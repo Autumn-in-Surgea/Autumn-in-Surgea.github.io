@@ -4,11 +4,12 @@ import { X } from "lucide-react";
 import { Rose } from "./ui/HarbourArt";
 import { useNavigation } from "./ui/navigation";
 import { bindTheme } from "./ui/theme";
+import { allowsTextSelection } from "./ui/touchSelection";
 import { client } from "./client/native";
 import { useGameStore } from "./store/gameStore";
 import { MainMenu, About, type MenuPage } from "./ui/Menu";
 import { NumberMotionDisabled } from "./ui/AnimatedNumber";
-import { configureSound, playSound, warmSound } from "./ui/sound";
+import { bindSoundLifecycle, configureSound, playSound, warmSound } from "./ui/sound";
 import { playInterfaceClick } from "./ui/interfaceMotion";
 
 const loadGameScreen = () => import("./ui/GameScreen");
@@ -23,8 +24,7 @@ const menuPanels = {
 };
 
 function suppressTouchContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
-  if (!(event.target instanceof Element) ||
-    event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+  if (allowsTextSelection(event.target)) return;
 
   const nativeEvent = event.nativeEvent;
   const pointerType = "pointerType" in nativeEvent ? nativeEvent.pointerType : "";
@@ -66,10 +66,7 @@ export default function App() {
 
   useLayoutEffect(() => bindTheme(settings.theme), [settings.theme]);
   useLayoutEffect(() => { configureSound(settings); }, [settings]);
-  useEffect(() => {
-    window.addEventListener("keydown", warmSound, true);
-    return () => window.removeEventListener("keydown", warmSound, true);
-  }, []);
+  useEffect(bindSoundLifecycle, []);
   useEffect(() => {
     const unsubscribe = client?.onNotice?.(setNotice);
     const close = client?.onClose?.(() => useGameStore.getState().saveAndFlush());

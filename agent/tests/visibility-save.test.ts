@@ -232,7 +232,11 @@ describe("version-two snapshot validation", () => {
     expect(game.tiles[unclaimedId]).toMatchObject({ owner: 0, terrainVariant: "determia" });
     apply({ type: "GROW_FOREST", tileId: fieldId });
     expect(game.tiles[fieldId]).toMatchObject({ terrain: "forest", terrainVariant: "rina" });
-    apply({ type: "CLEAR_FOREST", tileId: fieldId });
+    apply({ type: "BUILD", tileId: fieldId, building: "lumberHut" });
+    for (let i = 0; i < 3; i++) {
+      apply({ type: "END_TURN" });
+      apply({ type: "END_TURN" });
+    }
     expect(game.tiles[fieldId]).toMatchObject({ terrain: "plain", terrainVariant: "rina" });
     expect(deserializeGame(serializeGame(game))).toEqual(game);
   });

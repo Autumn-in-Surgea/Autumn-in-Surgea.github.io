@@ -70,9 +70,10 @@ export function findHeroUnit(s: GameState, id: HeroId): Unit | undefined {
 }
 
 export function getUnitRoleName(unit: Pick<Unit, "type" | "carried">, name?: string): string {
-  // Refitted ships also keep their passenger for landing, but have their own identity.
-  if (unit.type === "raft" && unit.carried) return `${name ?? UNITS[unit.carried.type].name}（${UNITS.raft.name}）`;
-  return name ?? UNITS[unit.type].name;
+  const vessel = UNITS[unit.type];
+  if (unit.carried && vessel.skills.includes("water"))
+    return `${vessel.name}（${name ?? UNITS[unit.carried.type].name}）`;
+  return name ?? vessel.name;
 }
 
 export function getHeroUnitName(unit: Pick<Unit, "type" | "carried" | "heroId" | "companionId">): string {

@@ -23,8 +23,8 @@ describe("foreign affairs panel", () => {
       expect(html).toContain(term);
     expect(html).not.toContain("敌视");
     expect(html).not.toContain(">提议和平<");
-    expect(html.match(/<button[^>]*disabled/g)).toHaveLength(1);
-    expect(markup(s,true).match(/<button[^>]*disabled/g)).toHaveLength(3);
+    expect(html.match(/<button[^>]*disabled/g)).toHaveLength(3);
+    expect(markup(s,true).match(/<button[^>]*disabled/g)).toHaveLength(5);
   });
   it("does not reveal the names of uncontacted countries or hidden attitudes", () => {
     const s = newGame({aiCount:2});

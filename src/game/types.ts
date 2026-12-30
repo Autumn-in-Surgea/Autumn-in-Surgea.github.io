@@ -125,6 +125,8 @@ export interface Tile extends Position {
   building: BuildingId | null;
   bridgeAxis?: BridgeAxis;
   road: boolean;
+  /** Identifies who may remove an unclaimed road. Older and preset roads can lack a builder. */
+  roadBuilder?: number;
   ruin: boolean;
   builtTurn?: number;
   buildingLevel?: number;
@@ -146,6 +148,7 @@ export interface RelationMemory {
   embassyOn?: number;
   /** Outgoing unit sight only. A treaty alone grants no access. */
   sharesVision?: boolean;
+  visionWithdrawnOn?: number;
   /** The host may close its territory to this partner. Old treaties start open. */
   passageClosed?: boolean;
   passageChangedOn?: number;
@@ -324,8 +327,8 @@ export type Action =
   | {
       type:
         | "ROAD"
+        | "REMOVE_ROAD"
         | "HARVEST"
-        | "CLEAR_FOREST"
         | "BURN_FOREST"
         | "GROW_FOREST"
         | "DESTROY";

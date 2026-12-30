@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { applyAction } from "../../src/game";
+import { getHeroUnitName, getUnitRoleName } from "../../src/game/story/heroes";
 import { portRoutes } from "../../src/game/rules/waterConnections";
 import { roadSurfaceHeight } from "../../src/scene/buildingVisualTier";
 import { roadGeometry } from "../../src/scene/RoadInlay";
 import { knownShippingRoutes } from "../../src/scene/ShippingLanes";
-import { addCity, battlefield } from "./helpers";
+import { addCity, addUnit, battlefield } from "./helpers";
 
 const at = (x: number, y: number) => y * 12 + x;
 
@@ -19,6 +20,49 @@ function strait() {
 }
 
 describe("transport presentation", () => {
+  it.each([
+    ["catapult", "木筏（炮兵）"],
+    ["giant", "无畏舰（近卫装甲师）"],
+    ["cloak", "小艇（间谍）"],
+    ["dagger", "海盗（游击队）"],
+  ] as const)("names a boarded %s by its actual vessel and passenger", (type, expected) => {
+    const { game, first } = strait();
+    const unit = addUnit(game, 0, type, 1, 1);
+    const boarded = applyAction(game, { type: "MOVE", unitId: unit.id, to: first.id });
+    expect(boarded.ok).toBe(true);
+    expect(getHeroUnitName(boarded.state.units[0])).toBe(expected);
+  });
+
+  it.each([
+    ["scout", "侦察船（工兵）"],
+    ["rammer", "鱼雷艇（工兵）"],
+    ["bomber", "炮舰（工兵）"],
+  ] as const)("preserves the passenger across the %s refit and restores the land name on landing", (type, expected) => {
+    const { game, first } = strait();
+    game.options.quickMode = true;
+    const unit = addUnit(game, 0, "defender", 1, 1);
+    const boarded = applyAction(game, { type: "MOVE", unitId: unit.id, to: first.id }).state;
+    const refit = applyAction(boarded, { type: "UPGRADE_NAVAL", unitId: unit.id, unitType: type });
+    expect(refit.ok).toBe(true);
+    expect(getHeroUnitName(refit.state.units[0])).toBe(expected);
+    if (type !== "bomber") {
+      const next = applyAction(applyAction(refit.state, { type: "END_TURN" }).state, { type: "END_TURN" }).state;
+      const landed = applyAction(next, { type: "MOVE", unitId: unit.id, to: at(1, 1) });
+      expect(landed.ok).toBe(true);
+      expect(getHeroUnitName(landed.state.units[0])).toBe("工兵");
+    }
+  });
+
+  it("preserves hero names and never guesses a missing passenger", () => {
+    const pair = {
+      type: "raft", heroId: "myoukin", companionId: "oriha",
+      carried: { type: "mindBender", veteran: false, kills: 0, maxHp: 10 },
+    } as const;
+    expect(getHeroUnitName(pair)).toBe("木筏（华明瑾 × 折葉）");
+    expect(getUnitRoleName(pair)).toBe("木筏（战地军医）");
+    expect(getHeroUnitName({ type: "scout" })).toBe("侦察船");
+  });
+
   it("keeps curved road surfaces low and their ends aligned through different paving stages", () => {
     const corner = (1 << 0) | (1 << 2);
     const country = roadGeometry(corner, [], 1), paved = roadGeometry(corner, [], 3);

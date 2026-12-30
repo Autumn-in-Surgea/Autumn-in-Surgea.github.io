@@ -32,6 +32,26 @@ it("quotes the same industry level before building and in the selected tile, inc
   expect(orders(game, 25)).toContain("税收</dt><dd>+0 星/回合");
 });
 
+it("只列出地块可以放置的建筑，隐藏缺少前置、地形不符或本城已有的唯一建筑", () => {
+  const game = battlefield();
+  const plot = 14;
+  expect(orders(game, plot)).not.toMatch(/工厂|谷仓|新城/);
+  for (const [source, building, label] of [
+    ["mine", "factory", "工厂"], ["farm", "granary", "谷仓"], ["factory", "town", "新城"],
+  ] as const) {
+    game.tiles[1].building = source;
+    expect(orders(game, plot)).toContain(label + "，5 星");
+    game.tiles[12].building = building;
+    expect(orders(game, plot)).not.toContain(label + "，5 星");
+    game.tiles[12].building = null;
+  }
+  game.tiles[plot].terrain = "shallow";
+  for (const id of [3, 15, 26, 27]) game.tiles[id].terrain = "deep";
+  expect(orders(game, plot)).not.toContain("桥梁，");
+  game.players[0].resources = 0;
+  expect(orders(game, plot)).toContain("港口，7 星");
+});
+
 it("gives each available recruit a unique portrait in the player's national colours", () => {
   expect(new Set(Object.keys(rosterSlots))).toEqual(new Set(Object.keys(UNITS)));
   expect(Object.values(rosterSlots).sort((a,b) => a-b)).toEqual(
@@ -91,18 +111,18 @@ it("keeps wounded passengers' health in naval refit previews ahead of the disban
   expect(html).toMatch(/data-piece="scout".*data-piece="bomber".*解散/s);
 });
 
-it("names a raft by its passenger from boarding until a refit is delivered", () => {
+it("shows the original passenger after the current ship name before and after a refit", () => {
   const start = battlefield();
   const artillery = addUnit(start, 0, "catapult", 1, 1);
   Object.assign(start.tiles[14], { terrain: "shallow", building: "port" });
   const game = applyAction(start, { type: "MOVE", unitId: artillery.id, to: 14 }).state;
   const raft = game.units[0];
-  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮兵（木筏）<');
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">木筏（炮兵）<');
   raft.navalTraining = { unitType: "bomber", orderedRound: 1, readyRound: 4, paidStars: UNITS.bomber.cost };
-  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮兵（木筏）<');
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">木筏（炮兵）<');
   delete raft.navalTraining;
   raft.type = "bomber";
-  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮舰<');
+  expect(orders(game, 14, undefined, raft)).toContain('class="hud-selection-title">炮舰（炮兵）<');
 });
 
 it("keeps the passenger visible in combat and hero selections only while the raft is visible", () => {
@@ -111,9 +131,9 @@ it("keeps the passenger visible in combat and hero selections only while the raf
   const raft = addUnit(game, 1, "raft", 3, 1);
   game.tiles[15].terrain = "shallow";
   raft.carried = { type: "warrior", maxHp: 10, veteran: false, kills: 0 };
-  expect(orders(game, 14, undefined, ally, raft)).toContain("国民步兵（木筏）");
+  expect(orders(game, 14, undefined, ally, raft)).toContain("木筏（国民步兵）");
   raft.heroId = "mio";
-  expect(orders(game, 15, undefined, raft)).toContain("朝雾澪（木筏）");
+  expect(orders(game, 15, undefined, raft)).toContain("木筏（朝雾澪）");
   game.players[0].visible = [14];
   expect(orders(game, 15, undefined, raft)).not.toContain("朝雾澪");
   expect(orders(game, 14, undefined, ally, raft)).not.toContain("朝雾澪");

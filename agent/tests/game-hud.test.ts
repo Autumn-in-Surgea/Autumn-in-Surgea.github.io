@@ -85,7 +85,8 @@ it("在建造、选中和星星明细里显示伐木场的分期收入与清林�
     onCommand() {}, onSelectCity() {}, onLocate() {}, onHero() {},
   }));
   expect(controls()).toContain("伐木场，3 星，2/3/3 星");
-  expect(controls()).toContain("砍伐，即时 +1 星");
+  expect(controls()).not.toContain("砍伐");
+  expect(controls()).toContain("烧毁");
   tile.building = "lumberHut";
   for (const [turns, income] of [2,3,3].entries()) {
     tile.loggingTurns = turns;
@@ -109,4 +110,19 @@ it("在建造、选中和星星明细里显示伐木场的分期收入与清林�
   tile.building = "lumberHut";
   game.players[0].explored = [];
   expect(controls()).not.toMatch(/伐木场|回合后清林|待收/);
+});
+
+it("按当前船型和原乘员列出维护费用，船费仍按船型计", () => {
+  const game = battlefield();
+  game.options.quickMode = false;
+  for (const [x, type] of (["warrior", "defender", "warrior"] as const).entries()) {
+    const ship = addUnit(game, 0, "scout", x, 0);
+    game.tiles[x].terrain = "shallow";
+    ship.carried = { type, kills: 0, veteran: false, maxHp: type === "defender" ? 15 : 10 };
+  }
+  const budget = renderToStaticMarkup(createElement(StarBudgetPanel, {
+    game, busy: false, onClose() {}, onCommand() {},
+  })).replace(/<[^>]*>/g, "");
+  expect(budget).toContain("侦察船（国民步兵） × 2−4");
+  expect(budget).toContain("侦察船（工兵） × 1−2");
 });

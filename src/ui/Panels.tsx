@@ -19,12 +19,11 @@ import {
   getSpendableStars,
   getTechCost,
   getUnitUpkeep,
-  UNITS,
   getScore,
   validateAction,
 } from "../game";
-import type { Action, GameState, TechDefinition, UnitType } from "../game/types";
-import { getHeroDiscount } from "../game/story/heroes";
+import type { Action, GameState, TechDefinition } from "../game/types";
+import { getHeroDiscount, getUnitRoleName } from "../game/story/heroes";
 import { useGameStore } from "../store/gameStore";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { Modal, Cost, ResourceIcon } from "./Common";
@@ -36,20 +35,21 @@ import "./research.css";
 import "./accounts.css";
 
 function UpkeepList({ game }: { game: GameState }) {
-  const units = new Map<UnitType, { count: number; fee: number }>();
+  const units = new Map<string, { count: number; fee: number }>();
   for (const unit of game.units) {
     if (unit.owner !== 0 || unit.upkeep || unit.deployedRound === game.round) continue;
     const fee = getUnitUpkeep(game, unit);
     if (!fee) continue;
-    const entry = units.get(unit.type) ?? { count: 0, fee };
+    const name = getUnitRoleName(unit);
+    const entry = units.get(name) ?? { count: 0, fee };
     entry.count++;
-    units.set(unit.type, entry);
+    units.set(name, entry);
   }
   return (
     <details className="account-forces">
       <summary><ChevronDown size={16} aria-hidden="true"/>部队明细</summary>
-      <dl>{Array.from(units, ([type, { count, fee }]) => (
-        <div key={type}><dt>{UNITS[type].name} × {count}</dt><dd>−{count * fee}</dd></div>
+      <dl>{Array.from(units, ([name, { count, fee }]) => (
+        <div key={name}><dt>{name} × {count}</dt><dd>−{count * fee}</dd></div>
       ))}</dl>
     </details>
   );

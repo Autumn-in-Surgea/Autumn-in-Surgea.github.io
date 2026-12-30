@@ -5,10 +5,12 @@ import "./styles/main.css";
 import "./styles/campaign.css";
 import "./styles/theme.css";
 import { initializePwa } from "./pwa/register";
+import { bindIosSelection } from "./ui/touchSelection";
 
 if (!window.surgea) initializePwa();
 
 const root = document.getElementById("root")!;
+bindIosSelection(root);
 
 // Cancel Safari's page gesture and forward trackpad pinch to the existing zoom controls.
 type PinchGesture = Event & { scale: number; clientX?: number; clientY?: number };

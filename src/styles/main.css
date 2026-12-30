@@ -121,17 +121,23 @@ a {
   overflow: hidden;
   background: var(--chrome-deep);
 }
-@media (any-pointer: coarse) {
-  .app {
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-  }
-  .app :is(input, textarea, select, [contenteditable]:not([contenteditable="false"])) {
-    -webkit-touch-callout: default;
-    -webkit-user-select: text;
-    user-select: text;
-  }
+/* Apply directly to iOS controls and image layers as well as the shell.
+   Native text selection remains available for editable fields and seeds. */
+.app,
+:root[data-ios],
+:root[data-ios] :where(body, #root, #root *) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-ios] :is(canvas, img, svg) {
+  -webkit-user-drag: none;
+}
+.app :is(input, textarea, select, code, pre, [contenteditable]:not([contenteditable="false"])),
+:root[data-ios] :is(code, pre, [contenteditable]:not([contenteditable="false"])) * {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .game-scene {
   position: absolute;
@@ -1093,8 +1099,6 @@ kbd {
    0 2px #0c392f,0 4px 9px #18382e1c;
 }
 .menu-page .secondary {border-radius:5px; border-color:#c4b68e; background:linear-gradient(#fffffb,#faf3df)}
-.app {user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
-.app :is(input,textarea,code,pre,[contenteditable=true]) {user-select:text; -webkit-user-select:text; -webkit-touch-callout:default}
 .menu-page :is(p,dd,.event-notice-message) {overflow-wrap:anywhere}
 .app .page-loading {
   background:linear-gradient(#fffdf5ad,#fffdf5f7),url("../assets/autumn-harbour.webp") center/cover;

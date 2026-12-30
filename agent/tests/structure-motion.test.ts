@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, BUILDINGS, getBuildingLevel, getCityIncome } from "../../src/game";
 import { getIndustryLevel, isIndustry } from "../../src/game/rules/cityEconomy";
-import { facilityTier } from "../../src/scene/buildingVisualTier";
+import { facilityTier, roadSurfaceHeight, roadVisualTier } from "../../src/scene/buildingVisualTier";
+import { roadGeometry } from "../../src/scene/RoadInlay";
 import { buildTileTiers, exchangeDuration, exchangePause, planStructurePlayback, riseSeconds, roadPlaybackRate, sinkSeconds } from "../../src/store/structurePlayback";
 import { exposedHeight, structureStretch } from "../../src/scene/structureMotion";
 import { battlefield } from "./helpers";
@@ -35,6 +36,31 @@ describe("city and improvement exchanges", () => {
     expect(tiers[capital.territory[0]]).toBe(2);
     expect(tiers[rival.territory[0]]).toBe(3);
     expect(tiers[5 * 12 + 5]).toBe(1);
+  });
+
+  it("paves four eras of roads without adding a fourth facility stage", () => {
+    const streets = [0,1,2,3,4,5,6,7,8,9,20].map(roadVisualTier);
+    expect(streets).toEqual([1,1,1,2,2,3,3,4,4,4,4]);
+    expect(streets.map(tier => facilityTier(tier, undefined))).toEqual([1,1,1,2,2,3,3,3,3,3,3]);
+    expect(facilityTier(4, 0)).toBe(1);
+  });
+
+  it.each([true,false])("keeps all four surfaces distinct with flush paving at mixed-tier seams (overview %s)", simple => {
+    const colors = new Set<string>();
+    for (const tier of [1,2,3,4] as const) {
+      const curve = roadGeometry(5, [], tier, simple);
+      const edge: number[] = [];
+      const positions = curve.getAttribute("position");
+      const tint = curve.getAttribute("color");
+      colors.add([tint.getX(0), tint.getY(0), tint.getZ(0)].join());
+      for (let i = 0; i < positions.count; i++) {
+        if (positions.getX(i) === .5 && Math.abs(positions.getY(i) - roadSurfaceHeight) < 1e-6)
+          edge.push(positions.getZ(i));
+      }
+      expect(Math.max(...edge) - Math.min(...edge)).toBeCloseTo(.12 * .76, 5);
+      curve.dispose();
+    }
+    expect(colors.size).toBe(4);
   });
 
   it("limits adjacency grades to the two processors and their town, including level zero", () => {
@@ -100,20 +126,25 @@ describe("city and improvement exchanges", () => {
     expect(structureDuration).toBe(exchangeDuration("replace"));
   });
 
-  it("replaces the same tile's road and facility together only at city levels three and five", () => {
+  it("replaces roads and facilities at levels three and five, then roads alone at seven", () => {
     const game = battlefield();
     const city = game.cities[0];
     const id = city.territory.find(i => !game.tiles[i].cityId)!;
     game.tiles[id].building = "lumberHut";
     game.tiles[id].terrain = "forest";
     game.tiles[id].road = true;
-    for (let level = 2; level <= 7; level++) {
+    for (let level = 2; level <= 10; level++) {
       city.level = level - 1;
       const after = structuredClone(game);
       after.cities[0].level = level;
       const change = planStructurePlayback(game, after).structures.get(id);
       if (level === 3 || level === 5) {
         expect(change).toMatchObject({ scenery: "replace", road: "replace", previousTier: level === 3 ? 1 : 2 });
+      } else if (level === 7) {
+        expect(change).toMatchObject({ scenery: null, road: "replace", previousTier: 3, previousRoadTier: 3 });
+        expect(planStructurePlayback(after, game).structures.get(id)).toMatchObject({
+          scenery: null, road: "replace", previousTier: 3, previousRoadTier: 4,
+        });
       } else {
         expect(change).toBeUndefined();
       }

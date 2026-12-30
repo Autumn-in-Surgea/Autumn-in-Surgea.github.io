@@ -179,11 +179,11 @@ describe("同盟军驻留", () => {
     [{ resource: "fruit" }, { type: "HARVEST", tileId }],
     [{}, { type: "ROAD", tileId }],
     [{}, { type: "GROW_FOREST", tileId }],
-    [{ terrain: "forest" }, { type: "CLEAR_FOREST", tileId }],
+    [{ terrain: "forest" }, { type: "BUILD", tileId, building: "lumberHut" }],
     [{ terrain: "forest" }, { type: "BURN_FOREST", tileId }],
     [{ building: "farm" }, { type: "DESTROY", tileId }],
   ];
-  for (const [props, action] of actions) it(`允许盟军脚下的 ${action.type}，敌占时仍受阻`, () => {
+  for (const [props, action] of actions) it(`允许盟军脚下的 ${action.type === "BUILD" ? action.building : action.type}，敌占时仍受阻`, () => {
     const s = battlefield();
     const guard = addUnit(s, 1, "warrior", 2, 1);
     const tile = Object.assign(s.tiles[tileId], props);

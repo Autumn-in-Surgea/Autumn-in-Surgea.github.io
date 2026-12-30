@@ -363,7 +363,7 @@ button.hud-stat:hover:not(.hud-round,:disabled), .hud-selection-close:hover,
 .hud-order-warning .hud-selection-empty { color: #8a461f; white-space: normal; }
 .hud-selection-inner .hud-action.hud-destructive { --hud-icon: #994632; color: #994632; }
 .hud-drawer-stack:has(.hud-destructive:first-child):not(:has(.hud-action:nth-child(2),.hud-action-secondary)) { --action-row-size: 52px; }
-.hud-selection-actions > .hud-destructive:first-child:not(:has(.hud-action-secondary)) { display: flex; align-items: center; justify-content: center; gap: 5px; order: 1; }
+.hud-selection-actions > .hud-destructive:only-child:not(:has(.hud-action-secondary)) { display: flex; align-items: center; justify-content: center; gap: 5px; }
 .hud-selection:has(.hud-selection-details:is([data-unit],[data-city])) { min-width: min(100%, 580px); }
 .hud-selection {
   position: relative;

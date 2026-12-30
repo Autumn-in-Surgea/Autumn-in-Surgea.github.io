@@ -376,7 +376,7 @@ export const TECHNOLOGIES: TechDefinition[] = [
   t("sailing", "航海", 2, "海洋", "fishing", "侦察船、深海航行"),
   t("navigation", "导航", 3, "海洋", "sailing", "炮舰、海星采集"),
   t("hunting", "狩猎", 1, "森林", null, "狩猎动物"),
-  t("forestry", "林业", 2, "森林", "hunting", "伐木场、清除森林"),
+  t("forestry", "林业", 2, "森林", "hunting", "伐木场"),
   t("mathematics", "野战炮术", 3, "森林", "forestry", "炮兵"),
   t("archery", "步枪射击", 2, "森林", "hunting", "猎兵、森林 1.5 倍防御"),
   t("spiritualism", "唯灵论", 3, "森林", "archery", "森林神庙、种植森林"),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyAction, canBuild, getActiveUpkeep, getIncomeBreakdown, getLoggingYield, type Action, type GameState,
+  applyAction, canBuild, getActiveUpkeep, getAvailableActions, getIncomeBreakdown, getLoggingYield, type Action, type GameState,
 } from "../../src/game";
 import { planStructurePlayback } from "../../src/store/structurePlayback";
 import { addCity, addUnit, battlefield } from "./helpers";
@@ -25,6 +25,20 @@ function forest() {
 const cycle = (s: GameState) => act(act(s, end), end);
 
 describe("伐木场", () => {
+  it("林业只允许建场采伐，旧版即时砍伐命令无效", () => {
+    const s = forest();
+    s.players[0].technologies = ["hunting", "forestry"];
+    const actions = getAvailableActions(s).filter(a => "tileId" in a && a.tileId === site);
+    expect(actions).toEqual([build]);
+    const oldOrder = { type: "CLEAR_FOREST", tileId: site };
+    // An older worker can still submit a retired order at runtime.
+    const result = applyAction(s, oldOrder as Action);
+    expect(result.ok).toBe(false);
+    expect(result.state).toBe(s);
+    expect(s.tiles[site].terrain).toBe("forest");
+    expect(s.players[0].resources).toBe(100);
+  });
+
   it("要求林业、森林、视野和 3 星，直接在野兽上建造会消耗资源", () => {
     const s = forest();
     s.tiles[site].resource = "animal";
@@ -44,7 +58,7 @@ describe("伐木场", () => {
     expect(built.cities[0].population).toBe(0);
     expect(s.tiles[site].resource).toBe("animal");
     built.players[0].resources = 100;
-    for (const type of ["HARVEST", "CLEAR_FOREST", "BURN_FOREST", "GROW_FOREST"] as const)
+    for (const type of ["HARVEST", "BURN_FOREST", "GROW_FOREST"] as const)
       expect(applyAction(built, { type, tileId: site }).ok).toBe(false);
   });
 
@@ -109,9 +123,6 @@ describe("伐木场", () => {
     expect(after.tiles[site].terrain).toBe(paid ? "plain" : "forest");
     expect(canBuild(after, site, "lumberHut")).toBe(paid === 0);
     expect(getIncomeBreakdown(after, 0).logging).toBe(0);
-    const clear = applyAction(after, { type: "CLEAR_FOREST", tileId: site });
-    expect(clear.ok).toBe(paid === 0);
-    if (!paid) expect(clear.state.players[0].resources).toBe(98);
   });
 
   it("城市易手后仅将未到账部分交给新领主", () => {

@@ -38,7 +38,7 @@ describe("directed treaty passage", () => {
   it("requires a current treaty, starts open in old saves, and rejects invalid or duplicate commands", () => {
     const s = battlefield();
     expect(canApplyAction(s, passage(1, false))).toBe(false);
-    expect(row(s)).not.toContain("给予通行权");
+    expect(row(s)).toMatch(/<button[^>]*disabled[^>]*>给予通行权<\/button>/);
     const restored = deserializeGame(serializeGame(partners()));
     expect(grantsPassage(restored, 0, 1)).toBe(true);
     expect(grantsPassage(restored, 1, 0)).toBe(true);
@@ -52,11 +52,11 @@ describe("directed treaty passage", () => {
 
   it("shows who grants passage, persists each grant separately and resets both on a new treaty", () => {
     const s = apply(partners(), { type: "SET_VISION_SHARING", targetPlayer: 1, enabled: true });
-    expect(row(s)).toMatch(/role="switch"[^>]*aria-label="给予通行权"[^>]*aria-checked="true"/);
-    expect(row(s, true)).toMatch(/role="switch"[^>]*disabled/);
+    expect(row(s)).toMatch(/<button[^>]*>收回通行权<\/button>/);
+    expect(row(s, true)).toMatch(/<button[^>]*disabled[^>]*>收回通行权<\/button>/);
     const closed = apply(s, passage(1, false));
     expect(actionNotices(s, closed, passage(1, false))).toEqual([]);
-    expect(row(closed)).toContain("已关闭边境与港口");
+    expect(row(closed)).toMatch(/<button[^>]*>给予通行权<\/button>/);
     expect(closed.events.at(-1)).toMatchObject({ player: 1, message: expect.stringContaining("收回了通行权") });
     let saved = deserializeGame(serializeGame(closed));
     expect(grantsPassage(s, 0, 1)).toBe(true);
@@ -64,10 +64,10 @@ describe("directed treaty passage", () => {
     expect(grantsPassage(saved, 1, 0)).toBe(true);
     expect(sharesVisionWith(saved, 0, 1)).toBe(true);
     expect(row(saved)).toContain("对方允许我军通行");
-    expect(row(saved)).toMatch(/role="switch"[^>]*aria-checked="false"/);
+    expect(row(saved)).toMatch(/<button[^>]*>给予通行权<\/button>/);
     expect(getAvailableActions(saved)).toContainEqual(passage(1, true));
     saved = closedByPartner(saved);
-    expect(row(saved)).toContain("对方已收回通行权");
+    expect(row(saved)).toContain("双方已关闭边境与港口");
     saved = apply(saved, { type: "BREAK_PEACE", targetPlayer: 1 });
     expect(saved.players[0].relations?.[1].passageClosed).toBeUndefined();
     expect(saved.players[1].relations?.[0].passageClosed).toBeUndefined();

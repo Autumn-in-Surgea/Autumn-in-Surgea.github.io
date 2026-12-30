@@ -41,6 +41,18 @@ it("starts with the pending letter and excludes unseen countries from the regist
   game.players[3].name = "未接触邻国";
   const page = render(createElement(DiplomacyPanel, {game, onClose() {}, onCommand() {}}));
   expect(page).toContain("接受和平");
+  expect(page.match(/class="resolution"/g)).toHaveLength(4);
+  expect(page).not.toContain("<details");
+  expect(page).not.toContain('role="switch"');
+  game.players[0].peaceOffers = [];
+  game.players[0].peaceWith = [1];
+  game.players[1].peaceWith = [0];
+  const allied = render(createElement(DiplomacyPanel, {game, onClose() {}, onCommand() {}}));
+  expect(allied.match(/class="resolution"/g)).toHaveLength(4);
+  expect(allied).not.toContain('role="switch"');
+  expect(allied).toContain("<h4>外交决议</h4>");
+  expect(allied.match(/class="diplomacy-actions"/g)).toHaveLength(4);
+  expect(allied).toMatch(/和平协议.*大使馆.*共享视野.*收回通行权/s);
   expect(page).not.toContain("未接触邻国");
   expect(page.match(/class="diplomacy-row"/g)).toHaveLength(1);
 });

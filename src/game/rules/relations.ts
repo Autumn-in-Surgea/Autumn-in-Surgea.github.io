@@ -64,14 +64,21 @@ export function visionSharingError(s: GameState, from: number, to: number, enabl
 }
 
 export function setVisionSharing(s: GameState, from: number, to: number, enabled: boolean) {
-  if (enabled) remember(s, from, to).sharesVision = true;
-  else delete s.players[from].relations?.[to]?.sharesVision;
+  const contact = remember(s, from, to);
+  if (enabled) {
+    contact.sharesVision = true;
+    delete contact.visionWithdrawnOn;
+  } else {
+    delete contact.sharesVision;
+    contact.visionWithdrawnOn = s.round;
+  }
 }
 
 /** A new treaty starts with open borders and private sight in both directions. */
 export function resetTreatyPermissions(s: GameState, a: number, b: number) {
   for (const contact of [remember(s, a, b), remember(s, b, a)]) {
     delete contact.sharesVision;
+    delete contact.visionWithdrawnOn;
     delete contact.passageClosed;
     delete contact.passageChangedOn;
   }
@@ -199,6 +206,12 @@ export function assessRelations(s: GameState, observer: number) {
     else add("近期来袭", -attack);
     if (peace) {
       add("信守和约", 19);
+      // Judge what the partner grants us. Only the final state at the
+      // round boundary counts, regardless of how many switches were made.
+      if (grantsPassage(s, id, observer)) add("开放边境", 8);
+      else add("收回通行权", -21);
+      if (sharesVisionWith(s, id, observer)) add("共享视野", 15);
+      else add("中断共享", -fade(their?.visionWithdrawnOn, 16, 4));
       if (standoff) add("争夺统治权", -30);
     } else {
       add("拒绝议和", -fade(their?.declinedOn, 10, 2));

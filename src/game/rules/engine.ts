@@ -829,7 +829,13 @@ export function blocksDevelopment(s: GameState, player: Player, unit?: Unit, pre
     (!preview || isUnitVisible(s, unit, player.id));
 }
 
-function canPlaceBuilding(
+export function canRemoveRoad(s: GameState, t: Tile | undefined, p: Player): boolean {
+  return !!t?.road && !t.cityId && t.building !== "bridge" && t.building !== "port" &&
+    (t.owner === p.id || (t.owner === null && t.roadBuilder === p.id)) &&
+    p.visible.includes(t.id) && !blocksDevelopment(s, p, unitAt(s, t));
+}
+
+export function canPlaceBuilding(
   s: GameState,
   t: Tile | undefined,
   id: BuildingId,
@@ -1095,13 +1101,14 @@ export function validateAction(s: GameState, a: Action): string | null {
         ? cashRestriction(s, p, 3)
         : "道路需要道路科技及平原或森林。";
     }
+    case "REMOVE_ROAD":
+      return canRemoveRoad(s, s.tiles[a.tileId], p) ? null : "只能移除视野内未被敌军占据的己方领土道路或公地上自建的道路。";
     case "HARVEST": {
       const tile = s.tiles[a.tileId];
       const restriction = harvestRestriction(s, tile, p);
       if (restriction || tile.resource === "starfish") return restriction;
       return cashRestriction(s, p, 2);
     }
-    case "CLEAR_FOREST":
     case "BURN_FOREST":
     case "GROW_FOREST":
     case "DESTROY": {
@@ -1121,10 +1128,6 @@ export function validateAction(s: GameState, a: Action): string | null {
           ? null
           : "需要重骑战术科技及可拆除建筑。";
       if (t.building || t.ruin) return "请先清理该地块的建筑或遗迹。";
-      if (a.type === "CLEAR_FOREST")
-        return t.terrain === "forest" && hasTech(p, "forestry")
-          ? null
-          : "需要林业及森林。";
       if (a.type === "BURN_FOREST")
         return t.terrain === "forest" &&
           hasTech(p, "construction")
@@ -2004,13 +2007,6 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       updateAdjacentPopulation(s, before, award, a.type === "BUILD" ? t.id : undefined);
       break;
     }
-    case "CLEAR_FOREST": {
-      const t = s.tiles[a.tileId];
-      t.terrain = "plain";
-      t.resource = null;
-      p.resources++;
-      break;
-    }
     case "BURN_FOREST": {
       const t = s.tiles[a.tileId];
       t.terrain = "plain";
@@ -2024,7 +2020,12 @@ export function applyAction(source: GameState, a: Action): ActionResult {
       break;
     case "ROAD":
       s.tiles[a.tileId].road = true;
+      s.tiles[a.tileId].roadBuilder = p.id;
       p.resources -= 3;
+      break;
+    case "REMOVE_ROAD":
+      s.tiles[a.tileId].road = false;
+      delete s.tiles[a.tileId].roadBuilder;
       break;
     case "CITY_REWARD": {
       const c = s.cities.find((c) => c.id === a.cityId)!;
@@ -2276,15 +2277,10 @@ export function getAvailableActions(
         for (const b of buildable)
           if (b.terrain.includes(t.terrain))
             offer({ type: "BUILD", tileId, building: b.id });
-      for (const type of [
-        "CLEAR_FOREST",
-        "BURN_FOREST",
-        "GROW_FOREST",
-        "DESTROY",
-      ] as const)
+      for (const type of ["BURN_FOREST", "GROW_FOREST", "DESTROY"] as const)
         offer({ type, tileId });
     }
-    if (t.owner === null || t.owner === id) offer({ type: "ROAD", tileId });
+    if (t.owner === null || t.owner === id) offer({ type: t.road ? "REMOVE_ROAD" : "ROAD", tileId });
   }
   for (const targetPlayer of p.metPlayers) {
     for (const type of ["PEACE", "DECLINE_PEACE", "BREAK_PEACE", "EMBASSY"] as const)

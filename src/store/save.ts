@@ -329,7 +329,7 @@ export function deserializeGame(raw: string): GameState {
         check(playerIndex(other) && other !== id && key === String(other) &&
           count(entry.value) && entry.value <= 100 && count(entry.metRound, 1) && entry.metRound <= round,
         "外交记忆");
-        for (const field of ["attackedOn", "capturedOn", "offeredOn", "declinedOn", "signedOn", "brokeOn", "embassyOn", "passageChangedOn"]) {
+        for (const field of ["attackedOn", "capturedOn", "offeredOn", "declinedOn", "signedOn", "brokeOn", "embassyOn", "passageChangedOn", "visionWithdrawnOn"]) {
           const date = entry[field];
           check(date === undefined || (count(date, entry.metRound) && date <= round), "外交日期");
         }
@@ -441,6 +441,7 @@ export function deserializeGame(raw: string): GameState {
     );
     check(
       booleans(tile, ["road", "ruin"]) &&
+        (tile.roadBuilder === undefined || (tile.road && playerIndex(tile.roadBuilder))) &&
         (tile.lighthouse === undefined || typeof tile.lighthouse === "boolean"),
       "道路或遗迹",
     );

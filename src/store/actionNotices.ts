@@ -12,9 +12,9 @@ export function actionNotices(before: GameState, next: GameState, action: Action
   const notices: EventNotice[] = [];
   const self = before.players[0], actor = before.currentPlayer;
   if ("targetPlayer" in action) {
-    // The passage switch confirms changes inline. Incoming decisions appear
+    // Both permission buttons confirm changes inline. Incoming decisions appear
     // in the turn bulletin, without requiring another acknowledgement.
-    if (actor === 0 && action.type !== "SET_PASSAGE") {
+    if (actor === 0 && action.type !== "SET_PASSAGE" && action.type !== "SET_VISION_SHARING") {
       const other = before.players[action.targetPlayer];
       const name = other.name;
       const message = {
@@ -22,8 +22,6 @@ export function actionNotices(before: GameState, next: GameState, action: Action
         DECLINE_PEACE: `已婉拒${name}的和平提议。`,
         BREAK_PEACE: `与${name}的和约已解除。`,
         EMBASSY: `已在${name}首都设立大使馆。`,
-        SET_VISION_SHARING: action.type === "SET_VISION_SHARING" && action.enabled
-          ? `已向${name}开放部队视野。` : `已停止向${name}共享视野。`,
       }[action.type];
       notices.push(diplomaticNotice(other, message));
     }

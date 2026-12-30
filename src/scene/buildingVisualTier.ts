@@ -5,6 +5,7 @@ export const cityRoofHeight = (level: number) => roofHeights[cityStage(level)];
 
 /** Detail of the model only. The underlying level comes from the rules. */
 export type BuildingVisualTier = 1 | 2 | 3;
+export type RoadVisualTier = BuildingVisualTier | 4;
 
 // Keep small silhouettes legible in all three tiers. Occupancy only affects position.
 export const BOARD_FACILITY_SCALE = .92;
@@ -19,9 +20,15 @@ export function buildingVisualTier(cityLevel: number): BuildingVisualTier {
   return 1;
 }
 
-/** A road keeps the city's tier even where an adjacent supply chain changes. */
+/** The paving changes every two skyline stages, independently of local industry. */
+export function roadVisualTier(cityLevel: number): RoadVisualTier {
+  const stage = cityStage(cityLevel);
+  return stage >= 7 ? 4 : buildingVisualTier(stage);
+}
+
+/** Only streets advance beyond the third tier of ordinary facilities. */
 export function facilityTier(cityTier: number, industryLevel: number | undefined): BuildingVisualTier {
-  if (industryLevel === undefined) return cityTier as BuildingVisualTier;
+  if (industryLevel === undefined) return cityTier >= 3 ? 3 : cityTier === 2 ? 2 : 1;
   return industryLevel >= 6 ? 3 : industryLevel >= 3 ? 2 : 1;
 }
 

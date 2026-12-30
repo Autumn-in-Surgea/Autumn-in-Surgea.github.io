@@ -1,11 +1,11 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
-  ArrowLeftRight, Award, BriefcaseMedical, ChartNoAxesColumnIncreasing, Eye, Hammer, RotateCcw, Trash2, UsersRound,
+  ArrowLeftRight, Award, BriefcaseMedical, ChartNoAxesColumnIncreasing, Eye, Hammer, RotateCcw, RouteOff, Trash2, UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   BUILDINGS, LOGGING_YIELDS, NAVAL_UPGRADES, UNITS, VETERAN_KILLS_REQUIRED,
-  canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
+  canPlaceBuilding, canRemoveRoad, canCancelNavalUpgrade, canCancelTraining, canEditNavalUpgrade, canEditTraining,
   loggingHorizon, getMovement, getTerrainDefense,
   getNavalUpgradeOrderCost, getNavalUpgradeRefund, getTrainingOrderCost, getTrainingRefund,
   getTrainingRounds, getUnitTrainingRounds, getUnitUpkeep, getUnitSightTiles, guerrillaLimit,
@@ -168,13 +168,9 @@ function tileDevelopment(game: GameState, tile: Tile) {
   }
   if (tile.owner === 0 && !tile.building && !tile.cityId && !tile.ruin) {
     for (const building of Object.values(BUILDINGS)) {
-      if (
-        !building.terrain.includes(tile.terrain) ||
-        (building.tech && !hasTech(player, building.tech)) ||
-        (building.resource && building.resource !== resource)
-      ) continue;
+      // Hide impossible placements, but keep a legal site's price visible while saving up.
+      if (!canPlaceBuilding(game, tile, building.id, player)) continue;
       const action = { type: "BUILD", tileId: tile.id, building: building.id } as const;
-      if (building.monument && validateAction(game, action)) continue;
       const logging = building.id === "lumberHut";
       const industryLevel = getIndustryLevel(game, tile, building.id);
       candidates.push({
@@ -192,13 +188,16 @@ function tileManagement(game: GameState, tile: Tile) {
   const player = game.players[0];
   const tileId = tile.id;
   const candidates: Command[] = [];
+  if (canRemoveRoad(game, tile, player)) {
+    candidates.push({
+      action: { type: "REMOVE_ROAD", tileId }, label: "移除道路", icon: RouteOff,
+      note: "免费移除路面，保留同格建筑，不返还星星。断开首都连接会扣回相应发展度。",
+    });
+  }
   if (tile.owner !== 0) return candidates;
   if (!tile.building && !tile.cityId && !tile.ruin) {
-    if (tile.terrain === "forest") {
-      if (hasTech(player, "forestry"))
-        candidates.push({ action: { type: "CLEAR_FOREST", tileId }, label: "砍伐", art: <TechSeal id="forestry" />, secondaryText: "即时 +1 星" });
-      if (hasTech(player, "construction"))
-        candidates.push({ action: { type: "BURN_FOREST", tileId }, label: "烧毁", art: <BurningField />, cost: 3 });
+    if (tile.terrain === "forest" && hasTech(player, "construction")) {
+      candidates.push({ action: { type: "BURN_FOREST", tileId }, label: "烧毁", art: <BurningField />, cost: 3 });
     }
     if (tile.terrain === "plain" && !tile.resource && hasTech(player, "spiritualism")) {
       candidates.push({ action: { type: "GROW_FOREST", tileId }, label: "种植森林", art: <TechSeal id="spiritualism" />, cost: 5 });
@@ -207,7 +206,7 @@ function tileManagement(game: GameState, tile: Tile) {
   if (tile.building && !BUILDINGS[tile.building].monument && hasTech(player, "chivalry")) {
     const logging = tile.building === "lumberHut";
     candidates.push({
-      action: { type: "DESTROY", tileId }, label: "拆除", icon: Trash2,
+      action: { type: "DESTROY", tileId }, label: tile.road ? "拆除建筑" : "拆除", icon: Trash2,
       secondaryText: logging ? (tile.loggingTurns ? "同时清林" : "保留森林") : undefined,
       note: logging ? "拆除后将放弃剩余伐木收入" : undefined,
     });
@@ -395,7 +394,7 @@ function CombatSide({ game, unit, incoming, enemy = false }: {
 }) {
   const remaining = Math.max(0, unit.hp - incoming);
   return (
-    <dl className="hud-combat-side" data-enemy={enemy}>
+    <dl className="hud-combat-side" data-enemy={enemy} data-transport={!!unit.carried || undefined}>
       <dt>
         {unit.heroId ? <HeroFace id={unit.heroId} /> :
           <UnitPortrait type={unit.type} color={boardColorForOwner(game.players, unit.owner)} nation={getNation(game.players[unit.owner].civilization)?.id} />}
@@ -476,7 +475,7 @@ export function SelectionControls({
         badge={cost ? <>{cost < 0 && "退"}<Cost value={Math.abs(cost)} /></> : undefined}
         ariaLabel={ariaLabel}
         art={graphic ?? art}
-        className={action.type === "DESTROY" || action.type === "DISBAND" ? "hud-destructive" : undefined}
+        className={action.type === "DESTROY" || action.type === "REMOVE_ROAD" || action.type === "DISBAND" ? "hud-destructive" : undefined}
         preview={{ note: note ?? (piece ? UNITS[piece].description : undefined), reason, piece, fee, carriedHealth }}
         variant={variant}
         secondaryText={secondaryText}
@@ -494,6 +493,7 @@ export function SelectionControls({
   const preview = unitVisible && visibleTarget ? targetPreview(game, unitVisible, visibleTarget) : null;
   const occupier = !preview && explored ? roadOccupier(observed, tile, 0) : null;
   let commands: Command[] = [];
+  let railKey = "orders";
   if (unitVisible?.owner === 0) {
     if (!preview) commands = unitCommands(observed, unitVisible, tile, knownCity);
     // An observer may be standing on the very resource it made actionable.
@@ -509,6 +509,10 @@ export function SelectionControls({
       ...tileDevelopment(observed, tile),
       ...tileManagement(observed, tile),
     ];
+    // A transformed plot starts at its first option. Keep the current scroll
+    // position when only prices, disabled states or unrelated tiles change.
+    const options = commands.map(({ action }) => action.type === "BUILD" ? action.building : action.type);
+    railKey = [tile.id, tile.terrain, tile.resource, tile.building, ...options].join(":");
   }
 
   const title = !explored ? "未探索地块"
@@ -565,7 +569,7 @@ export function SelectionControls({
             note: reward === "giant" ? UNITS.giant.description : undefined,
           }))}
         </OrderRail>
-      ) : (!selectedCity || commands.length > 0) && <OrderRail key="orders">
+      ) : (!selectedCity || commands.length > 0) && <OrderRail key={railKey}>
         {heroId && unitVisible && !preview && <HeroCommands game={game} unit={unitVisible} onHero={onHero} />}
         {unitVisible && knownCity && !preview && (
           <HudAction icon={Citadel} label="查看城市" disabled={!canAct} onClick={onSelectCity} />
@@ -593,7 +597,7 @@ export function SelectionControls({
         <CityReadout game={game} city={selectedCity} crest={crest} onLocate={busy ? undefined : onLocate} />
       ) : (
         <div className="hud-selection-details" data-unit={!!unitVisible && !preview || undefined}
-          data-raft={unitVisible?.type === "raft" && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
+          data-transport={!!unitVisible?.carried && !preview || undefined} role="region" tabIndex={0} aria-label="所选对象详情">
           {!preview && (unitVisible && !unitVisible.heroId ?
             <span className="hud-piece">
               <UnitPortrait nation={nation?.id} type={unitVisible.type} color={boardColorForOwner(game.players, unitVisible.owner)} />{crest}

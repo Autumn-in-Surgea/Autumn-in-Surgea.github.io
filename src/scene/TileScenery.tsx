@@ -4,7 +4,7 @@ import { Box3, Group, Vector3 } from "three";
 import type { City, GameState, Tile } from "../game/types";
 import { getVisibleResource, isTerritoryResourceAvailable, isUnitVisible } from "../game/rules/engine";
 import { cityLayoutSeed } from "../nations/models";
-import type { BuildingVisualTier } from "./buildingVisualTier";
+import type { BuildingVisualTier, RoadVisualTier } from "./buildingVisualTier";
 import { BuildingModel, CityModel, LighthouseModel, Resources, RuinModel, TerrainDetails, WorksiteTerrain, NativeStock } from "./worldModels";
 import { portShore } from "./portLayout";
 import { occupiedLayout } from "./boardStyle";
@@ -165,7 +165,7 @@ function Exchange({ phase, issuedAt, surfaceY, playbackRate = 1, spring, previou
 }
 
 export function renderTileScenery(props: ModelProps & {
-  roadTier: number;
+  roadTier: RoadVisualTier;
   reducedMotion: boolean;
   change?: StructureChange;
   pressAt?: number;
@@ -174,7 +174,7 @@ export function renderTileScenery(props: ModelProps & {
 }) {
   const { game, tile, roadTier, knownTiles, reducedMotion, change, issuedAt, surfaceY } = props;
   const road = hasRoadModel(tile) && tile.building !== "port" && <RoadInlay simple={props.simple} tile={tile} tiles={game.tiles}
-    size={game.options.size} explored={knownTiles} tier={roadTier as BuildingVisualTier} />;
+    size={game.options.size} explored={knownTiles} tier={roadTier} />;
   const animate = !props.simple && !reducedMotion;
   const scene = renderScenery({ ...props, animate });
   const lighthouse = tile.lighthouse && (animate && props.pressAt !== undefined

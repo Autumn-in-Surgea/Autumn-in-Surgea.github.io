@@ -31,9 +31,9 @@ import { TerrainInlays } from "./TerrainInlays";
 import { neighbourhood } from "./sceneryContinuity";
 import { JoinedScenery } from "./JoinedScenery";
 import { hasFieldSurface, quietSurface } from "./boardStyle";
-import { heroCaption, industryPlate, labelBand, planQuietLabels, quietPixelsPerTile, showBoardHealth, type Plate, type ViewBand } from "./quietLabels";
+import { heroCaption, labelBand, planQuietLabels, quietPixelsPerTile, showBoardHealth, type Plate, type ViewBand } from "./quietLabels";
 import { getIndustryLevel } from "../game/rules/cityEconomy";
-import { facilityTier } from "./buildingVisualTier";
+import { facilityTier, type RoadVisualTier } from "./buildingVisualTier";
 import { TerritoryBorders } from "./TerritoryBorders";
 import { CityTerritoryOutline } from "./CityTerritoryOutline";
 import { ShippingLanes } from "./ShippingLanes";
@@ -454,11 +454,11 @@ const defaultLabelStyle = {
   size: 14,
 };
 const MapLabelStyle = createContext(defaultLabelStyle);
-type LabelKind = "city" | "industry" | "health" | "feedback";
-const labelOrder: Record<LabelKind, number> = { industry: 8, city: 9, health: 10, feedback: 11 };
+type LabelKind = "city" | "health" | "feedback";
+const labelOrder: Record<LabelKind, number> = { city: 9, health: 10, feedback: 11 };
 // Board labels are painted at this texture resolution per world-space tile.
 const labelPixelsPerTile = 246;
-const labelFontSize = { city: 36, industry: 30, health: boardNumberFontSize };
+const labelFontSize = { city: 36, health: boardNumberFontSize };
 const ignoreLabelRaycast = () => {};
 
 // Keep the fine strokes of small labels while still filtering minified
@@ -487,7 +487,7 @@ function paintLabel(
   const canvas = texture.image as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   const size = kind === "feedback" ? style.size * 2 : labelFontSize[kind];
-  const font = kind === "industry" || (kind === "health" && !heroName) ? `700 ${size}px Arial, sans-serif` : `600 ${size}px ${style.font}`;
+  const font = kind === "health" && !heroName ? `700 ${size}px Arial, sans-serif` : `600 ${size}px ${style.font}`;
   ctx.font = font;
   // Glyph bounds are relative to the active baseline. Measure with the drawing baseline.
   ctx.textBaseline = "alphabetic";
@@ -495,8 +495,8 @@ function paintLabel(
   const padding = kind === "city" ? 22 : kind === "health" ? 16 : 18;
   const nameWidth = heroName ? Math.ceil(ctx.measureText(heroName).width) + 14 : 0;
   const markWidth = cityMarkWidth(cityMark);
-  const titleWidth = kind === "industry" ? 42 : Math.ceil(metrics.width) + padding + nameWidth + markWidth;
-  const titleHeight = kind === "industry" ? 42 : size + (kind === "city" ? 8 : 16);
+  const titleWidth = Math.ceil(metrics.width) + padding + nameWidth + markWidth;
+  const titleHeight = size + (kind === "city" ? 8 : 16);
   const detailRow = cityDetails && measureCityDetails(ctx, cityDetails, style.font);
   const titleInset = detailRow?.titleInset ?? 0;
   const width = Math.ceil(Math.max(titleWidth + titleInset, detailRow?.width ?? 0));
@@ -507,15 +507,7 @@ function paintLabel(
     canvas.width = width;
     canvas.height = height;
   } else ctx.clearRect(0, 0, width, height);
-  if (kind === "industry") {
-    ctx.beginPath();
-    ctx.roundRect(1.5, 1.5, width - 3, height - 3, 7);
-    ctx.fillStyle = "#fff6d9";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#344e42";
-    ctx.stroke();
-  } else if (heroName) {
+  if (heroName) {
     ctx.beginPath();
     ctx.roundRect(1.5, 1.5, width - 3, height - 3, 12);
     ctx.fillStyle = "#102c24f2";
@@ -887,7 +879,7 @@ const TileView = memo(function TileView({
   occupied,
   city,
   siegeStart,
-  tier,
+  roadTier,
   change,
   issuedAt,
   hovered,
@@ -916,7 +908,7 @@ const TileView = memo(function TileView({
   occupied: boolean;
   city?: City;
   siegeStart?: number;
-  tier: number;
+  roadTier: RoadVisualTier;
   change?: StructureChange;
   issuedAt: number;
   hovered: boolean;
@@ -950,7 +942,7 @@ const TileView = memo(function TileView({
   };
   const industryLevel = explored ? getIndustryLevel(game, tile) : undefined;
   const scenery = explored && renderTileScenery({
-    game, tile, occupied, city, roadTier: tier, tier: facilityTier(tier, industryLevel), knownTiles, simple, checkResourceAvailability,
+    game, tile, occupied, city, roadTier, tier: facilityTier(roadTier, industryLevel), knownTiles, simple, checkResourceAvailability,
     showResourceHints: showResourceHints && !dimmed, openField, change, pressAt, issuedAt,
     surfaceY: surface + terrainCapOffset, reducedMotion,
   });
@@ -968,11 +960,6 @@ const TileView = memo(function TileView({
               {scenery}
             </CitySiegeScenery> : scenery}
           </OutsideSight.Provider>
-          {showCityNames && industryLevel !== undefined && (
-            <Label kind="industry" text={String(industryLevel)} color="#153e33"
-              opacity={dimmed ? .64 : 1} minimumTextPixels={10}
-              plate={plate ?? industryPlate(tile, occupied)} position={[0,0,0]} />
-          )}
           {showCityNames && city?.name && (
             <Label
               kind="city"
@@ -1501,7 +1488,7 @@ function World({
     game.units.filter((unit) => targets.has(unit.id) && (preview || isUnitVisible(game, unit, 0, visible)))
       .map((unit) => unit.y * game.options.size + unit.x),
   ), [game, targets, preview, visible]);
-  const buildingTiers = useMemo(() => buildTileTiers(game.cities, game.tiles.length), [game.cities, game.tiles.length]);
+  const roadTiers = useMemo(() => buildTileTiers(game.cities, game.tiles.length), [game.cities, game.tiles.length]);
   const cuts = useMemo(() => preview ? undefined : roadCuts(game), [game, preview]);
   const cityById = useMemo(
     () => new Map(game.cities.map((city) => [city.id, city])),
@@ -1783,7 +1770,7 @@ function World({
               reducedMotion={reducedMotion}
               showCityNames={!observing && (!preview || !!editor)}
               showCityDetails={showCityDetails}
-              plate={tile.cityId ? plates?.cities.get(tile.id) : plates?.industries.get(tile.id)}
+              plate={plates?.cities.get(tile.id)}
               occupied={occupied.has(tile.id)}
               cityAnchor={tile.cityId ? cityNameplateAnchor(tile, game.options.size, occupied) : undefined}
               editor={!!editor}
@@ -1793,7 +1780,7 @@ function World({
               city={tile.cityId ? cityById.get(tile.cityId) : undefined}
               cuts={tile.cityId ? cuts : undefined}
               siegeStart={tile.cityId ? siegeStarts.get(tile.cityId) : undefined}
-              tier={buildingTiers[tile.id]}
+              roadTier={roadTiers[tile.id] as RoadVisualTier}
               change={playingStep?.structures.get(tile.id)}
               issuedAt={combat.issuedAt}
               hovered={!observing && cursorTile == null && !previewingSwap && hoveredTile === tile.id}

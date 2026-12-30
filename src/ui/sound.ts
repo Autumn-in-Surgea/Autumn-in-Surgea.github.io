@@ -87,26 +87,99 @@ export function renderCue(bus: AudioNode, samples: AudioBuffer | undefined, cue:
   }
 }
 
-let engine: { context: AudioContext; mix: GainNode; samples?: AudioBuffer } | undefined;
+type Engine = { context: AudioContext; mix: GainNode; stalledAt?: number };
+let engine: Engine | undefined;
+let samples: AudioBuffer | undefined;
+let probe: ReturnType<typeof setTimeout> | undefined;
 let muted = false, haptics = true, level = .7;
 let last = -Infinity, lastObserver = -Infinity, lastHaptic = -Infinity;
 
 function applyVolume() {
-  if (!engine) return;
+  if (!engine || engine.context.state === "closed") return;
   const { context, mix } = engine;
   mix.gain.setTargetAtTime(muted || document.hidden ? 0 : level, context.currentTime, .009);
+}
+
+function stopProbe() {
+  clearTimeout(probe);
+  probe = undefined;
+}
+
+function releaseEngine() {
+  stopProbe();
+  if (!engine) return;
+  const { context } = engine;
+  engine = undefined;
+  context.onstatechange = null;
+  if (context.state !== "closed") void context.close().catch(() => {});
+}
+
+function resume(context: AudioContext) {
+  // WebKit also reports "interrupted" for calls and audio route changes.
+  if (engine?.context !== context || muted || document.hidden ||
+      context.state === "running" || context.state === "closed") return;
+  void context.resume().catch(() => {}); // retry from the next trusted gesture
+}
+
+// Some iOS sessions return from the background as "running" with a frozen
+// audio clock. Check only after activity, at most twice, never poll at idle.
+function checkClock(current: Engine, retried = false) {
+  const { context } = current;
+  if (probe !== undefined || !document.documentElement.hasAttribute("data-ios")) return;
+  const start = context.currentTime;
+  probe = setTimeout(() => {
+    probe = undefined;
+    if (engine !== current || muted || document.hidden || context.currentTime !== start ||
+        context.state === "closed" || String(context.state) === "interrupted") return;
+    if (retried) {
+      current.stalledAt = start;
+      return;
+    }
+    if (context.state === "running") {
+      void context.suspend().then(() => resume(context)).catch(() => {});
+    } else resume(context);
+    checkClock(current, true);
+  }, 350);
+}
+
+function restoreSound() {
+  applyVolume();
+  if (muted || document.hidden) return stopProbe();
+  if (!engine || engine.context.state === "closed") return;
+  resume(engine.context);
+  checkClock(engine);
+}
+
+export function bindSoundLifecycle() {
+  window.addEventListener("keydown", warmSound, true);
+  // Touch end can authorize audio when pointer down could not.
+  window.addEventListener("touchend", warmSound, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", restoreSound);
+  window.addEventListener("pageshow", restoreSound);
+  window.addEventListener("focus", restoreSound);
+  return () => {
+    releaseEngine();
+    window.removeEventListener("keydown", warmSound, { capture: true });
+    window.removeEventListener("touchend", warmSound, { capture: true });
+    document.removeEventListener("visibilitychange", restoreSound);
+    window.removeEventListener("pageshow", restoreSound);
+    window.removeEventListener("focus", restoreSound);
+  };
 }
 
 export function configureSound(settings: { sound: boolean; volume: number; haptics: boolean }) {
   muted = !settings.sound || settings.volume === 0;
   level = Math.pow(settings.volume / 100, 1.3) * .94;
   haptics = settings.haptics;
-  applyVolume();
+  restoreSound();
 }
 
 export function warmSound() {
   if (muted || document.hidden) return;
   try {
+    if (engine && (engine.context.state === "closed" || engine.stalledAt === engine.context.currentTime)) {
+      releaseEngine();
+    }
     if (!engine) {
       const context = new AudioContext({ latencyHint: "interactive" });
       const mix = context.createGain(), limiter = context.createDynamicsCompressor();
@@ -118,12 +191,15 @@ export function warmSound() {
       mix.gain.value = level;
       mix.connect(limiter).connect(context.destination);
       engine = { context, mix };
-      document.addEventListener("visibilitychange", applyVolume);
-      void fetch(sheet).then(r => r.arrayBuffer()).then(data => context.decodeAudioData(data))
-        .then(samples => { if (engine?.context === context) engine.samples = samples; })
+      context.onstatechange = () => {
+        if (engine?.context === context) restoreSound();
+      };
+      if (!samples) void fetch(sheet).then(r => r.arrayBuffer()).then(data => context.decodeAudioData(data))
+        .then(decoded => { samples = decoded; })
         .catch(() => {}); // retain the short resonances on a decoding failure
     }
-    if (engine.context.state === "suspended") void engine.context.resume().catch(() => {});
+    resume(engine.context);
+    checkClock(engine);
   } catch { /* audio is optional on restricted devices */ }
 }
 
@@ -143,7 +219,8 @@ export function playSound(cue: Cue, observer = false, delay = 0, pan = 0) {
   if (!engine && navigator.userActivation?.hasBeenActive === false) return;
   warmSound();
   if (!engine) return;
-  const { context, mix, samples } = engine;
+  const { context, mix } = engine;
+  if (context.state !== "running") return;
   // Spatial cues are subtle and only use a witnessed position.
   const gain = context.createGain();
   gain.gain.value = observer ? .46 : 1;
@@ -193,8 +270,8 @@ export function actionCue(action: Action, game: GameState): Cue {
     case "UPGRADE_NAVAL": return "sail";
     case "BUILD": return action.building === "port" ? "sail" : "build";
     case "ROAD": return "road";
-    case "CLEAR_FOREST": case "GROW_FOREST": case "BURN_FOREST": return "forest";
-    case "DESTROY": case "DISBAND": case "CANCEL_NAVAL_UPGRADE": case "CANCEL_TRAINING": return "cancel";
+    case "GROW_FOREST": case "BURN_FOREST": return "forest";
+    case "DESTROY": case "REMOVE_ROAD": case "DISBAND": case "CANCEL_NAVAL_UPGRADE": case "CANCEL_TRAINING": return "cancel";
     case "INFILTRATE": case "CONVERT": return "spy";
     case "HEAL": case "HEAL_OTHERS": return "heal";
     case "CAPTURE": return "capture";

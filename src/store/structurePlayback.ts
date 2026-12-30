@@ -1,12 +1,12 @@
 import { getVisibleResource } from "../game/rules/engine";
 import { getIndustryLevel } from "../game/rules/cityEconomy";
 import type { City, GameState, Tile } from "../game/types";
-import { cityStage, buildingVisualTier, facilityTier, type BuildingVisualTier } from "../scene/buildingVisualTier";
+import { cityStage, roadVisualTier, facilityTier, type BuildingVisualTier, type RoadVisualTier } from "../scene/buildingVisualTier";
 
 export function buildTileTiers(cities: readonly City[], tileCount: number): Uint8Array {
   const tiers = new Uint8Array(tileCount).fill(1);
   for (const city of cities) {
-    const tier = buildingVisualTier(city.level);
+    const tier = roadVisualTier(city.level);
     for (const id of city.territory) tiers[id] = tier;
   }
   return tiers;
@@ -22,7 +22,7 @@ export interface StructureChange {
   previousGame: GameState;
   previousCity?: City;
   previousTier: BuildingVisualTier;
-  previousRoadTier: BuildingVisualTier;
+  previousRoadTier: RoadVisualTier;
   previousExplored: ReadonlySet<number>;
   delay: number;
 }
@@ -107,7 +107,7 @@ export function planStructurePlayback(before: GameState, after: GameState) {
     // Let the revealing fog start to lift before a newly discovered skyline comes up.
     const delay = discovered ? 0.19 : 0;
     structures.set(id, { scenery, road, previousGame: before, previousCity: oldCity,
-      previousTier, previousRoadTier: oldTiers[id] as BuildingVisualTier, previousExplored: wasExplored, delay });
+      previousTier, previousRoadTier: oldTiers[id] as RoadVisualTier, previousExplored: wasExplored, delay });
     structureDuration = Math.max(structureDuration,
       delay + Math.max(exchangeDuration(scenery), exchangeDuration(road) / roadPlaybackRate));
   }

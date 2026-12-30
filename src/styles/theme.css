@@ -1,0 +1,90 @@
+/* The board, flags and illustrations retain their own palettes. These inks
+   apply to the paper, chrome and text around them, including portal dialogs. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --chrome-deep: #101d22;
+  --chrome-ink: #192c31;
+  --chrome-raised: #23564e;
+  --chrome-hover: #284544;
+  --chrome-brass: #b08f59;
+  --chrome-gilt: #8bd8bc;
+  --chrome-rule: #385153;
+  --menu-ink: #f2efdf;
+  --menu-muted: #b1c5bf;
+  --menu-brass: #edc887;
+  --menu-edge: #405655;
+  --menu-field: #15262b;
+  --menu-panel: #1c3235;
+  --menu-hover: #294646;
+  --menu-inset: #dbb87329;
+  --menu-button: linear-gradient(165deg, #294448, #1b3035);
+  --menu-selected: linear-gradient(155deg, #247768, #174e48);
+  --frame-shadow: 0 14px 40px #030c0e66, 0 2px 5px #030c0e33, inset 0 1px #e2ffef12;
+  --jade: #8cd8ba;
+  --rust: #ff9a87;
+  accent-color: var(--jade);
+  scrollbar-color: #4d6e6b var(--chrome-deep);
+}
+
+:root[data-theme="dark"] :focus-visible { outline-color: var(--gold); }
+:root[data-theme="dark"] .menu-page {
+  background: #0410168f;
+}
+:root[data-theme="dark"] .menu-page::before {
+  background: var(--menu-field);
+  box-shadow: 0 0 0 1px #c8a96c, 0 0 0 3px #14272b, 0 0 0 4px #967a4f,
+    0 18px 55px #020b0da6;
+}
+:root[data-theme="dark"] .menu-page-header {
+  background: var(--grain), linear-gradient(112deg, #123337, #20514b 48%, #123337);
+  border-color: #a58a56;
+  box-shadow: inset 0 1px #fff5cb2b;
+}
+:root[data-theme="dark"] .menu-page-scroll { scrollbar-color: #947d55 transparent; }
+:root[data-theme="dark"] .menu-page-content {
+  background: var(--grain), linear-gradient(155deg, var(--chrome-ink), var(--menu-field));
+}
+:root[data-theme="dark"] .menu-page-footer {
+  border-color: #6f684c;
+  background: linear-gradient(#20373b, #1a2d32);
+  box-shadow: 0 -3px 12px #0002;
+}
+:root[data-theme="dark"] .primary { border-color: #448a78; }
+:root[data-theme="dark"] .menu-page :is(.secondary, .pwa-button) {
+  box-shadow: inset 0 1px #ecfff01c, 0 2px 3px #07101438;
+}
+:root[data-theme="dark"] .menu-page .secondary {
+  border-color: #837659;
+  background: var(--menu-button);
+}
+:root[data-theme="dark"] .menu-page .secondary:enabled:hover {
+  background: var(--menu-hover);
+  border-color: var(--chrome-brass);
+}
+:root[data-theme="dark"] .menu-page .setting-row:hover { background: var(--menu-hover); }
+:root[data-theme="dark"] .toggle {
+  background: #405457;
+  box-shadow: inset 0 0 0 1px #63817f, inset 0 2px 4px #0003;
+}
+:root[data-theme="dark"] .toggle.on {
+  background: #167865;
+  box-shadow: inset 0 0 0 1px #62baa0, inset 0 2px 4px #073a34;
+}
+:root[data-theme="dark"] kbd:not(.page-key,.page-pad) {
+  color: #edd8b0;
+  border-color: #856f4c;
+}
+:root[data-theme="dark"] .empty-ledger svg {
+  background: var(--menu-panel);
+  box-shadow: 0 0 0 5px var(--menu-field), 0 0 0 6px #d1b06c66;
+}
+:root[data-theme="dark"] :is(.view-controls,.toast) {
+  background: #182f33fa;
+  border-color: #967d53;
+  box-shadow: var(--frame-shadow);
+}
+:root[data-theme="dark"] .app .page-loading {
+  background: linear-gradient(#0f2129ba,#101d22f7),url("../assets/autumn-harbour.webp") center/cover;
+}
+:root[data-theme="dark"] .loading-rose { color: var(--gold); --dial-paper: #335454; }
+:root[data-theme="dark"] :is(.fatal pre,.scene-error) { color: var(--rust); }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, getIncomeBreakdown, updateVisibility } from "../../src/game";
 import { planOverview } from "../../src/scene/Overview";
-import { actionCue, observedCue } from "../../src/ui/sound";
+import { actionCue, cannonLaunches, observedCue } from "../../src/ui/sound";
+import { planCombat } from "../../src/scene/combatMotion";
 import { observeMoves } from "../../src/workers/visibleMove";
 import { rememberActionPlayback } from "../../src/workers/combatEvents";
 import { observedActionTile } from "../../src/store/actionPlayback";
@@ -9,6 +10,54 @@ import { planStructurePlayback } from "../../src/store/structurePlayback";
 import { addUnit, battlefield } from "./helpers";
 
 describe("远景和操作反馈", () => {
+  it.each(["catapult", "bomber", "giant", "juggernaut"] as const)("为 %s 的开炮和可见回放使用同一炮声", type => {
+    const before = battlefield();
+    before.currentPlayer = 1;
+    const attacker = addUnit(before, 1, type, 4, 4);
+    if (type === "bomber" || type === "juggernaut") before.tiles[52].terrain = "shallow";
+    const target = addUnit(before, 0, "warrior", 5, 4);
+    const action = { type: "ATTACK", unitId: attacker.id, targetId: target.id } as const;
+    expect(actionCue(action, before)).toBe("cannon");
+    const { ok, state: after } = applyAction(before, action);
+    expect(ok).toBe(true);
+    const step = { id: 1, focusTile: 53, previousGame: before, ...planStructurePlayback(before, after) };
+    expect(observedCue(step, after)).toBe("cannon");
+    const strikes = planCombat(before, after);
+    expect(cannonLaunches(before, after, strikes)).toEqual([strikes[0].launch]);
+    rememberActionPlayback(before, after, [], [], false);
+    expect(observedCue(step, after)).toBeNull();
+    expect(cannonLaunches(before, after, strikes)).toEqual([]);
+  });
+
+  it("步兵进攻用原音效，装甲反击在第二次出手时开炮", () => {
+    const before = battlefield();
+    const attacker = addUnit(before, 0, "warrior", 4, 4);
+    const tank = addUnit(before, 1, "giant", 5, 4);
+    const action = { type: "ATTACK", unitId: attacker.id, targetId: tank.id } as const;
+    expect(actionCue(action, before)).toBe("attack");
+    const { state: after } = applyAction(before, action);
+    const strikes = planCombat(before, after);
+    expect(strikes).toHaveLength(2);
+    expect(cannonLaunches(before, after, strikes)).toEqual([strikes[1].launch]);
+  });
+
+  it("炮舰溅射和无畏舰移动齐射每轮各响一次", () => {
+    for (const type of ["bomber", "juggernaut"] as const) {
+      const before = battlefield();
+      const ship = addUnit(before, 0, type, 3, 3);
+      before.tiles[39].terrain = before.tiles[40].terrain = "shallow";
+      const a = addUnit(before, 1, "warrior", 5, 3);
+      addUnit(before, 1, "warrior", 5, 4);
+      const { ok, state: after } = applyAction(before, type === "bomber"
+        ? { type: "ATTACK", unitId: ship.id, targetId: a.id }
+        : { type: "MOVE", unitId: ship.id, to: 40 });
+      expect(ok).toBe(true);
+      const strikes = planCombat(before, after);
+      expect(strikes).toHaveLength(2);
+      expect(cannonLaunches(before, after, strikes)).toEqual([strikes[0].launch]);
+    }
+  });
+
   it("大图仅合批已勘测且静止的物产，单位、道路、城镇和动画保留详细表现", () => {
     const game = battlefield();
     for (const id of [3,4,5,6,7,8]) {
@@ -55,7 +104,7 @@ describe("远景和操作反馈", () => {
     expect(actionCue(move, before)).toBe("ride");
     before.tiles[8].terrain = "shallow";
     expect(actionCue({ ...move, to: 8 }, before)).toBe("sail");
-    expect(actionCue({ type: "ATTACK", unitId: gun.id, targetId: rider.id }, before)).toBe("volley");
+    expect(actionCue({ type: "ATTACK", unitId: gun.id, targetId: rider.id }, before)).toBe("cannon");
     const result = applyAction(before, move);
     expect(result.ok).toBe(true);
     const after = result.state;

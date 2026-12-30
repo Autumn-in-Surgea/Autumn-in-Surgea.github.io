@@ -151,7 +151,9 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
     if (!command(action)) { playSound("deny"); return; }
     const after = useGameStore.getState().game!;
     const effects = freshPlaybackEvents(game, after);
-    playSound(actionCue(action, game));
+    const cue = actionCue(action, game);
+    // The board plays cannon shots at launch, including counters and broadsides.
+    if (cue !== "cannon") playSound(cue);
     if (effects.some(e => e.type === "death")) playSound("loss", false, .21);
     else if (effects.some(e => e.type === "upgrade") && action.type !== "CITY_REWARD")
       playSound("level", false, .23);
@@ -283,7 +285,7 @@ export default function GameScreen({ game, reducedMotion, dismissedResult, onDis
     if (!playbackStep || playbackStep.focusTile === null || heard.current === playbackStep.id) return;
     heard.current = playbackStep.id;
     const cue = observedCue(playbackStep, game);
-    if (cue) playSound(cue, true);
+    if (cue && cue !== "cannon") playSound(cue, true);
   }, [game, playbackStep]);
   useEffect(() => {
     if (presentedResult && game.status === "finished") playSound(game.winner === 0 ? "victory" : "defeat");

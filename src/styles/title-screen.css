@@ -264,3 +264,76 @@
   .menu-footer .pwa-controls {row-gap:0}
   .menu-footer .pwa-button {min-height:40px; padding-inline:3px}
 }
+
+/* Tint the harbour below the lettering and enamel artwork. Keep the warm
+   band of light on the water clear of the menu's reading area. */
+:root[data-theme="dark"] .app.is-menu {
+  background-image:
+    radial-gradient(ellipse 52% 47% at 80% 50%, #edc894, #9aa9a6 49%, #597798),
+    url("../assets/autumn-harbour.webp");
+  background-blend-mode: multiply, normal;
+}
+:root[data-theme="dark"] .menu-shell {
+  background:
+    radial-gradient(ellipse 42% 78% at 13% 51%, #193a3a 4%, #142f33dc 48%, transparent),
+    linear-gradient(90deg, #0a1b20 2%, #10232bf0 22%, #101e29b5 38%, transparent 65%),
+    linear-gradient(#0d233975, transparent 48%, #10232e1f 65%, #081920a8);
+}
+:root[data-theme="dark"] .menu-shell::after {
+  --tick: linear-gradient(#e3c486, #b58a54);
+  box-shadow: inset 0 0 0 1px #d2b47566;
+}
+:root[data-theme="dark"] .menu-copy h1 {
+  color: #fff6de;
+  text-shadow: 0 2px #835e3399, 0 5px 15px #061819b3;
+}
+:root[data-theme="dark"] .menu-copy h1 > span { color: var(--gold); text-shadow: 0 1px 3px #071518; }
+:root[data-theme="dark"] .harbour-display {
+  color: var(--menu-ink);
+  background: var(--menu-button);
+  border-color: var(--chrome-brass);
+  box-shadow: inset 0 0 0 3px #172d30, inset 0 0 0 4px #b89c676b, 0 2px 5px #07171c66;
+}
+:root[data-theme="dark"] .harbour-display:hover { color: var(--gold); background: var(--menu-hover); }
+:root[data-theme="dark"] .display-error { color: var(--rust); background: var(--menu-field); }
+:root[data-theme="dark"] .menu-major {
+  color: var(--menu-ink);
+  border-color: #96805b;
+  background: var(--grain), linear-gradient(115deg, #2a4447, #1a3036);
+  box-shadow: 0 2px #0a171a, 0 5px 12px #04161945;
+}
+:root[data-theme="dark"] .menu-major::before { border-color: #d1b37554; }
+:root[data-theme="dark"] .menu-major:first-child {
+  color: #fff9e9;
+  border-color: #d0ac67;
+  background: var(--grain), linear-gradient(115deg, #277767, #12514e);
+  box-shadow: 0 2px #574f37, 0 6px 14px #04161952, inset 0 1px #fff9dd40;
+}
+:root[data-theme="dark"] .menu-major:first-child::before { border-color: #f0cc7bb0; }
+:root[data-theme="dark"] .menu-major > :last-child { color: var(--gold); }
+:root[data-theme="dark"] .menu-minor { color: var(--menu-ink); text-shadow: 0 1px 3px #061719; }
+:root[data-theme="dark"] .menu-minor svg { filter: drop-shadow(0 2px 2px #07171c99); }
+:root[data-theme="dark"] .menu-minor:hover { color: var(--gold); }
+:root[data-theme="dark"] .menu-footer { color: var(--menu-muted); }
+:root[data-theme="dark"] .menu-footer :is(.edition,.harbour-pad) { background: #0c2024db; }
+:root[data-theme="dark"] .menu-tools { background: var(--grain), var(--menu-panel); }
+:root[data-theme="dark"] .menu-tools::backdrop { background: #06141994; }
+:root[data-theme="dark"] .menu-tools div > button { background: var(--menu-button); border-color: var(--chrome-rule); }
+:root[data-theme="dark"] .menu-tools div > button:hover { background: var(--menu-hover); border-color: var(--chrome-brass); }
+:root[data-theme="dark"] .about-scene {
+  background-image: linear-gradient(0deg, var(--chrome-ink), #11292d4d 78%), url(../assets/autumn-harbour.webp);
+}
+:root[data-theme="dark"] .about-body a { color: var(--jade); }
+@media (max-aspect-ratio: 1/1) {
+  :root[data-theme="dark"] .menu-shell {
+    --harbour-fade: 51%;
+    background: linear-gradient(0deg, #101d22 1%, #183537 37%, #11292ef2 var(--harbour-fade),
+      #0e222a36 calc(var(--harbour-fade) + 22%), #10213459);
+  }
+  :root[data-theme="dark"] .menu-shell:has(.menu-resume) { --harbour-fade: clamp(54%, 455px, 69%); }
+}
+@media (orientation: landscape) and (max-height: 565px) {
+  :root[data-theme="dark"] .menu-shell {
+    background: linear-gradient(90deg, #122d31 2%, #132d31eb 35%, #10232d40 68%, #0e202d38);
+  }
+}

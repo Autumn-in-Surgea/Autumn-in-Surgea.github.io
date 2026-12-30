@@ -664,3 +664,47 @@ button.hud-stat:hover:not(.hud-round,:disabled), .hud-selection-close:hover,
   .hud-selection-details[data-unit] .selection-detail-grid > div { gap: 2px; padding-inline-end: 2px; }
   .hud-selection-details[data-unit] dd { font-size: 12px; }
 }
+
+:root[data-theme="dark"] .app.is-playing {
+  --hud-rule: #58716d;
+  --hud-ink: var(--menu-ink);
+  --hud-muted: var(--menu-muted);
+  --hud-icon: var(--jade);
+  --hud-panel: linear-gradient(160deg, #21393d, #13272c);
+  --hud-edge: 1px solid #9a8155;
+  --hud-lift: inset 0 1px #c3ebdb29, 0 1px #4d4935, 0 2px #142326, 0 5px 16px #08161647;
+}
+:root[data-theme="dark"] .hud-stat + .hud-stat::before { background: var(--hud-rule); }
+:root[data-theme="dark"] :is(.hud-stat-label, .hud-orders > button:disabled, .hud-statbar .story-tracker small) {
+  color: var(--hud-muted);
+}
+:root[data-theme="dark"] :is(.hud-stat .hud-yield, .hud-statbar .story-tracker b, .hud-combat-side) {
+  color: var(--jade);
+}
+:root[data-theme="dark"] :is(.hud-stars .hud-yield[data-negative="true"], .hud-statbar .story-tracker[data-ready="true"] b,
+.hud-order-unavailable, .hud-order-warning .hud-selection-empty, .hud-combat-side[data-enemy="true"]) { color: var(--rust); }
+:root[data-theme="dark"] .hud-orders > button[aria-pressed="true"] {
+  color: var(--jade);
+  background: #254b46;
+  box-shadow: inset 0 -3px #7bc0a9;
+}
+:root[data-theme="dark"] :is(button.hud-stat:hover:not(.hud-round,:disabled), .hud-selection-close:hover,
+.hud-orders > button:hover:not(:disabled,[aria-pressed="true"]), .hud-statbar :is(.story-tracker, .hud-settings):hover,
+.hud-selection-inner .hud-action:not(:disabled,[data-variant="accent"]):is(:hover,:focus-visible)) {
+  background: var(--menu-hover);
+}
+:root[data-theme="dark"] .hud-selection-inner {
+  background-image: linear-gradient(100deg, #2b4948, #223f40 80%, #284746);
+}
+:root[data-theme="dark"] .hud-selection-inner .hud-action.hud-destructive {
+  --hud-icon: var(--rust);
+  color: var(--rust);
+}
+:root[data-theme="dark"] .hud-selection-actions :is(.hud-action-badge, .hud-action-secondary),
+:root[data-theme="dark"] .hud-order-preview small { color: var(--gold); }
+:root[data-theme="dark"] .hud-order-preview dl { background: var(--chrome-deep); }
+:root[data-theme="dark"] .hud-feedback { color: var(--hud-ink); }
+:root[data-theme="dark"] .hud-rail-arrow:enabled { background: #3d4339; color: var(--gold); }
+:root[data-theme="dark"] .hud-rail-arrow:hover:enabled { background: #55553f; }
+:root[data-theme="dark"] .hud-combat-meter { background: var(--chrome-deep); }
+:root[data-theme="dark"] .hud-combat-meter i:first-child { background: var(--jade); }

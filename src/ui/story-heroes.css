@@ -75,6 +75,12 @@
   object-fit: contain;
   filter: drop-shadow(5px 8px 8px #09162735);
 }
+:root[data-theme="dark"] .hero-portrait {
+  background:
+    radial-gradient(ellipse at 50% 89%, #06121880, transparent 35%),
+    radial-gradient(ellipse at 50% 37%, #ffe5a93d, transparent 69%),
+    linear-gradient(165deg, color-mix(in srgb, var(--hero-color) 23%, var(--menu-panel)), var(--menu-field));
+}
 .portrait-orbit {
   position: absolute;
   width: 84%;

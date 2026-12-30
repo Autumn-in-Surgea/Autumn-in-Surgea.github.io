@@ -53,6 +53,7 @@ import type { BoardEditorMode, BoardEditorPointer } from "./boardGestures";
 import type { City, GameEvent, GameState, Tile } from "../game/types";
 import { getCityStats, getUnitsWithAvailableActions, getVisibleResource, isUnitVisible } from "../game";
 import { PlaybackContext, useBoardClock, usePlaybackClock } from "./playbackClock";
+import { cannonLaunches, playSound } from "../ui/sound";
 import { ShotEffect, projectileName } from "./ShotEffect";
 import { carryStrikes, collapseDuration, hitFeedbackDuration, planEncounter } from "./combatMotion";
 import type { CombatFrame, Strike } from "./combatMotion";
@@ -1610,7 +1611,8 @@ function World({
           appearanceDuration = Math.max(appearanceDuration, unitAppearDuration(!old));
       }
     }
-    return { ...encounter, issuedAt, appearanceDuration };
+    const launches = cannonLaunches(before, game, encounter.strikes);
+    return { ...encounter, issuedAt, appearanceDuration, launches };
   }, [game, playback, preview]);
   const siegeStarts = useMemo(() => {
     const starts = new Map<string, number>();
@@ -1623,7 +1625,7 @@ function World({
     if (feedbackEnd.current.game !== game || time > feedbackEnd.current.time)
       feedbackEnd.current = { game, time };
   }, [game]);
-  const playbackDeadline = useRef<{ id: number; end: number; pause: number } | null>(null);
+  const playbackDeadline = useRef<{ id: number; end: number; pause: number; nextCannon: number } | null>(null);
   useLayoutEffect(() => {
     if (!playingStep) {
       playbackDeadline.current = null;
@@ -1645,11 +1647,22 @@ function World({
       if (replay) seconds = Math.max(seconds, populationFlightSeconds(game));
     }
     // A separate pause gives each replayed action a beat, even for an instant change.
-    playbackDeadline.current = { id, end: combat.issuedAt + seconds * 1000, pause: replay && !reducedMotion ? 64 : 0 };
+    playbackDeadline.current = {
+      id, end: combat.issuedAt + seconds * 1000, pause: replay && !reducedMotion ? 64 : 0,
+      nextCannon: playbackDeadline.current?.id === id ? playbackDeadline.current.nextCannon : 0,
+    };
   }, [combat, game, playingStep, reducedMotion, replay, siegeStarts]);
   useFrame(() => {
     const deadline = playbackDeadline.current;
     if (!deadline) return;
+    if (!preview && deadline.nextCannon < combat.launches.length) {
+      const elapsed = reducedMotion ? Infinity : (playback.time - combat.issuedAt) / 1000;
+      // Coalesce simultaneous shots, including instant reduced-motion exchanges.
+      const first = deadline.nextCannon;
+      while (deadline.nextCannon < combat.launches.length && combat.launches[deadline.nextCannon] <= elapsed)
+        deadline.nextCannon++;
+      if (first !== deadline.nextCannon) playSound("cannon", !!replay);
+    }
     const end = deadline.pause && feedbackEnd.current.game === game
       ? Math.max(deadline.end, feedbackEnd.current.time) : deadline.end;
     if (playback.time < end + deadline.pause) return;

@@ -256,3 +256,25 @@
 
 .match-revisions { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 12px; }
 .match-revisions small { flex: 1 0 100%; color: var(--menu-muted); }
+
+:root[data-theme="dark"] :is(.match-history-save,.archive-grid) {
+  --archive-line: 1px solid var(--menu-edge);
+  --match-danger: var(--rust);
+}
+:root[data-theme="dark"] :is(.archive-filters button:not([aria-pressed=true]),.archive-record:not([aria-current])):hover {
+  background: var(--menu-hover);
+}
+:root[data-theme="dark"] .archive-chart {
+  background: var(--grain),
+    repeating-linear-gradient(#edc8870f 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(90deg, #edc8870f 0 1px, transparent 1px 26px),
+    var(--menu-field);
+  box-shadow: inset 0 0 0 1px var(--chrome-brass), inset 0 0 0 4px var(--menu-field), inset 0 0 0 5px #d7b16f54;
+}
+:root[data-theme="dark"] .menu-page .match-history-entry .match-continue.secondary {
+  background: var(--menu-selected);
+  border-color: #448a78;
+  box-shadow: inset 0 0 0 2px #e7d49c70, 0 2px 0 #0d2525;
+}
+:root[data-theme="dark"] .menu-page .match-history-entry .match-continue.secondary:hover { background: #296e62; }
+:root[data-theme="dark"] .menu-page .match-confirm .secondary[data-danger]:hover { background: #ae4634; }

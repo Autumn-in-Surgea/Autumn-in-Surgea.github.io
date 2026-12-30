@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("surgea", {
   choose: request("choose"),
   exportFile: request("exportFile"),
   fullscreen: request("fullscreen"),
+  setTheme: request("theme"),
   capture: request("capture"),
   quit: request("quit"),
   showFolder: request("showFolder"),

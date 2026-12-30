@@ -98,3 +98,9 @@
   align-content: center;
   grid-template-rows: auto minmax(0,max-content) auto;
 }
+
+:root[data-theme="dark"] :is(.account-totals, .victor) {
+  background: var(--grain), linear-gradient(110deg, var(--menu-panel), #2a403d, var(--menu-panel));
+}
+:root[data-theme="dark"] :is(.star-budget dd[data-deficit="true"], .upkeep-forecast .upkeep-warning) { color: var(--rust); }
+:root[data-theme="dark"] .results-content .ranking > [data-own="true"] { background: #76d2b51a; }

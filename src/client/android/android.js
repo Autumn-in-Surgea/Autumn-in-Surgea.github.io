@@ -28,6 +28,8 @@
     choose: () => request("choose"),
     exportFile: (name, raw) => request("export", { name }, raw),
     fullscreen: () => request("fullscreen"),
+    systemDark: () => window.SurgeaHost.systemDark(),
+    setTheme: mode => window.SurgeaHost.setTheme(mode),
     vibrate: kind => window.SurgeaHost.haptic(kind),
   });
   window.surgeaBack = () => {

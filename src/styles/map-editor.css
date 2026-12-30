@@ -308,3 +308,15 @@
 .map-editor-toolbar button {border-radius:5px}
 .map-editor-panel {box-shadow:-6px 0 12px #11373214; z-index:1}
 .map-editor-history,.map-editor-feedback {border-radius:7px; border-color:#cfb27c}
+
+:root[data-theme="dark"] .map-editor {
+  --editor-pane: var(--chrome-ink);
+  --editor-selected: var(--chrome-raised);
+}
+:root[data-theme="dark"] .map-editor-toolbar { background: var(--menu-button); }
+:root[data-theme="dark"] :is(.map-editor-header, .map-editor-history, .map-editor-feedback) {
+  border-color: var(--editor-rule);
+}
+:root[data-theme="dark"] .editor-census > button { border-bottom-color: var(--editor-edge); }
+:root[data-theme="dark"] .editor-census > button:hover { background: var(--menu-hover); }
+:root[data-theme="dark"] .editor-census svg { color: var(--gold); }

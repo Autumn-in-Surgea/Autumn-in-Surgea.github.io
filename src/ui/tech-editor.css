@@ -119,3 +119,16 @@
 .draft-bar { background:#fcf6e8; border-color:#d2bd8e; border-radius:6px }
 .draft-tools button,.draft-tools select,.draft-bar button {border-radius:5px}
 .draft-tools button:hover,.draft-bar button:hover {background:#e2ede6}
+
+:root[data-theme="dark"] .menu-page .tech-viewport:has(.draft-center) {
+  background: var(--grain), radial-gradient(ellipse at center, var(--menu-panel), var(--chrome-deep));
+  border-color: var(--line);
+}
+:root[data-theme="dark"] .menu-page .radial-tech.draft-point {
+  border-color: var(--chrome-brass);
+  box-shadow: inset 0 1px #ffffff12, 0 3px 5px #06141955;
+}
+:root[data-theme="dark"] .draft-bar { background: var(--menu-panel); border-color: var(--line); }
+:root[data-theme="dark"] :is(.draft-tools, .tech-name-editor) select { border-color: var(--line); }
+:root[data-theme="dark"] :is(.draft-tools, .draft-bar) button:hover { background: var(--menu-hover); }
+:root[data-theme="dark"] .tech-name-editor .draft-remove { color: var(--rust); }

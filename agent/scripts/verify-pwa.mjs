@@ -26,6 +26,8 @@ for (const match of worker.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g
   entries.set(match[1], match[2]);
 }
 assert.ok(entries.has("index.html"), "HTML must be available on an offline cold start");
+assert.ok(entries.has("theme-init.js") && html.includes('src="./theme-init.js"'), "Restore the theme before offline startup");
+assert.doesNotMatch(html, /src="[^"]*android\.js"/, "The Android bridge must stay in the APK");
 // Keep the menu lightweight while precaching the full board for offline play.
 assert.doesNotMatch(html, /(?:href|src)="[^"]*\/(?:three-core|three-renderer|fiber|figures|GameScreen|MapEditor|TechEditor)-[^"]+\.js"/);
 const background = html.match(/href="\.\/(assets\/autumn-harbour-[^"]+\.webp)"/)?.[1];

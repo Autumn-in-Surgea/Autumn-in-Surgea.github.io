@@ -385,3 +385,39 @@ body:not(:has(.reduce-motion)) .opening-diorama { animation: opening-land .24s e
   .new-setup .custom-opening { padding-block: 12px; }
   .custom-terrain p { font-size: 13px; line-height: 1.5; }
 }
+
+:root[data-theme="dark"] .menu-page .new-setup .scenario-tabs button:hover {
+  color: var(--menu-ink);
+  background: var(--menu-hover);
+}
+:root[data-theme="dark"] .menu-page .new-setup .scenario-tabs button[aria-pressed=true] {
+  color: var(--menu-ink);
+  box-shadow: inset 0 -2px var(--chrome-brass);
+  background: linear-gradient(transparent, #edc8871a);
+}
+:root[data-theme="dark"] .new-setup .scenario-tabs button[aria-pressed=true]::after {
+  background: var(--gold);
+  border-color: var(--chrome-ink);
+}
+:root[data-theme="dark"] .new-setup .scenario-tabs button[aria-pressed=true] svg,
+:root[data-theme="dark"] .opening-orders .setting-row > svg { color: var(--gold); }
+:root[data-theme="dark"] .menu-page .new-setup .nation-picker .civ-card {
+  --deep-ink: color-mix(in srgb, var(--civ) 22%, var(--menu-ink));
+}
+:root[data-theme="dark"] .opening-title h3 { color: color-mix(in srgb, var(--civ) 24%, var(--menu-ink)); }
+:root[data-theme="dark"] .opening-diorama { filter: drop-shadow(0 9px 6px #0714156b); }
+:root[data-theme="dark"] .new-setup .story-opening .story-faces img { border-color: var(--chrome-ink); }
+:root[data-theme="dark"] .new-setup :is(.opening-choice > div, .opening-step > div, .seed-input) {
+  border-color: var(--menu-edge);
+  background: var(--menu-field);
+}
+:root[data-theme="dark"] .new-setup .opening-step button { color: var(--jade); }
+:root[data-theme="dark"] .new-setup :is(.faction-row, .spawn-point, .generation-settings) :is(input, select) {
+  border-color: var(--menu-edge);
+}
+:root[data-theme="dark"] .new-setup input::placeholder { color: #90aaa6; }
+:root[data-theme="dark"] .custom-terrain button {
+  box-shadow: 0 0 0 3px var(--menu-field), 0 0 0 4px var(--chrome-brass);
+}
+:root[data-theme="dark"] .generation-settings input { accent-color: var(--jade); }
+:root[data-theme="dark"] .setup-error { color: var(--rust); }

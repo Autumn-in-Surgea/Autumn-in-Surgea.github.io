@@ -219,3 +219,49 @@
 @container (min-width: 220px) and (max-width: 325px) {
   .research-information { block-size: 147px; }
 }
+
+/* Freestanding details such as antlers and scales need a light stroke.
+   Retain the darker linework inside each enamel shape. */
+:root[data-theme="dark"] :is(.research-medallion, .research-information) .seal-trace { stroke: #f5d496; }
+:root[data-theme="dark"] .menu-page-content:has(> .research-information) {
+  --chart-paper: #364947;
+  --chart-rim: var(--gold);
+  --chart-ink: var(--ink);
+}
+:root[data-theme="dark"] .menu-page-content:has(> .research-information) .tech-viewport {
+  background: var(--grain), radial-gradient(ellipse at 50% 50%, #213c40, var(--chrome-deep) 98%);
+}
+:root[data-theme="dark"] .research-information { background: var(--menu-field); }
+:root[data-theme="dark"] .menu-page .tech-center.research-center { background: var(--menu-button); }
+:root[data-theme="dark"] .menu-page[data-menu-surface] .tech-connections:has(+ .research-center) line {
+  stroke: #738983;
+}
+:root[data-theme="dark"] .menu-page[data-menu-surface] .tech-connections:has(+ .research-center) line.complete {
+  stroke: var(--jade);
+}
+:root[data-theme="dark"] .menu-page[data-menu-surface] .tech-connections:has(+ .research-center) line[data-selected] {
+  stroke: var(--gold);
+}
+:root[data-theme="dark"] .research-node > span.research-medallion {
+  box-shadow: inset 0 0 0 2px #132526, inset 0 0 0 3px #d9c0825e, 0 2px 0 #826339, 0 3px 6px #060d1166;
+}
+:root[data-theme="dark"] .research-node.researched .research-medallion {
+  background: #31665b;
+  border-color: var(--jade);
+  box-shadow: inset 0 0 0 2px #163531, inset 0 0 0 3px #88ccae88, 0 2px #204d43, 0 3px 5px #05141355;
+}
+:root[data-theme="dark"] .research-node.locked .research-medallion {
+  border-color: #647b7c;
+  background: #283c40;
+  box-shadow: 0 2px #081e22;
+}
+:root[data-theme="dark"] .research-node > strong { background: var(--menu-field); }
+:root[data-theme="dark"] .research-node.locked strong { color: var(--muted); }
+:root[data-theme="dark"] .research-node > .research-state { border-color: var(--jade); }
+:root[data-theme="dark"] .research-node.locked .research-state { background: #364b4e; border-color: #809394; }
+:root[data-theme="dark"] .research-node.researchable .research-state { border-color: var(--gold); }
+:root[data-theme="dark"] .research-information .researched-dot { background: var(--jade); }
+:root[data-theme="dark"] .menu-page .research-node:is([aria-pressed=true],:focus-visible) .research-medallion {
+  outline-color: #ffb17d;
+}
+:root[data-theme="dark"] .menu-page .research-node[aria-pressed=true] strong { background: #963f23; color: #fff7dd; }

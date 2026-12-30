@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Activity, Building2, Camera, FastForward, FolderOpen, Gamepad2, Gem, Headphones, HelpCircle,
-  Home, Keyboard, Map, Monitor, Save, ScanLine, ShipWheel, Vibrate, Volume2, type LucideIcon } from "lucide-react";
+  Home, Keyboard, Map, Monitor, Moon, Save, ScanLine, ShipWheel, Sun, Vibrate, Volume2, type LucideIcon } from "lucide-react";
 import { client } from "../client/native";
 import { PwaControls } from "../pwa/PwaControls";
 import { useGameStore } from "../store/gameStore";
@@ -18,6 +18,12 @@ const sections = [
   ["device", Monitor, "系统"],
 ] as const;
 type Section = typeof sections[number][0];
+
+const themes = [
+  ["light", Sun, "浅色"],
+  ["dark", Moon, "深色"],
+  ["system", Monitor, "跟随系统"],
+] as const;
 
 function Option({ icon:Icon,title,hint,value,onChange }: {
   icon: LucideIcon; title:string; hint?:string; value:boolean; onChange:()=>void;
@@ -95,6 +101,14 @@ export default function SettingsPanel({ onClose, initial = "board", onView }: {
           </div>}
         </>}
         {tab==="sound" && <>
+          <h3 id="theme-label">界面主题</h3>
+          <div className="theme-picker" role="group" aria-labelledby="theme-label">
+            {themes.map(([theme, Icon, label]) => (
+              <button key={theme} type="button" aria-pressed={s.theme === theme} onClick={() => update({theme})}>
+                <Icon size={18} aria-hidden="true"/>{label}
+              </button>
+            ))}
+          </div>
           <h3>声音与触感</h3>
           <Option title="音效" icon={Volume2} value={s.sound} onChange={()=>update({sound:!s.sound})}/>
           <label className="effects-volume">

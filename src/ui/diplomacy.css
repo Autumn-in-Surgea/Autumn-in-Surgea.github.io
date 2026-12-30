@@ -155,3 +155,13 @@
 @container (min-width: 566px) {
   .diplomacy-row:has(.opinion) { min-height: 340px; }
 }
+
+:root[data-theme="dark"] .diplomacy-body { --favour: var(--jade); --opposition: var(--rust); }
+:root[data-theme="dark"] .foreign-roster button[aria-pressed=true] { background: #d8b4711f; }
+:root[data-theme="dark"] .diplomacy-row {
+  border-top-color: color-mix(in srgb, var(--dispatch-ink), var(--gold) 40%);
+  background: var(--grain), linear-gradient(155deg, color-mix(in srgb, var(--dispatch-ink) 13%, var(--menu-panel)), var(--menu-panel) 54%);
+  box-shadow: 0 3px 6px #05101433;
+}
+:root[data-theme="dark"] .relation-status:not([data-status="和平"], [data-status="交战"]) { color: var(--gold); }
+:root[data-theme="dark"] .opinion-track { background: var(--menu-edge); }

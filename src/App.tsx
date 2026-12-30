@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { X } from "lucide-react";
 import { Rose } from "./ui/HarbourArt";
 import { useNavigation } from "./ui/navigation";
+import { bindTheme } from "./ui/theme";
 import { client } from "./client/native";
 import { useGameStore } from "./store/gameStore";
 import { MainMenu, About, type MenuPage } from "./ui/Menu";
@@ -63,6 +64,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", cancel);
   }, [opening]);
 
+  useLayoutEffect(() => bindTheme(settings.theme), [settings.theme]);
   useLayoutEffect(() => { configureSound(settings); }, [settings]);
   useEffect(() => {
     window.addEventListener("keydown", warmSound, true);

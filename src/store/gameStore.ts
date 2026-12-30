@@ -45,6 +45,7 @@ function turnBulletin(game: GameState) {
 
 const SETTINGS_KEY = "four-shades-of-autumn.settings.v1";
 export interface Settings {
+  theme: "light" | "dark" | "system";
   sound: boolean;
   volume: number;
   haptics: boolean;
@@ -56,6 +57,7 @@ export interface Settings {
   cityDetails: "map" | "panel";
 }
 const defaultSettings: Settings = {
+  theme: "light",
   sound: true,
   volume: 72,
   haptics: true,
@@ -72,6 +74,7 @@ function readSettings(): Settings {
       localStorage.getItem(SETTINGS_KEY) || "{}",
     ) as Partial<Settings>;
     return {
+      theme: saved.theme === "system" || saved.theme === "dark" ? saved.theme : defaultSettings.theme,
       storyBriefing: saved.storyBriefing !== false,
       sound: saved.sound !== false,
       volume: typeof saved.volume === "number" && saved.volume >= 0 && saved.volume <= 100

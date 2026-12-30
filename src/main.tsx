@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles/main.css";
 import "./styles/campaign.css";
+import "./styles/theme.css";
 import { initializePwa } from "./pwa/register";
 
 if (!window.surgea) initializePwa();

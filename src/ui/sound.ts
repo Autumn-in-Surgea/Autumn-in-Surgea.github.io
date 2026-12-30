@@ -1,4 +1,5 @@
-import type { Action, GameState } from "../game/types";
+import type { Action, GameState, UnitType } from "../game/types";
+import type { Strike } from "../scene/combatMotion";
 import type { PlaybackStep } from "../store/actionPlayback";
 import { freshCombatEvents, freshPlaybackEvents, witnessedMoves } from "../workers/combatEvents";
 import { client } from "../client/native";
@@ -22,6 +23,7 @@ const layers = {
   sail: [["water", .17, .88], ["splash", .48, 1.35, 52]],
   attack: [["leaf", .47, 2.6], ["knock", .52, .72, 54], ["grit", .5, .97, 68]],
   volley: [["latch", .26, .68], ["grit", .6, .71, 54], ["knock", .46, .56, 102]],
+  cannon: [["cannon", .53], ["latch", .12, .82, 104]],
   loss: [["pop", .29, .88], ["beads", .16, 1.51, 38]],
   harvest: [["leaf", .31, 1.64], ["pop", .31, 1.18], ["pin", .34, 1.14, 85]],
   build: [["knock", .3, .92], ["key", .32, .88, 72], ["wood", .19, 1.22, 153]],
@@ -48,6 +50,7 @@ const body: Partial<Record<Cue, [number, number, number, number, number]>> = {
   click: [490, 441, .047, .025, 0], deny: [221, 144, .12, .044, 0],
   move: [330, 380, .086, .04, 125], attack: [169, 65, .21, .14, 52],
   volley: [125, 53, .3, .16, 45], loss: [616, 218, .16, .057, 7],
+  cannon: [141, 46, .39, .115, 6],
   build: [403, 493, .19, .052, 138], capture: [450, 471, .54, .069, 123],
   harvest: [823, 922, .17, .055, 88], forest: [460, 570, .16, .034, 86],
   level: [601, 812, .37, .054, 114], heal: [646, 873, .29, .041, 48],
@@ -127,10 +130,10 @@ export function warmSound() {
 export function playSound(cue: Cue, observer = false, delay = 0, pan = 0) {
   if (typeof document === "undefined" || document.hidden) return;
   const now = performance.now();
-  if (observer && (now - lastObserver < 185 || now - last < 85)) return;
+  if (observer && cue !== "cannon" && (now - lastObserver < 185 || now - last < 85)) return;
   if (!observer && now - last < 33 && ["click", "open", "close", "switch"].includes(cue)) return;
   if (!observer && haptics && client?.vibrate && now - lastHaptic > 70 && delay === 0) {
-    client.vibrate(cue === "attack" || cue === "volley" ? "impact" :
+    client.vibrate(cue === "attack" || cue === "volley" || cue === "cannon" ? "impact" :
       ["capture", "level", "research", "victory", "build"].includes(cue) ? "success" : "tap");
     lastHaptic = now;
   }
@@ -158,13 +161,34 @@ function moveCue(game: GameState, tileId: number, unitId: string): Cue {
   return game.units.find(u => u.id === unitId)?.type === "rider" ? "ride" : "move";
 }
 
+function attackCue(weapon?: UnitType): Cue {
+  switch (weapon) {
+    case "catapult": case "bomber": case "giant": case "juggernaut": return "cannon";
+    case "knight": return "volley";
+    default: return "attack";
+  }
+}
+
+// Shots use the board clock so camera travel, fast replay and retaliation
+// stay in sync. Several witnessed casualties can share one salvo.
+export function cannonLaunches(before: GameState, after: GameState, strikes: readonly Strike[]) {
+  if (!strikes.length) return [];
+  const salvos = new Map<number | string, number>();
+  for (const event of freshCombatEvents(before, after)) {
+    const hit = event.combat!;
+    if (attackCue(hit.weapon) !== "cannon") continue;
+    const strike = strikes.find(s => s.id === event.id);
+    if (!strike) continue;
+    const id = hit.kind === "stomp" ? `stomp-${event.unitId}` : hit.volleyId ?? event.id;
+    if (!salvos.has(id)) salvos.set(id, strike.launch);
+  }
+  return [...salvos.values()].sort((a, b) => a - b);
+}
+
 export function actionCue(action: Action, game: GameState): Cue {
   switch (action.type) {
     case "MOVE": return moveCue(game, action.to, action.unitId);
-    case "ATTACK": {
-      const type = game.units.find(u => u.id === action.unitId)?.type;
-      return type && ["catapult", "bomber", "giant", "knight", "juggernaut"].includes(type) ? "volley" : "attack";
-    }
+    case "ATTACK": return attackCue(game.units.find(u => u.id === action.unitId)?.type);
     case "TRAIN": case "REACTIVATE": return "recruit";
     case "UPGRADE_NAVAL": return "sail";
     case "BUILD": return action.building === "port" ? "sail" : "build";
@@ -188,7 +212,8 @@ export function actionCue(action: Action, game: GameState): Cue {
 export function observedCue(step: PlaybackStep, game: GameState): Cue | null {
   if (step.focusTile === null) return null;
   const before = step.previousGame;
-  if (freshCombatEvents(before, game).length) return "attack";
+  const hit = freshCombatEvents(before, game)[0]?.combat;
+  if (hit) return attackCue(hit.weapon);
   const effects = freshPlaybackEvents(before, game);
   if (effects.some(e => e.type === "capture")) return "capture";
   if (effects.some(e => e.type === "upgrade")) return "level";

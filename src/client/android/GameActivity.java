@@ -3,6 +3,7 @@ package io.github.autumninsurgea.game;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -28,6 +29,8 @@ public final class GameActivity extends Activity {
     private static final int IMPORT = 1, EXPORT = 2;
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private WebView board;
+    private FrameLayout frame;
+    private String theme = "light";
     private Records records;
     private int pending;
     private String exportBody;
@@ -37,22 +40,23 @@ public final class GameActivity extends Activity {
         super.onCreate(saved);
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         board = new WebView(this);
-        board.setBackgroundColor(0xfff8f7f0);
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xfff8f7f0);
+        frame = new FrameLayout(this);
         frame.addView(board);
         setContentView(frame);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
+            // The inset frame already provides a solid backdrop for both icon sets.
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setNavigationBarColor(0x00000000);
+            getWindow().setStatusBarColor(0x00000000);
             frame.setOnApplyWindowInsetsListener((v, w) -> {
                 Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(i.left, i.top, i.right, i.bottom);
                 return WindowInsets.CONSUMED;
             });
-            getWindow().getInsetsController().setSystemBarsAppearance(
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         }
+        theme = getPreferences(MODE_PRIVATE).getString("theme", "light");
+        applyTheme();
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
         WebSettings settings = board.getSettings();
@@ -68,6 +72,34 @@ public final class GameActivity extends Activity {
         board.setWebChromeClient(new WebChromeClient());
         board.addJavascriptInterface(new Bridge(), "SurgeaHost");
         board.loadUrl(HOME);
+    }
+
+    private boolean nightMode() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void applyTheme() {
+        boolean dark = theme.equals("dark") || (theme.equals("system") && nightMode());
+        int color = dark ? 0xff101d22 : 0xfff8f7f0;
+        board.setBackgroundColor(color);
+        frame.setBackgroundColor(color);
+        if (Build.VERSION.SDK_INT >= 30) {
+            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : mask, mask);
+        } else {
+            getWindow().setStatusBarColor(color);
+            getWindow().setNavigationBarColor(color);
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags = board.getSystemUiVisibility();
+            board.setSystemUiVisibility(dark ? flags & ~mask : flags | mask);
+        }
+    }
+
+    @Override public void onConfigurationChanged(Configuration next) {
+        super.onConfigurationChanged(next);
+        if (!theme.equals("system")) return;
+        applyTheme();
+        board.evaluateJavascript("window.dispatchEvent(new Event('surgea-theme'))", null);
     }
 
     // The manifest grants no network or storage permissions. Only packaged
@@ -114,10 +146,22 @@ public final class GameActivity extends Activity {
         } else {
             board.setSystemUiVisibility(full ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : View.SYSTEM_UI_FLAG_VISIBLE);
+            applyTheme();
         }
     }
 
     private final class Bridge {
+        @JavascriptInterface public boolean systemDark() { return nightMode(); }
+        @JavascriptInterface public void setTheme(String mode) {
+            if (!"light".equals(mode) && !"dark".equals(mode) && !"system".equals(mode)) return;
+            runOnUiThread(() -> {
+                if (theme.equals(mode)) return;
+                theme = mode;
+                // Cache the frame color for the interval before the WebView paints.
+                getPreferences(MODE_PRIVATE).edit().putString("theme", mode).apply();
+                applyTheme();
+            });
+        }
         @JavascriptInterface public void post(int token, String op, String json, String body) {
             disk.execute(() -> {
                 try {

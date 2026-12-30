@@ -38,7 +38,7 @@ const insignia: Record<string, ReactNode> = {
   ramming: <>
     <path fill={sea} d="M3 16h25l-6 8H9Z"/>
     <path fill={cream} d="M8 16v-5h12v5Zm4-5V6h4v5Z"/>
-    <path d="m20 12 9-3M3 27h19"/>
+    <path className="seal-trace" d="m20 12 9-3M3 27h19"/>
     <path fill={rust} d="M24 18h6l-8 5Z"/>
   </>,
   aquatism: <>
@@ -58,7 +58,7 @@ const insignia: Record<string, ReactNode> = {
   </>,
   hunting: <>
     <path fill={brass} d="m10 14 1 5 5 8 5-8 1-5-6 2Z"/>
-    <path d="M13 16 6 11V4m12 12 8-5V4M6 9 2 7m24 2 4-2M11 14V8m10 6V8"/>
+    <path className="seal-trace" d="M13 16 6 11V4m12 12 8-5V4M6 9 2 7m24 2 4-2M11 14V8m10 6V8"/>
     <path fill={cream} d="M10 15 4 14l6 6m12-5 6-1-6 6"/>
     <path d="M15 24h2"/>
   </>,
@@ -91,7 +91,7 @@ const insignia: Record<string, ReactNode> = {
   </>,
   farming: <>
     <path fill={brass} d="M16 3q-6 7 0 11 6-4 0-11ZM6 9q0 9 10 9Q15 10 6 9Zm20 0q0 9-10 9 1-8 10-9ZM6 17q0 9 10 9-1-8-10-9Zm20 0q0 9-10 9 1-8 10-9Z"/>
-    <path d="M16 14v15"/>
+    <path className="seal-trace" d="M16 14v15"/>
   </>,
   construction: <>
     <path fill={cream} d="M6 13h20v14H6z"/>
@@ -116,13 +116,13 @@ const insignia: Record<string, ReactNode> = {
   roads: <>
     <path fill={sea} d="M13 4h6l10 23H3Z"/>
     <path d="M16 8v4m0 6v5" stroke={cream} strokeWidth="2.5"/>
-    <path d="M4 10h3m18 0h3"/>
+    <path className="seal-trace" d="M4 10h3m18 0h3"/>
   </>,
   trade: <>
-    <path d="M16 4v22M6 10l20-3M9 27h14"/>
+    <path className="seal-trace" d="M16 4v22M6 10l20-3M9 27h14"/>
     <path fill={brass} d="M6 10 2 20h9ZM26 7l-5 10h9Z"/>
     <circle fill={cream} cx="16" cy="8" r="2.5"/>
-    <path d="M3 22h7m12-3h7"/>
+    <path className="seal-trace" d="M3 22h7m12-3h7"/>
   </>,
   freeSpirit: <>
     <path fill={cream} d="M7 4h18v24H7Z"/>

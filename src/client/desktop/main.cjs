@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, session, shell } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -76,6 +76,9 @@ async function installBridge() {
   vault = openVault(path.join(folder, "surgea.sqlite"));
   for (const method of ["store", "read", "versions", "list", "remove"]) handle(method, vault[method]);
   handle("fullscreen", toggleFullscreen);
+  handle("theme", mode => {
+    if (["light", "dark", "system"].includes(mode)) nativeTheme.themeSource = mode;
+  });
   handle("capture", capture);
   handle("quit", () => win.close());
   handle("showFolder", () => shell.openPath(folder));
@@ -133,7 +136,7 @@ async function start() {
     { role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" },
   ]) : null);
   win = new BrowserWindow({
-    title, backgroundColor: "#f7f6ee", show: false,
+    title, backgroundColor: "#f8f7f0", show: false,
     width: Number.isSafeInteger(size?.width) ? size.width : 1360,
     height: Number.isSafeInteger(size?.height) ? size.height : 856,
     minWidth: 720, minHeight: 480, fullscreen: size?.fullscreen === true,
@@ -144,6 +147,7 @@ async function start() {
       webviewTag: false, devTools: !app.isPackaged,
     },
   });
+  nativeTheme.on("updated", () => win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#101d22" : "#f8f7f0"));
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", event => event.preventDefault());
   win.webContents.on("before-input-event", (event, input) => {

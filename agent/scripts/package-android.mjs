@@ -40,7 +40,8 @@ try {
   await Promise.all(["classes", "dex", "res/drawable-nodpi"].map(s => mkdir(path.join(dir, s), { recursive: true })));
   await mkdir(path.dirname(key), { recursive: true });
   await cp("public/icons/surgea-maple-app-512.png", path.join(dir, "res/drawable-nodpi/maple.png"));
-  await cp("dist", path.join(dir, "assets"), { recursive: true });
+  // The bridge and its script tag belong only to the APK, even if dist is a symlink.
+  await cp("dist", path.join(dir, "assets"), { recursive: true, dereference: true });
   await cp(path.join(source, "android.js"), path.join(dir, "assets/android.js"));
   const index = path.join(dir, "assets/index.html");
   await writeFile(index, (await readFile(index, "utf8")).replace("<head>", '<head><script src="./android.js"></script>'));

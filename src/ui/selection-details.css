@@ -290,3 +290,18 @@
   .city-stat-grid dt { font-size: 12px; }
 }
 .hud-selection-description { flex: none; font-size: 12px; color: var(--menu-muted); white-space: nowrap; }
+
+:root[data-theme="dark"] :is(.hud-selection-title, .unit-trait-card h2) { color: var(--ink); }
+:root[data-theme="dark"] .hud-city-rewards > button { color: var(--hud-muted); }
+:root[data-theme="dark"] .hud-city-rewards > button:hover { background: var(--menu-hover); }
+:root[data-theme="dark"] .hud-city-rewards > button[aria-pressed="true"] {
+  color: var(--gold);
+  background: linear-gradient(transparent, #dba45624);
+  box-shadow: inset 0 -2px var(--chrome-brass);
+}
+:root[data-theme="dark"] .hud-city-rewards:has(:first-child[aria-pressed="true"]) + .hud-order-rail .hud-action {
+  color: var(--gold);
+  --hud-icon: var(--gold);
+}
+:root[data-theme="dark"] .city-stat-grid > div:first-child svg { color: var(--gold); }
+:root[data-theme="dark"] .city-stat-grid > div:nth-child(2) svg { color: var(--jade); }
